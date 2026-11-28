@@ -298,8 +298,10 @@ fleet** runs the CLI's `init --fleet <id>` and opens the empty fleet.
 **▲ Up** and **▼ Down** in the operations bar run `crew up` and `crew down`
 for the page's fleet. Each roster row offers its member's next verb:
 **Create** (`crew up <box>`: that member alone, created, started and hired),
-**Hire**, or **Upgrade**. They are the CLI's own verbs, run as host processes:
-the floor adds no flow of its own.
+**Hire**, or **Upgrade**. A hired member that reads disarmed (no tick line,
+and not paused) is offered **Hire** beside Upgrade: `crew hire <box>` arms its
+cron, which Upgrade leaves as it found it (#912). They are the CLI's own
+verbs, run as host processes: the floor adds no flow of its own.
 
 - **One job at a time on the host.** A second job anywhere, on any fleet, is
   refused with the running one named. While one runs, the job bar shows it in

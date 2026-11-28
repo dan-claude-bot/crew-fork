@@ -7433,7 +7433,13 @@ function rosterJobButtons(m,u,saved){
   var st=u?rosterStanding(u):"not created",b=esc(m.box);
   /* An unhired member comes back with Hire (#898): crew hire brings its box up on duty. */
   if(u&&u.intent==="off-duty")return '<button class="lbtn jobb" data-job="hire" data-box="'+b+'" data-tip="crew hire '+b+' — back on duty">⇪ Hire</button>';
-  if(st==="hired")return '<button class="lbtn jobb" data-job="upgrade" data-box="'+b+'" data-tip="crew upgrade '+b+'">⟳ Upgrade</button>';
+  /* Hired but disarmed, and not paused (#912): its note says crew hire arms it,
+     and Upgrade keeps a box's armed state as it found it, so the row offers
+     Hire beside Upgrade. A paused box is disarmed too (pausing comments the
+     line out); Resume lifts that, not Hire. */
+  var upg='<button class="lbtn jobb" data-job="upgrade" data-box="'+b+'" data-tip="crew upgrade '+b+'">⟳ Upgrade</button>';
+  if(st==="hired"&&u&&u.disarmed&&!u.paused)return '<button class="lbtn jobb" data-job="hire" data-box="'+b+'" data-tip="crew hire '+b+' — arms its cron (it has no tick line)">⇪ Hire</button>'+upg;
+  if(st==="hired")return upg;
   if(st==="not hired")return '<button class="lbtn jobb" data-job="hire" data-box="'+b+'" data-tip="crew hire '+b+'">⇪ Hire</button>';
   return '<button class="lbtn jobb" data-job="create" data-box="'+b+'" data-tip="crew up '+b+' — its plan is shown first">▶ Create</button>';
 }

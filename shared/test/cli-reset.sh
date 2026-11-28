@@ -306,6 +306,18 @@ case "$cmd" in
     elif [[ "$script" == *'systemctl is-system-running --wait'* ]]; then
       # The settle's boot wait before its stop (#786).
       printf 'settle-wait %s\n' "$name" >>"$calls"
+    elif [[ "$script" == *'printf "cron-arm %s'* ]]; then
+      # crew hire's read of a hired box's crontab (#912): the armed and the
+      # paused tick-line counts. Ahead of the `crontab -l` arm below, which
+      # this script would otherwise match. RST_CRON_<box> picks the answer.
+      printf 'cron-probe %s\n' "$name" >>"$calls"
+      cron_var="RST_CRON_$name"
+      case "${!cron_var:-armed}" in
+        armed) echo "cron-arm 1 0" ;;
+        disarmed) echo "cron-arm 0 0" ;;
+        paused) echo "cron-arm 0 1" ;;
+        *) exit 1 ;;
+      esac
     elif [[ "$script" == *'crontab -l'* ]]; then
       # The pause/resume shells (shared/lib/host/pause.sh) are logged by name:
       # the restore of a paused box must pause the crontab again whatever the
@@ -360,6 +372,7 @@ run_crew() {
     RST_LOGGED_IN="${RST_LOGGED_IN:-alpha beta}" \
     RST_VENDOR_OUT="${RST_VENDOR_OUT:-}" RST_REAP_RC="${RST_REAP_RC:-199}" \
     RST_INSTALL_FAIL="${RST_INSTALL_FAIL:-}" \
+    RST_CRON_alpha="${RST_CRON_alpha:-armed}" RST_CRON_beta="${RST_CRON_beta:-armed}" \
     RST_AGENT_alpha="${RST_AGENT_alpha-claude}" RST_AGENT_beta="${RST_AGENT_beta-codex}" \
     RST_AGENT_offroster="${RST_AGENT_offroster-claude}" \
     RST_STAMP_alpha="${RST_STAMP_alpha-$BOX_STAMP_VERSION}" \
@@ -1877,5 +1890,71 @@ printf 'CHECKPOINT_VERSION=0.1.4-rc3\nCHECKPOINT_STALE=0.1.4-rc2\n' >"$W797/alph
 bash -c "checkpoint_file() { printf '%s\n' '$W797/alpha.conf'; }; RESET_LABEL=armed; $GATE797
 checkpoint_stale_gate alpha 0.1.4-rc3" >/dev/null
 t w797-a-standing-mark-is-not-cleared 'CHECKPOINT_STALE=0.1.4-rc2' "$(grep '^CHECKPOINT_STALE=' "$W797/alpha.conf")"
+
+
+# --- #912: a NAMED hire arms a hired box whose cron is not armed -----------
+#
+# Every disarmed note names `crew hire <box>` as the fix, and hire_box skipped
+# any box already at the engine's version without looking at its crontab, so
+# on a release tree the fix was a no-op. The predicate first, extracted and
+# driven with its two dependencies stubbed: it must answer "disarmed" only for
+# an on-duty member whose crontab ANSWERED with neither line.
+W912="$TMP/w912"; mkdir -p "$W912"
+PRED912="$(awk '/^hired_box_disarmed\(\) \{/,/^}/' "$CLI")"
+w912() { # INTENT BOX-REPLY [RC]
+  bash -c "set -euo pipefail
+intent_of() { printf '%s\n' '$1'; }
+bxn() { printf '%s\n' '$2'; return ${3:-0}; }
+$PRED912
+if hired_box_disarmed alpha; then echo disarmed; else echo not; fi"
+}
+t w912-no-tick-line-and-no-pause-is-disarmed disarmed "$(w912 on-duty 'cron-arm 0 0')"
+t w912-an-armed-line-is-not-disarmed not "$(w912 on-duty 'cron-arm 1 0')"
+t w912-a-paused-line-is-resumes-not-hires not "$(w912 on-duty 'cron-arm 0 1')"
+t w912-a-held-member-is-never-armed-by-hire not "$(w912 paused 'cron-arm 0 0')"
+t w912-a-stopped-member-is-never-armed-by-hire not "$(w912 stopped 'cron-arm 0 0')"
+t w912-an-unreadable-crontab-is-not-a-guess not "$(w912 on-duty '' 1)"
+t w912-a-garbled-reply-is-not-a-guess not "$(w912 on-duty 'cron-arm x 0')"
+t w912-login-noise-before-the-reply-is-ignored disarmed "$(w912 on-duty $'a login banner\ncron-arm 0 0')"
+
+# Only the named verb arms (#37's rule, kept): `crew up` and hire-all converge
+# the whole roster, and a box disarmed on purpose (every drill box, one
+# disarmed by hand) is not armed by routine maintenance. Read off the source:
+# HIRE_ARMS_DISARMED is set in cmd_hire and nowhere else.
+t w912-only-cmd-hire-sets-the-arming-switch "cmd_hire" \
+  "$(awk '/^[a-z_]+\(\) \{/ { fn = $1; sub(/\(\)/, "", fn) } /HIRE_ARMS_DISARMED=1/ { print fn }' "$CLI" | sort -u | paste -sd' ' -)"
+
+# The verbs end to end. hire_box reaches its already-hired branch only on a
+# release tree: a `-dev` tree re-bakes every box unconditionally, arming it,
+# and never reads the crontab. So the release rung proves the arm and the
+# skip, and the dev rung proves the re-bake is untouched.
+reset_case
+RST_STAMP_alpha="$ENGINE_VERSION" RST_CRON_alpha=disarmed capture hire alpha
+t w912-hire-of-a-disarmed-box-succeeds 0 "$RC"
+case "$ENGINE_VERSION" in
+  *-dev*)
+    case "$OUT" in *"hiring alpha "*) r1=rebaked ;; *) r1="$OUT" ;; esac
+    t w912-dev-tree-hire-still-rebakes rebaked "$r1"
+    ;;
+  *)
+    case "$OUT" in *"alpha: already hired at crew@$ENGINE_VERSION, but its cron is NOT armed — re-installing crew@$ENGINE_VERSION to arm it"*"hiring alpha "*) r1=armed ;; *) r1="$OUT" ;; esac
+    t w912-release-hire-arms-a-disarmed-box armed "$r1"
+    t w912-release-hire-installs-once 1 "$(calls_of 'install alpha')"
+    reset_case
+    RST_STAMP_alpha="$ENGINE_VERSION" RST_CRON_alpha=armed capture hire alpha
+    case "$OUT" in *"version $ENGINE_VERSION matches, skipping"*) r1=skipped ;; *) r1="$OUT" ;; esac
+    t w912-release-hire-of-an-armed-box-still-skips skipped "$r1"
+    t w912-release-hire-of-an-armed-box-installs-nothing 0 "$(calls_of 'install alpha')"
+    reset_case
+    RST_STAMP_alpha="$ENGINE_VERSION" RST_CRON_alpha=paused capture hire alpha
+    case "$OUT" in *"version $ENGINE_VERSION matches, skipping"*) r1=skipped ;; *) r1="$OUT" ;; esac
+    t w912-release-hire-of-a-paused-box-still-skips skipped "$r1"
+    reset_case
+    RST_STAMP_alpha="$ENGINE_VERSION" RST_STAMP_beta="$ENGINE_VERSION" \
+      RST_CRON_alpha=disarmed RST_CRON_beta=disarmed capture up
+    t w912-release-up-never-reads-the-crontab 0 "$(calls_of 'cron-probe')"
+    t w912-release-up-arms-nothing 0 "$(calls_of 'install')"
+    ;;
+esac
 
 suite_finish
