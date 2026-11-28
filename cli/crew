@@ -945,7 +945,11 @@ EOF
     hire) cat <<'EOF'
 
 Idempotent: a box already carrying this crew's version is skipped, so
-hire is safe to re-run and is what 'crew up' calls. --force re-bakes anyway,
+hire is safe to re-run and is what 'crew up' calls. One exception, for a box
+named here and never through 'crew up' or hire-all: a box at this version
+whose cron is NOT armed (no tick line, and not paused) is re-installed with
+its cron armed, because that is what every 'disarmed' note asks hire to do.
+A paused box is left to Resume. --force re-bakes anyway,
 and overwrites a box whose engine files were modified by hand (which hire
 otherwise refuses, same as upgrade); a development tree (a -dev version)
 always re-bakes, because two dev trees at the same version are not the same
@@ -2734,6 +2738,23 @@ convergence_guard() {
 # versions skip when already installed, while development versions re-bake.
 #
 # Returns 3 when the box was SKIPPED for non-convergence — see convergence_guard.
+# hired_box_disarmed NAME — rc 0 when the member is on duty and its crontab
+# answers with no armed tick.sh line and no paused one: the state `crew hire`
+# arms (#912). A paused box is Resume's to lift, not hire's: its commented
+# line, or an operator intent other than on-duty, is rc 1. So is a crontab
+# that cannot be read: a box nobody could ask is never armed on a guess. The
+# two patterns are probe.sh's ::cron and pause.sh's marker, as engine_report
+# reads them, so the CLI and the floor call the same box disarmed.
+hired_box_disarmed() {
+  local name="$1" counts armed paused
+  [ "$(intent_of "$name")" = on-duty ] || return 1
+  # shellcheck disable=SC2016  # expanded by the box's shell
+  counts="$(bxn "$name" 'c="$(crontab -l 2>/dev/null || true)"; printf "cron-arm %s %s\n" "$(printf "%s\n" "$c" | grep -cE "^[^#].*tick\.sh" || true)" "$(printf "%s\n" "$c" | grep -cE "^#[[:space:]]*CREW-FLOOR-PAUSED" || true)"' 2>/dev/null | tr -d '\r' | grep '^cron-arm ' | tail -1)" || counts=""
+  read -r _ armed paused <<<"$counts" || true
+  case "$armed$paused" in ""|*[!0-9]*) return 1 ;; esac
+  [ "$armed" -eq 0 ] && [ "$paused" -eq 0 ]
+}
+
 hire_box() {
   local name="$1" agent="$2" role="$3" ref="$4" force="$5" allow="${6:-0}"
   local want have have_version identity_args registry_arg
@@ -2763,8 +2784,20 @@ hire_box() {
   if [[ "$want" == *-dev* ]]; then
     echo "$name: crew@$want is a development tree — re-baking even when the installed version matches"
   elif [ "$force" -eq 0 ] && [ "$have_version" = "$want" ]; then
+    # A box named by `crew hire` that is hired but has no armed tick line is
+    # re-installed at the same version with --arm-cron rather than skipped
+    # (#912): every disarmed note names `crew hire <box>` as the fix, and the
+    # skip made that note a no-op on a box already at this version. Only the
+    # named verb does it (HIRE_ARMS_DISARMED, set by cmd_hire): `crew up` and
+    # hire-all converge the roster, and a box disarmed on purpose (every
+    # drill box, one disarmed by hand) is not armed by routine maintenance,
+    # the rule `crew upgrade --all` keeps for the same reason (#37).
+    if [ "${HIRE_ARMS_DISARMED:-0}" -eq 1 ] && hired_box_disarmed "$name"; then
+      echo "$name: already hired at $have, but its cron is NOT armed — re-installing crew@$want to arm it"
+    else
       echo "$name: already hired at $have — version $want matches, skipping"
       return 0
+    fi
   fi
   echo "hiring $name  (role=$role agent=$agent crew@$want)"
   # D5's mark, BEFORE the install that invalidates the checkpoint (#589). Here
@@ -2962,6 +2995,9 @@ cmd_hire() {
     echo "  $name: back on duty"
   fi
   local rc=0
+  # The box is named, so a hired box found disarmed is armed rather than
+  # skipped (#912); hire_box reads this through bash's dynamic scope.
+  local HIRE_ARMS_DISARMED=1
   hire_box "$name" "$agent" "$role" "$ref" "$force" "$allow" || rc=$?
   case "$rc" in
     0) return 0 ;;

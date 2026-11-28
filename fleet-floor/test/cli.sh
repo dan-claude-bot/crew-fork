@@ -430,6 +430,38 @@ else
   fail "crew status: an unarmed box says disarmed and names the fix" \
        "$(grep '^cli-disarmed' "$CL_TMP/crew-out")"
 fi
+# #912 — the fix that note names had no button. A hired member's roster row
+# offered Upgrade alone, and Upgrade keeps a box's armed state as it found it,
+# so a member the page drew DISARMED could not be put back on duty from the
+# floor. The row's verbs, run under node from the real index.html: Hire beside
+# Upgrade for a hired box that is disarmed and not paused, and Upgrade alone
+# for an armed box and for a paused one (Resume lifts a pause, not Hire).
+if ! command -v node >/dev/null 2>&1; then
+  skip "floor roster: a hired, disarmed member is offered Hire beside Upgrade" \
+       "node not installed — the page's row verbs cannot be executed"
+else
+  {
+    echo 'var LIVEMETA={generated:1,units:[]};'
+    echo 'function esc(s){return String(s);}'
+    awk '/^function rosterStanding\(u\)\{/,/^\}/' "$CL_FLOOR/index.html"
+    awk '/^function rosterJobButtons\(m,u,saved\)\{/,/^\}/' "$CL_FLOOR/index.html"
+    cat <<'JS'
+var u=JSON.parse(process.argv[2]);
+var html=rosterJobButtons({box:"b1"},u,true);
+var verbs=[];html.replace(/data-job="([a-z]+)"/g,function(_,v){verbs.push(v);});
+process.stdout.write(verbs.join(" ")+"\n");
+JS
+  } >"$CL_TMP/rowverbs.js"
+  cl_rowverbs() { node "$CL_TMP/rowverbs.js" "$1"; }
+  t "floor roster: a hired, disarmed member is offered Hire beside Upgrade" "hire upgrade" \
+    "$(cl_rowverbs '{"box":"b1","hired":"yes","disarmed":true,"paused":false}')"
+  t "floor roster: an armed member is offered Upgrade alone" "upgrade" \
+    "$(cl_rowverbs '{"box":"b1","hired":"yes","disarmed":false,"paused":false}')"
+  t "floor roster: a paused member is not offered Hire (Resume lifts a pause)" "upgrade" \
+    "$(cl_rowverbs '{"box":"b1","hired":"yes","disarmed":true,"paused":true}')"
+  t "floor roster: an unhired member is still offered Hire alone" "hire" \
+    "$(cl_rowverbs '{"box":"b1","hired":"yes","disarmed":true,"paused":true,"intent":"off-duty"}')"
+fi
 if grep -qE '^cli-suppressed +suppressed .*for 13m .*draft resume breaker at heavy-duty/crew#561' "$CL_TMP/crew-out"; then
   ok "crew status: breaker-suppressed builder carries age and reason"
 else

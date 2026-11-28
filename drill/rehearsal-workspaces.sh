@@ -243,6 +243,38 @@ if want floor-provision; then
   HIRE_OUT="$(api GET "/f/prov/api/jobs?id=$hire" | bodyof | jf "'\n'.join(d['output'])")"
   t "floor-provision: Hire again finishes" "done" "$st"
   t "floor-provision: ...as a no-op at the same version" 1 "$(grep -c "^$PROV_BOX: already hired at .* matches, skipping" <<<"$HIRE_OUT")"
+  # A hired member whose crontab lost its tick line (#912). That is how
+  # dev-server-1's triage was found after the rc26 upgrade, and neither console
+  # could put it back on duty: hire skipped a box at its version, and the row
+  # offered Upgrade alone. The state is made by hand on this leg's own member,
+  # with rehearsal_disarm_cron's filter, and put back from the floor.
+  # shellcheck disable=SC2016  # expanded by the box's shell
+  box_in "$PROV_BOX" -- bash -lc 'tmp=$(mktemp); crontab -l 2>/dev/null | grep -vF ~/duty/bin/tick.sh >"$tmp" || true; crontab "$tmp"; rc=$?; rm -f "$tmp"; exit "$rc"' </dev/null >/dev/null 2>&1
+  t "floor-provision: the member's tick line is removed by hand" 0 "$?"
+  arm=""
+  for _ in $(seq 1 30); do
+    arm="$(api GET /f/prov/api/fleet | bodyof | jf "[(u.get('hired'),u.get('disarmed'),u.get('paused')) for u in d['units'] if u['box']=='$PROV_BOX'][0]")"
+    [ "$arm" = "('yes', True, False)" ] && break
+    sleep 5
+  done
+  t "floor-provision: ...and the next poll reads it hired, disarmed, not paused" "('yes', True, False)" "$arm"
+  t "floor-provision: ...the reading the served page's row offers Hire beside Upgrade on" 1 \
+    "$(api GET /f/prov/ | bodyof | grep -c 'if(st==="hired"&&u&&u.disarmed&&!u.paused)return .*data-job="hire".*+upg;')"
+  R="$(post POST /f/prov/api/jobs "{\"verb\":\"hire\",\"box\":\"$PROV_BOX\"}")"
+  hire="$(bodyof <<<"$R" | jf "d['job']['id']")"
+  st="$(waitjob "$hire" 600)"
+  HIRE_OUT="$(api GET "/f/prov/api/jobs?id=$hire" | bodyof | jf "'\n'.join(d['output'])")"
+  t "floor-provision: Hire from the floor on the disarmed member finishes" "done 0" "$st $(api GET "/f/prov/api/jobs?id=$hire" | bodyof | jf "d['rc']")"
+  t "floor-provision: ...re-installing to arm it, not skipping" 1 "$(grep -c "^$PROV_BOX: already hired at .*, but its cron is NOT armed — re-installing crew@.* to arm it" <<<"$HIRE_OUT")"
+  t "floor-provision: ...and the member's crontab holds the tick line again" 1 \
+    "$(box_in "$PROV_BOX" -- bash -lc 'crontab -l 2>/dev/null | grep -cE "^[^#].*tick\.sh" || true' </dev/null 2>/dev/null | tr -d '\r' | tail -1 | awk '{print ($1 > 0) ? 1 : 0}')"
+  arm=""
+  for _ in $(seq 1 30); do
+    arm="$(api GET /f/prov/api/fleet | bodyof | jf "[u.get('disarmed') for u in d['units'] if u['box']=='$PROV_BOX'][0]")"
+    [ "$arm" = "False" ] && break
+    sleep 5
+  done
+  t "floor-provision: ...and the next poll no longer reads it disarmed" "False" "$arm"
   # Credentials, from the round's own pool entry: the secret goes from the
   # pool file into a 0600 request body, never into an argv.
   gh_entry="$(sed -n 's/.*\bgh:\([A-Za-z0-9._-]*\).*/\1/p' <<<"${REHEARSAL_CREDS:-}")"
@@ -262,7 +294,7 @@ PY
   OUT="$("$CREW" --fleet prov tick 2>&1)"
   t "floor-provision: one host tick on the empty registry starts nothing" 1 "$(grep -c '^tick: started 0, woke 0,' <<<"$OUT")"
   JOURNAL="$FLEETS/prov/.jobs-journal.log"
-  t "floor-provision: the journal holds one line per job (two plans, Create, Hire)" 4 "$(grep -c ' fleet=prov verb=' "$JOURNAL" 2>/dev/null)"
+  t "floor-provision: the journal holds one line per job (two plans, Create, two Hires)" 5 "$(grep -c ' fleet=prov verb=' "$JOURNAL" 2>/dev/null)"
   # A hired member on duty is not removed from the roster (#898): it is
   # unhired first, from the floor, which hands its claims back and stops its
   # box. Then its row goes, and the box is left standing (stopped).
