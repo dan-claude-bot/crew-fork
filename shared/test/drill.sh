@@ -1466,8 +1466,9 @@ t drill-report-role-derives-from-source-ref 1 \
 t drill-report-role-derivation-guarded-by-tree 1 \
   "$(grep -B 2 -F 'rehearsal_report_target "$REMOTE"' <<<"$role_script" \
     | grep -cF 'if [ -z "$TREE" ]; then')"
+# Four exits: fail (1), GitHub-incomplete (3, #917), phase-2-incomplete (2), pass.
 # shellcheck disable=SC2016  # ditto
-t drill-report-role-exits-pass-the-target 3 \
+t drill-report-role-exits-pass-the-target 4 \
   "$(grep -cE '^ *rehearsal_report_footer (fail|incomplete|pass) "\$REPORT_TARGET"' \
     <<<"$role_script")"
 
@@ -5623,5 +5624,146 @@ t w822-fast-leaves-it-out 1 "$(grep -c '^## leg not-executed service  (skip; --f
 t w822-the-leg-uses-scratch-names-only 0 \
   "$(grep -nE '(^|[^-])/etc/crew([^-]|$)|/var/lib/crew([^-]|$)|--user crew([^-]|$)|crew-floor\.service' "$ROOT/drill/rehearsal-service.sh" | grep -vE ':[0-9]+:\s*#' | grep -c . || true)"
 t w822-the-leg-is-documented 1 "$(runbook_documented_legs | grep -cx service)"
+
+# --- #917: a check the engine skipped on a failed GitHub read -------------
+#
+# The rc27 round on 2026-11-29 read builder phase 2 and resume FAIL. In both,
+# the tick the drill graded logged `<repo>: resume detection failed (a listing
+# errored); skipping resume this tick` (the engine's designed answer: try at
+# the next tick), and the drill gave it no next tick. Now the drill gives it
+# that, at most REHEARSAL_GH_RETICKS times, and a check whose last tick still
+# skipped reads INCOMPLETE, not FAIL. A miss with no such skip still FAILs.
+# (rehearsal_lane_skipped_on_github came with rehearsal-resume.sh, above.)
+W917_REPO=danmt/crew-drill-builder
+W917_SKIP="2026-11-29T12:53:08Z WARN: $W917_REPO: resume detection failed (a listing errored); skipping resume this tick"
+
+t w917-skip-line-is-read-without-its-timestamp \
+  "WARN: $W917_REPO: resume detection failed (a listing errored); skipping resume this tick" \
+  "$(rehearsal_lane_skipped_on_github "$W917_REPO" resume "$(printf 'a\n%s\nb\n' "$W917_SKIP")")"
+t w917-another-repos-skip-says-nothing-here 1 \
+  "$(rehearsal_lane_skipped_on_github other/repo resume "$W917_SKIP" >/dev/null; echo $?)"
+t w917-another-lanes-skip-says-nothing-here 1 \
+  "$(rehearsal_lane_skipped_on_github "$W917_REPO" rebase "$W917_SKIP" >/dev/null; echo $?)"
+t w917-other-github-failures-are-not-a-lane-skip 1 \
+  "$(rehearsal_lane_skipped_on_github "$W917_REPO" resume "2026-11-29T12:54:20Z WARN: $W917_REPO#12: round-log fetch failed; body left as-is (handoff continues)" >/dev/null; echo $?)"
+
+# incomplete ranks above skip and below fail.
+t w917-incomplete-outranks-ok-and-skip "incomplete GitHub" \
+  "$(rehearsal_worst_verdict "$(printf 'builder ok a\nbuilder skip b\nbuilder incomplete GitHub\n')")"
+t w917-fail-outranks-incomplete "fail real" \
+  "$(rehearsal_worst_verdict "$(printf 'builder incomplete GitHub\nbuilder fail real\n')")"
+
+# A fake box: duty.log under a scratch HOME, and a tick.sh that appends the
+# next scripted tick's lines (one file per tick, consumed in order).
+W917_BOX="$TMP/w917-box"
+w917_box() { # TICK_LINES... — one argument per tick; "SKIP" is the lane skip
+  rm -rf "$W917_BOX"; mkdir -p "$W917_BOX/duty/bin" "$W917_BOX/ticks"
+  : >"$W917_BOX/duty/duty.log"
+  local i=0 tick
+  for tick in "$@"; do
+    i=$((i + 1))
+    if [ "$tick" = SKIP ]; then printf '%s\n' "$W917_SKIP" >"$W917_BOX/ticks/$i"
+    else printf '%s\n' "$tick" >"$W917_BOX/ticks/$i"; fi
+  done
+  cat >"$W917_BOX/duty/bin/tick.sh" <<'TICK'
+#!/usr/bin/env bash
+next="$(ls "$HOME/ticks" 2>/dev/null | sort -n | head -1)"
+[ -n "$next" ] || exit 0
+{ echo "duty run start"; cat "$HOME/ticks/$next"; echo "duty run end"; } >>"$HOME/duty/duty.log"
+[ ! -x "$HOME/ticks/$next.after" ] || "$HOME/ticks/$next.after"
+rm -f "$HOME/ticks/$next" "$HOME/ticks/$next.after"
+TICK
+  chmod +x "$W917_BOX/duty/bin/tick.sh"
+}
+w917_ticks_run() { grep -c '^duty run start$' "$W917_BOX/duty/duty.log"; }
+
+# shellcheck disable=SC2317  # the stubs are called from the drill's helpers
+w917_resume() ( # TICKS... — one graded tick; prints rows, then the reading
+  w917_box "$@"
+  bx() { HOME="$W917_BOX" bash -c "$1"; }
+  rehearsal_resume_graded_tick "$W917_REPO"
+  printf 'ticks=%s skip=%s\n' "$(w917_ticks_run)" "${REHEARSAL_RESUME_GH_SKIP:+yes}"
+  printf 'log=%s\n' "$(grep -v '^duty run' <<<"$REHEARSAL_RESUME_TICK_LOG" | tr '\n' '|')"
+)
+out="$(w917_resume "$W917_REPO: no resume duty")"
+t w917-a-clean-tick-is-graded-once "ticks=1 skip=" "$(grep '^ticks=' <<<"$out")"
+t w917-...and-says-nothing-about-github 0 "$(grep -c '#917' <<<"$out" || true)"
+out="$(w917_resume SKIP "$W917_REPO#12: near-miss resume dispatch 1 of 3 at x")"
+t w917-a-skipped-tick-gets-the-next "ticks=2 skip=" "$(grep '^ticks=' <<<"$out")"
+t w917-...which-is-the-one-graded "log=$W917_REPO#12: near-miss resume dispatch 1 of 3 at x|" "$(grep '^log=' <<<"$out")"
+t w917-...and-the-console-says-why 1 "$(grep -c '^  resume: the tick skipped its resume lane on a failed GitHub read .* the next tick, 1 of 2 (#917)$' <<<"$out")"
+out="$(w917_resume SKIP SKIP SKIP "never reached")"
+t w917-reticks-are-bounded-and-the-skip-is-kept "ticks=3 skip=yes" "$(grep '^ticks=' <<<"$out")"
+
+# shellcheck disable=SC2317,SC2030,SC2031
+w917_missed() ( # SKIP_LINE — a missed row; prints the row and the verdict recorded
+  REHEARSAL_RESUME_STATUS="$TMP/w917-status"; : >"$REHEARSAL_RESUME_STATUS"
+  ROLE=builder REHEARSAL_RESUME_GH_SKIP="$1"
+  fail() { echo "FAIL $1"; }
+  incomplete() { echo "INCOMPLETE $1 (GitHub: $2)"; }
+  rehearsal_resume_missed "resume: a row" "the reason"
+  cat "$REHEARSAL_RESUME_STATUS"
+)
+out="$(w917_missed "WARN: $W917_REPO: resume detection failed (a listing errored)")"
+t w917-a-miss-on-a-skipped-tick-is-incomplete 1 "$(grep -c '^INCOMPLETE resume: a row (GitHub: the resume lane skipped on a failed GitHub read in every tick given it' <<<"$out")"
+t w917-...and-records-incomplete "builder incomplete GitHub did not answer the ticks grading it: the reason" "$(tail -1 <<<"$out")"
+out="$(w917_missed "")"
+t w917-a-miss-without-a-skip-still-fails "FAIL resume: a row|builder fail the reason" "$(tr '\n' '|' <<<"$out" | sed 's/|$//')"
+
+# The builder's signal window, as the round met it: the backgrounded tick
+# skips, the answer is not there, and the window starts the next tick, which
+# answers. And bounded: a window whose every tick skips reads INCOMPLETE.
+W917_HEAD="$(printf 'c%.0s' $(seq 1 40))"
+W917_MARK='📣 round answered at head'
+# shellcheck disable=SC2317
+w917_window() ( # SECONDS TICKS... — prints rows and the return code
+  local secs="$1"; shift
+  # shellcheck source=drill/rehearsal-fixtures.sh
+  . "$ROOT/drill/rehearsal-fixtures.sh"
+  w917_box "$@"
+  printf '[]' >"$W917_BOX/comments.json"
+  printf '{"statuses":[{"context":"drill/ctx","state":"pending","created_at":"2026-01-01T00:00:00Z"}]}' >"$W917_BOX/status.json"
+  # The answering tick writes the answer comment as its after-hook.
+  for f in "$W917_BOX"/ticks/*; do
+    grep -q 'resume duty (' "$f" || continue
+    printf '#!/usr/bin/env bash\nprintf %s %s >"%s"\n' "'%s'" \
+      "'[{\"user\":{\"login\":\"bot\"},\"created_at\":\"2026-11-29T12:51:29Z\",\"body\":\"$W917_MARK $W917_HEAD\"}]'" \
+      "$W917_BOX/comments.json" >"$f.after"
+    chmod +x "$f.after"
+  done
+  bx() { HOME="$W917_BOX" bash -c "$1"; }
+  gh() { case "$*" in *comments*) cat "$W917_BOX/comments.json" ;; *status*) cat "$W917_BOX/status.json" ;; esac; }
+  ok() { echo "ok   $1"; }; skip() { echo "skip $1"; }; fail() { echo "FAIL $1"; }
+  incomplete() { echo "INCOMPLETE $1 (GitHub: $2)"; }
+  REHEARSAL_SIGNAL_INTERVAL=0.2
+  REHEARSAL_SIGNAL_LOG_FROM=1
+  # shellcheck disable=SC2016  # HOME expands inside the fake box
+  bx '$HOME/duty/bin/tick.sh' </dev/null &
+  REHEARSAL_SIGNAL_TICK_PID=$!
+  rehearsal_wait_builder_signal_window "$secs" "$W917_REPO" 12 "$W917_MARK" bot \
+    "$W917_HEAD" "2026-11-29T12:20:31Z" drill/ctx
+  echo "rc=$?"
+  wait
+  echo "ticks=$(w917_ticks_run)"
+)
+out="$(w917_window 20 SKIP "$W917_REPO: resume duty (drafts: 12)")"
+t w917-window-gives-the-skipped-tick-its-next "ok   builder: round answer is signalled while head check is pending|rc=0|ticks=2" \
+  "$(grep -E '^(ok|FAIL|INCOMPLETE) |^rc=|^ticks=' <<<"$out" | tr '\n' '|' | sed 's/|$//')"
+t w917-...and-the-console-says-why 1 "$(grep -c '^  builder: the tick skipped its resume lane on a failed GitHub read .* the next tick, 1 of 2 (#917)$' <<<"$out")"
+out="$(w917_window 3 SKIP SKIP SKIP SKIP)"
+t w917-window-whose-every-tick-skips-is-incomplete "rc=3|ticks=3" \
+  "$(grep -E '^rc=|^ticks=' <<<"$out" | tr '\n' '|' | sed 's/|$//')"
+t w917-...naming-github 1 "$(grep -c '^INCOMPLETE builder: round answer is signalled while head check is pending (GitHub: the resume lane skipped on a failed GitHub read in each of the 3 tick(s) given it' <<<"$out")"
+out="$(w917_window 2 "$W917_REPO: no resume duty")"
+t w917-window-with-no-skip-still-fails "FAIL builder: round answer is signalled while head check is pending (timeout 2s)|rc=1|ticks=1" \
+  "$(grep -E '^(ok|FAIL|INCOMPLETE) |^rc=|^ticks=' <<<"$out" | tr '\n' '|' | sed 's/|$//')"
+
+# The role's exit 3 and the leg's verdict reach the round's summary.
+# shellcheck disable=SC2016  # the needles are production source, not expansions
+t w917-role-exit-3-reads-incomplete 1 \
+  "$(grep -c 'INCOMPLETE \$role  (phase 2 ran; a row unread — GitHub did not answer the ticks grading it)' "$ROOT/drill/rehearsal-all.sh")"
+# shellcheck disable=SC2016  # ditto
+t w917-resume-incomplete-verdict-reads-incomplete 1 \
+  "$(grep -c 'elif \[ "\$RESUME_VERDICT" = incomplete \]; then' "$ROOT/drill/rehearsal-all.sh")"
 
 suite_finish

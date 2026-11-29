@@ -76,6 +76,42 @@ rehearsal_resume_tick() {
   bx '$HOME/duty/bin/tick.sh'
 }
 
+# rehearsal_resume_graded_tick REPO — the tick a resume row grades, its own
+# duty.log lines in REHEARSAL_RESUME_TICK_LOG (#917). A tick whose resume lane
+# skipped on a failed GitHub read graded nothing: the engine's answer is the
+# next tick, so the drill gives it that, at most REHEARSAL_GH_RETICKS (2)
+# times, and the skipped tick is not counted against the lane's threshold
+# (nothing was dispatched in it). REHEARSAL_RESUME_GH_SKIP holds the skip line
+# when the last tick given still skipped, else nothing.
+REHEARSAL_RESUME_TICK_LOG="" REHEARSAL_RESUME_GH_SKIP=""
+rehearsal_resume_graded_tick() {
+  local repo="$1" first reticks=0
+  while :; do
+    first="$(( $(bx "wc -l < ~/duty/duty.log") + 1 ))"
+    rehearsal_resume_tick || true
+    REHEARSAL_RESUME_TICK_LOG="$(rehearsal_resume_tick_log "$first")"
+    REHEARSAL_RESUME_GH_SKIP="$(rehearsal_lane_skipped_on_github "$repo" resume "$REHEARSAL_RESUME_TICK_LOG")" \
+      || REHEARSAL_RESUME_GH_SKIP=""
+    [ -n "$REHEARSAL_RESUME_GH_SKIP" ] || return 0
+    [ "$reticks" -lt "${REHEARSAL_GH_RETICKS:-2}" ] || return 0
+    reticks=$((reticks + 1))
+    echo "  resume: the tick skipped its resume lane on a failed GitHub read ($REHEARSAL_RESUME_GH_SKIP) — the next tick, $reticks of ${REHEARSAL_GH_RETICKS:-2} (#917)"
+  done
+}
+
+# rehearsal_resume_missed ROW REASON — a resume row that missed. INCOMPLETE
+# when the last tick it was given still skipped its lane on a failed GitHub
+# read (the reading was never taken), FAIL otherwise, exactly as before (#917).
+rehearsal_resume_missed() {
+  if [ -n "${REHEARSAL_RESUME_GH_SKIP:-}" ]; then
+    incomplete "$1" "the resume lane skipped on a failed GitHub read in every tick given it — $REHEARSAL_RESUME_GH_SKIP"
+    rehearsal_resume_verdict incomplete "GitHub did not answer the ticks grading it: $2"
+  else
+    fail "$1"
+    rehearsal_resume_verdict fail "$2"
+  fi
+}
+
 # rehearsal_resume_pr_dispatched_from_log REPO PR LOG — true when this tick's
 # own roll-call names PR among the PRs resume dispatched a session for. The
 # engine writes one such line per repository per tick:
@@ -212,7 +248,7 @@ rehearsal_resume_advance_fixture_head() {
 }
 
 rehearsal_resume_drill() {
-  local repo="$1" pr="$2" context head old_head new_head first log_text comment_id
+  local repo="$1" pr="$2" context head old_head new_head log_text comment_id
   local attempt threshold wake_asserted=0 stop_asserted=0
   context=drill/resume-head-settle
 
@@ -271,17 +307,16 @@ rehearsal_resume_drill() {
     return 1
   fi
 
-  first="$(( $(bx "wc -l < ~/duty/duty.log") + 1 ))"
-  rehearsal_resume_tick || true
-  log_text="$(rehearsal_resume_tick_log "$first")"
+  rehearsal_resume_graded_tick "$repo"
+  log_text="$REHEARSAL_RESUME_TICK_LOG"
   if rehearsal_resume_pending_tick_from_log "$repo" "$pr" "$log_text"; then
     ok "resume: pending head remains unresumed for its tick"
   else
-    fail "resume: pending head remains unresumed for its tick"
     # The roll-call, not the verdict string, is what the next round can act on:
     # it names the lane that bought the session (#725).
     rehearsal_resume_roll_call_from_log "$repo" "$log_text"
-    rehearsal_resume_verdict fail "pending head resumed before check conclusion"
+    rehearsal_resume_missed "resume: pending head remains unresumed for its tick" \
+      "pending head resumed before check conclusion"
   fi
   rehearsal_resume_sole_duty_row "$repo" "$pr" "$log_text" "the pending tick"
 
@@ -298,15 +333,14 @@ rehearsal_resume_drill() {
     fail "resume: green head status established"
     rehearsal_resume_verdict fail "green head status could not be established"
   fi
-  first="$(( $(bx "wc -l < ~/duty/duty.log") + 1 ))"
-  rehearsal_resume_tick || true
-  log_text="$(rehearsal_resume_tick_log "$first")"
+  rehearsal_resume_graded_tick "$repo"
+  log_text="$REHEARSAL_RESUME_TICK_LOG"
   if rehearsal_resume_wake_tick_from_log "$repo" "$pr" "$head" "$log_text"; then
     ok "resume: first tick after green resumes the parked PR"
     wake_asserted=1
   else
-    fail "resume: first tick after green resumes the parked PR"
-    rehearsal_resume_verdict fail "check-conclusion wake was not observed"
+    rehearsal_resume_missed "resume: first tick after green resumes the parked PR" \
+      "check-conclusion wake was not observed"
   fi
 
   comment_id="$(bx "gh api 'repos/$repo/issues/$pr/comments' -f body='{{MARK_ANSWERED}} $head' --jq .id")" || comment_id=""
@@ -319,32 +353,30 @@ rehearsal_resume_drill() {
 
   attempt=1
   while [ "$attempt" -le "$threshold" ]; do
-    first="$(( $(bx "wc -l < ~/duty/duty.log") + 1 ))"
-    rehearsal_resume_tick || true
-    log_text="$(rehearsal_resume_tick_log "$first")"
+    rehearsal_resume_graded_tick "$repo"
+    log_text="$REHEARSAL_RESUME_TICK_LOG"
     if [ "$attempt" -eq 1 ]; then
       if rehearsal_resume_near_miss_tick_from_log \
           "$repo" "$pr" "$head" "$comment_id" "$log_text"; then
         ok "resume: unrendered marker warns with its comment and wakes next tick"
       else
-        fail "resume: unrendered marker warns with its comment and wakes next tick"
-        rehearsal_resume_verdict fail "unrendered-marker near-miss wake was not observed"
+        rehearsal_resume_missed "resume: unrendered marker warns with its comment and wakes next tick" \
+          "unrendered-marker near-miss wake was not observed"
       fi
     fi
     attempt=$(( attempt + 1 ))
   done
 
-  first="$(( $(bx "wc -l < ~/duty/duty.log") + 1 ))"
-  rehearsal_resume_tick || true
-  log_text="$(rehearsal_resume_tick_log "$first")"
+  rehearsal_resume_graded_tick "$repo"
+  log_text="$REHEARSAL_RESUME_TICK_LOG"
   if rehearsal_resume_suppressed_tick_from_log \
       "$repo" "$pr" "$head" "$threshold" "$log_text"; then
     ok "resume: unchanged head stops after the installed zero-action threshold"
     stop_asserted=1
   else
-    fail "resume: unchanged head stops after the installed zero-action threshold"
     rehearsal_resume_roll_call_from_log "$repo" "$log_text"
-    rehearsal_resume_verdict fail "zero-action stop was not observed"
+    rehearsal_resume_missed "resume: unchanged head stops after the installed zero-action threshold" \
+      "zero-action stop was not observed"
   fi
   rehearsal_resume_sole_duty_row "$repo" "$pr" "$log_text" "the stop tick"
 

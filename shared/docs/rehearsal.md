@@ -509,7 +509,8 @@ consecutive unchanged zero-action attempts stop the lane.
   installed zero-action threshold out of the box's own `duty-builder.sh`.
 - **Produces** the `resume` row: `ok (wake + zero-action stop)`, `FAIL`,
   `INCOMPLETE (builder role omitted)`, `INCOMPLETE (builder phase 2 never
-  reached the leg)`, `INCOMPLETE (leg skipped: <reason>)`, or
+  reached the leg)`, `INCOMPLETE (leg skipped: <reason>)`,
+  `INCOMPLETE (GitHub did not answer the ticks grading it: <row>)`, or
   `skip (--no-resume-drill)`.
 - **A failure means** builder PRs park forever waiting for a wake that never
   comes, or a builder that can do nothing loops on the same head indefinitely.
@@ -933,6 +934,25 @@ leg is exactly the case where you need the box standing to find out why. The
 run prints the teardown command, with the round's `--creds`, when anything
 remains. `drills/README.md`
 carries teardown's refusal rules and its exit-status table in full.
+
+## When GitHub does not answer a tick (#917)
+
+The engine's answer to a failed GitHub read is to skip the lane and try again
+at the next tick: `<repo>: resume detection failed (a listing errored);
+skipping resume this tick`. A tick that says so graded nothing about the lane,
+so the drill doesn't read a check off it:
+
+- **The next tick.** When the tick a resume row grades, or the tick the
+  builder's round-answer window waits on, skipped its resume lane that way,
+  the drill runs the next tick, at most twice (`REHEARSAL_GH_RETICKS`). The
+  console says so (`… the next tick, 1 of 2 (#917)`), and a skipped tick is not
+  counted against the lane's zero-action threshold.
+- **INCOMPLETE, not FAIL.** A check that still misses, with its last tick still
+  skipped, prints `INCOMPLETE <row> (GitHub: …)`. Its role exits 3 and reads
+  `INCOMPLETE <role> (phase 2 ran; a row unread …)`, and the resume leg reads
+  `INCOMPLETE`. The round is not green, and `--only-failed` re-runs the leg.
+- **Only that line.** A miss on a tick with no such skip FAILs, as before, and
+  another repository's or another lane's failure says nothing about the row.
 
 ## When a leg cannot run
 

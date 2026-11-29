@@ -766,6 +766,10 @@ role_collect() {
     0) SUMMARY+=("ok         $role  (phase 2 ran)") ;;
     2) SUMMARY+=("INCOMPLETE $role  (phase 2 skipped — loop UNPROVEN)")
        [ "$overall" -eq 1 ] || overall=2 ;;
+    # 3: phase 2 ran and nothing failed, but a row stayed unread because the
+    # ticks grading it skipped their lane on a failed GitHub read (#917).
+    3) SUMMARY+=("INCOMPLETE $role  (phase 2 ran; a row unread — GitHub did not answer the ticks grading it)")
+       [ "$overall" -eq 1 ] || overall=2 ;;
     *)
       case "$role_section_status" in
         phase2) SUMMARY+=("FAIL       $role  (phase 2 failed)") ;;
@@ -925,6 +929,9 @@ elif [ "$RESUME_VERDICT" = ok ]; then
   SUMMARY+=("ok         resume  (wake + zero-action stop)")
 elif [ "$RESUME_VERDICT" = skip ]; then
   SUMMARY+=("INCOMPLETE resume  (leg skipped: $RESUME_WHY)")
+  [ "$overall" -eq 1 ] || overall=2
+elif [ "$RESUME_VERDICT" = incomplete ]; then
+  SUMMARY+=("INCOMPLETE resume  ($RESUME_WHY)")
   [ "$overall" -eq 1 ] || overall=2
 else
   SUMMARY+=("FAIL       resume  ($RESUME_WHY)")

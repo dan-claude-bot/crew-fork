@@ -3,6 +3,12 @@
 # separate so their failure cases can be exercised without credentials or a
 # host-side drill box.
 
+# rehearsal_lane_skipped_on_github (#917), for the builder's signal window.
+if ! declare -F rehearsal_lane_skipped_on_github >/dev/null 2>&1; then
+  # shellcheck source=drill/rehearsal-verdict.sh
+  . "$(dirname "${BASH_SOURCE[0]}")/rehearsal-verdict.sh"
+fi
+
 # --- the board vocabulary, read off the box (#735) ----------------------------
 #
 # Every LABEL_* is operator-configurable. load_fleet_conf sources
@@ -739,9 +745,20 @@ rehearsal_builder_signal_window_from_json() {
   fi
 }
 
+# The window is graded on the tick rehearsal.sh started in the background
+# (REHEARSAL_SIGNAL_TICK_PID, its duty.log from line REHEARSAL_SIGNAL_LOG_FROM).
+# A tick whose resume lane skipped on a failed GitHub read answered nothing,
+# and the engine's own answer is the next tick (#917): so when that tick has
+# ended with the skip and the answer is still missing, the window starts the
+# next one, at most REHEARSAL_GH_RETICKS (2) times. A window that times out
+# with its last tick still skipped reads INCOMPLETE, not FAIL. Without the two
+# variables (a caller that started no tick) it is the plain poll it was.
+REHEARSAL_GH_RETICKS="${REHEARSAL_GH_RETICKS:-2}"
+REHEARSAL_SIGNAL_TICK_PID="${REHEARSAL_SIGNAL_TICK_PID:-}"
+REHEARSAL_SIGNAL_LOG_FROM="${REHEARSAL_SIGNAL_LOG_FROM:-}"
 rehearsal_wait_builder_signal_window() {
   local seconds="$1" repo="$2" pr="$3" mark="$4" author="$5" head="$6" after="$7" context="$8"
-  local end=$((SECONDS + seconds)) comments_json status_json result
+  local end=$((SECONDS + seconds)) comments_json status_json result reticks=0 skipped="" tick_log
   while [ "$SECONDS" -lt "$end" ]; do
     comments_json="$(gh api "repos/$repo/issues/$pr/comments?per_page=100" --paginate | jq -s 'add')" || comments_json='[]'
     status_json="$(gh api "repos/$repo/commits/$head/status")" || status_json='{"statuses":[]}'
@@ -755,8 +772,31 @@ rehearsal_wait_builder_signal_window() {
         skip "builder: pending-check signal window closed before it could be observed (check ${result#closed:}); round answer signal was present"
         return 0 ;;
     esac
-    sleep 10
+    if [ -n "$REHEARSAL_SIGNAL_TICK_PID" ] && [ -n "$REHEARSAL_SIGNAL_LOG_FROM" ] \
+        && ! kill -0 "$REHEARSAL_SIGNAL_TICK_PID" 2>/dev/null; then
+      tick_log="$(bx "tail -n +$REHEARSAL_SIGNAL_LOG_FROM ~/duty/duty.log" 2>/dev/null)" || tick_log=""
+      skipped="$(rehearsal_lane_skipped_on_github "$repo" resume "$tick_log")" || skipped=""
+      if [ -n "$skipped" ] && [ "$reticks" -lt "$REHEARSAL_GH_RETICKS" ]; then
+        reticks=$((reticks + 1))
+        echo "  builder: the tick skipped its resume lane on a failed GitHub read ($skipped) — the next tick, $reticks of $REHEARSAL_GH_RETICKS (#917)"
+        REHEARSAL_SIGNAL_LOG_FROM="$(( $(bx "wc -l < ~/duty/duty.log") + 1 ))"
+        # shellcheck disable=SC2016  # HOME expands inside the drill box
+        bx '$HOME/duty/bin/tick.sh' </dev/null &
+        REHEARSAL_SIGNAL_TICK_PID=$!
+        continue
+      fi
+      # Either the tick ended without that skip (nothing more is owed) or the
+      # retries are spent: stop reading its log, and poll out the budget as
+      # the window always has. $skipped keeps the last tick's reading.
+      REHEARSAL_SIGNAL_TICK_PID=""
+    fi
+    sleep "${REHEARSAL_SIGNAL_INTERVAL:-10}"
   done
+  if [ -n "$skipped" ]; then
+    incomplete "builder: round answer is signalled while head check is pending" \
+      "the resume lane skipped on a failed GitHub read in each of the $((reticks + 1)) tick(s) given it — $skipped"
+    return 3
+  fi
   fail "builder: round answer is signalled while head check is pending (timeout ${seconds}s)"
   return 1
 }
