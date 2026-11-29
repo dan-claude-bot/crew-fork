@@ -42,6 +42,48 @@ load_conf() {
   export PATH="${BOT_PATH_PREPEND:+$BOT_PATH_PREPEND:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 }
 
+# roster_model_of ROSTER BOX — the `model=` token on BOX's roster line, or
+# nothing (#915). It may stand anywhere after the role, as `creds=` does.
+roster_model_of() {
+  awk -v box="$2" '
+    $1 == box && $1 !~ /^#/ {
+      for (i = 4; i <= NF; i++) if ($i ~ /^model=/) { print substr($i, 7); exit }
+      exit
+    }' "$1" 2>/dev/null
+}
+
+# member_model_resolve — sets MEMBER_MODEL, the model this member's untiered
+# sessions run (#915): the `model=` on its own roster line, read LIVE from the
+# roster the host tick re-stages on every wake (#886), so a model changed on
+# the floor applies at the next wake; else its profile's BOT_CLI_MODEL_DEFAULT.
+# A member installed with no roster name (`crew new --agent … --role …`) reads
+# the BOT_MODEL install.sh wrote instead. A name the profile does not offer is
+# refused loudly, never passed to the CLI, and the member runs the default:
+# a typo on the roster must not stop a member or buy a model nobody chose.
+# Empty for a profile that declares no default and no models: its sessions
+# keep the plain invocation, exactly as before #915.
+# shellcheck disable=SC2034  # MEMBER_MODEL is read by session.sh's caller
+member_model_resolve() {
+  local named="" who="${BOT_BOX:-this member}"
+  MEMBER_MODEL=""
+  if [ -n "${BOT_BOX:-}" ] && [ -f "$DUTY_DIR/fleet.roster" ]; then
+    named="$(roster_model_of "$DUTY_DIR/fleet.roster" "$BOT_BOX")"
+  else
+    named="${BOT_MODEL:-}"
+  fi
+  if [ -n "$named" ]; then
+    if [ -z "${BOT_CLI_MODELS:-}" ]; then
+      warn "member model: $who names model=$named, but agent profile ${BOT_AGENT:-unknown} offers no model choice — running its default invocation"
+    else
+      case " $BOT_CLI_MODELS " in
+        *" $named "*) MEMBER_MODEL="$named"; return 0 ;;
+      esac
+      warn "member model: $who names model=$named, which agent profile ${BOT_AGENT:-unknown} does not offer ($BOT_CLI_MODELS) — running its default, ${BOT_CLI_MODEL_DEFAULT:-the plain invocation}"
+    fi
+  fi
+  MEMBER_MODEL="${BOT_CLI_MODEL_DEFAULT:-}"
+}
+
 # report_profile_classifier_gaps BOOT_ID — once per profile per kernel boot,
 # say which optional session classifiers the active profile does not provide.
 # A missing hook used to look exactly like a clean signal: session_acted and

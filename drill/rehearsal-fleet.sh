@@ -77,6 +77,8 @@ CREW="${REHEARSAL_FLEET_CREW:-$ROOT/cli/crew}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=drill/fleet-lifecycle.sh
 . "$HERE/fleet-lifecycle.sh"
+# shellcheck source=drill/model.sh
+. "$HERE/model.sh"
 command -v box >/dev/null \
   || { echo "drill/rehearsal-fleet.sh runs on a box HOST — no 'box' on PATH"; exit 1; }
 
@@ -187,7 +189,7 @@ if ! "$CREW" init "$CONFIG" >"$TMP/init.out" 2>&1; then
 fi
 : >"$CONFIG/fleet.roster"
 for i in "${!TARGETS[@]}"; do
-  printf '%s %s %s\n' "${TARGETS[$i]}" "$AGENT" "${TARGET_ROLES[$i]:-reviewer}" \
+  printf '%s %s %s%s\n' "${TARGETS[$i]}" "$AGENT" "${TARGET_ROLES[$i]:-reviewer}" "$(drill_model_token "$AGENT")" \
     >>"$CONFIG/fleet.roster"
 done
 # The cap at the roster's size (#784). The shipped default is 2 and this

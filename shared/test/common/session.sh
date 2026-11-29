@@ -1555,6 +1555,8 @@ model_run() ( # model_run KIND [MODEL_VAR=VALUE ...] — one dispatch, argv capt
     [ -n "$setting" ] || continue
     export "${setting?}"
   done
+  # The box's staged roster, for the member-model cases (#915).
+  [ -z "${MEMBER_ROSTER:-}" ] || printf '%s\n' "$MEMBER_ROSTER" >"$mdir/fleet.roster"
   run_session "$kind" "fixture/$kind" "$mdir/work" 5 theprompt \
     | sed -e 's/^[0-9-]*T[0-9:]*Z //'
   printf -- '--argv--\n'
@@ -1755,6 +1757,75 @@ fi
 # same rule #464 set for budgets. Asserted over the tree, not promised.
 t model-no-duty-module-knows-about-models 0 \
   "$(grep -rlE 'MODEL_[A-Z_]+|bot_cli_model_cmd' "$SHARED/lib/duty-"*.sh 2>/dev/null | wc -l)"
+
+# --- the member's model (#915) ---------------------------------------------
+#
+# A duty no role tiers runs on the member's model: the `model=` on its own
+# line of the roster staged into the box, read at every session, else its
+# profile's default. The argv is asserted, for #469's reason above.
+model_argv() { sed -n '/^--argv--$/,$p' | tail -n +2; }
+model_tier() { sed -n 's/.*SESSION END .* tier=\([^ ]*\).*/\1/p'; }
+MM_PROFILE=(BOT_CLI_MODELS="opus sonnet haiku" BOT_CLI_MODEL_DEFAULT=opus)
+
+mm="$( model_hook; model_run build "${MM_PROFILE[@]}" )"
+t member-model-none-named-runs-the-profile-default \
+  "$(printf -- '--base-flag\n--model\nopus\n-p\ntheprompt')" "$(model_argv <<<"$mm")"
+t member-model-none-named-logs-the-default-tier opus "$(model_tier <<<"$mm")"
+
+mm="$( model_hook; MEMBER_ROSTER=$'# a comment naming fx-builder model=sonnet\nfx-builder fixtureagent builder model=haiku\nfx-other fixtureagent reviewer model=sonnet' \
+  model_run build "${MM_PROFILE[@]}" BOT_BOX=fx-builder )"
+t member-model-roster-line-is-invoked \
+  "$(printf -- '--base-flag\n--model\nhaiku\n-p\ntheprompt')" "$(model_argv <<<"$mm")"
+t member-model-roster-line-logs-its-tier haiku "$(model_tier <<<"$mm")"
+
+mm="$( model_hook; MEMBER_ROSTER='fx-builder fixtureagent builder gold/snap  creds=gh:x  model=sonnet' \
+  model_run build "${MM_PROFILE[@]}" BOT_BOX=fx-builder )"
+t member-model-token-is-found-after-from-and-creds sonnet "$(model_tier <<<"$mm")"
+
+# A duty a role tiers keeps its own tier: the member's model is the default
+# for the untiered ones, not an override of the role's choice.
+mm="$( model_hook; MEMBER_ROSTER='fx-builder fixtureagent builder model=sonnet' \
+  model_run rebase "${MM_PROFILE[@]}" BOT_BOX=fx-builder MODEL_REBASE=cheapo )"
+t member-model-a-tiered-duty-keeps-its-tier cheapo "$(model_tier <<<"$mm")"
+
+# A name the profile does not offer is never passed to the CLI: the member
+# runs the default, and the log says why.
+mm="$( model_hook; MEMBER_ROSTER='fx-builder fixtureagent builder model=gpt-9' \
+  model_run build "${MM_PROFILE[@]}" BOT_BOX=fx-builder )"
+t member-model-unoffered-runs-the-default opus "$(model_tier <<<"$mm")"
+t member-model-unoffered-warns 1 \
+  "$(grep -c "^WARN: member model: fx-builder names model=gpt-9, which agent profile fixtureagent does not offer" <<<"$mm" || true)"
+
+# A profile that offers no choice (every non-claude profile) keeps the plain
+# invocation, roster model or not, and says so when one is named.
+mm="$( model_hook; MEMBER_ROSTER='fx-builder fixtureagent builder model=haiku' \
+  model_run build BOT_BOX=fx-builder )"
+t member-model-choiceless-profile-keeps-the-plain-invocation \
+  "$(printf -- '--base-flag\n-p\ntheprompt')" "$(model_argv <<<"$mm")"
+t member-model-choiceless-profile-logs-tier-default default "$(model_tier <<<"$mm")"
+t member-model-choiceless-profile-warns 1 \
+  "$(grep -c '^WARN: member model: fx-builder names model=haiku, but agent profile fixtureagent offers no model choice' <<<"$mm" || true)"
+mm="$( model_hook; model_run build )"
+t member-model-choiceless-profile-unnamed-is-silent 0 "$(grep -c '^WARN: member model:' <<<"$mm" || true)"
+
+# A member installed with no roster name reads the model install.sh wrote.
+mm="$( model_hook; model_run build "${MM_PROFILE[@]}" BOT_MODEL=sonnet )"
+t member-model-unrostered-reads-bot-model sonnet "$(model_tier <<<"$mm")"
+# ...and a rostered one reads its line, not a stale BOT_MODEL.
+mm="$( model_hook; MEMBER_ROSTER='fx-builder fixtureagent builder' \
+  model_run build "${MM_PROFILE[@]}" BOT_BOX=fx-builder BOT_MODEL=sonnet )"
+t member-model-rostered-ignores-bot-model opus "$(model_tier <<<"$mm")"
+
+# What claude ships: opus by default, and the three a member may name.
+t member-model-claude-ships-opus-default 'opus|opus sonnet haiku' \
+  "$( # shellcheck disable=SC1091
+      source "$SHARED/conf/agents/claude.conf"; printf '%s|%s' "$BOT_CLI_MODEL_DEFAULT" "$BOT_CLI_MODELS")"
+for prof in "$SHARED"/conf/agents/*.conf; do
+  [ "$(basename "$prof")" = claude.conf ] && continue
+  t "member-model-$(basename "$prof" .conf)-offers-no-choice-yet" '' \
+    "$( # shellcheck disable=SC1090
+        source "$prof"; printf '%s' "${BOT_CLI_MODELS:-}${BOT_CLI_MODEL_DEFAULT:-}")"
+done
 
 # --- the session's peak RSS (#473) -----------------------------------------
 #

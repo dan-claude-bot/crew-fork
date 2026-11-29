@@ -175,11 +175,14 @@ def read_roster():
                     # A `creds=<entry>,…` token (#774) is the member's pool
                     # assignment, wherever it stands after the role; the from
                     # column is the first other token, as the CLI reads it.
+                    # A `model=<name>` token (#915) is the member's model,
+                    # read the same way; the box's engine is its live reader.
                     rest = parts[3:]
                     creds = next((t[len("creds="):] for t in rest if t.startswith("creds=")), "")
-                    frm = next((t for t in rest if not t.startswith("creds=")), "")
+                    model = next((t[len("model="):] for t in rest if t.startswith("model=")), "")
+                    frm = next((t for t in rest if not t.startswith(("creds=", "model="))), "")
                     out.append({"box": parts[0], "agent": parts[1], "room": parts[2],
-                                "from": frm, "creds": creds})
+                                "from": frm, "creds": creds, "model": model})
     except OSError as e:
         log("cannot read roster: %s" % e)
     return out
@@ -236,6 +239,30 @@ def profile_names(kind):
     return sorted(names)
 
 
+def _profile_value(path, key):
+    """KEY=value from a profile, read and not sourced: the last assignment at
+    the start of a line, its quotes dropped. Empty when absent."""
+    val = ""
+    try:
+        with open(path) as f:
+            for line in f:
+                if line.startswith(key + "="):
+                    val = line[len(key) + 1:].strip().strip("\"'")
+    except OSError:
+        pass
+    return val
+
+
+def profile_models(agent):
+    """{"models": [...], "default": name} — the models a member on AGENT may
+    name on its roster line, and the one it runs when it names none (#915).
+    The operator's own profile wins by name (agent_conf_path). A profile
+    that declares no BOT_CLI_MODELS offers no choice: models is empty."""
+    path = agent_conf_path(agent)
+    models = _profile_value(path, "BOT_CLI_MODELS").split()
+    return {"models": models, "default": _profile_value(path, "BOT_CLI_MODEL_DEFAULT") if models else ""}
+
+
 def roster_etag(path=None):
     """A short digest of the file as it is on disk: what the editor opened on,
     and what a save must still find there (#763 round 3). Empty when the file
@@ -260,6 +287,7 @@ def roster_snapshot():
     return {"path": ROSTER, "config_dir": CONFIG_DIR, "operator": CONFIG_IS_OPERATOR,
             "etag": roster_etag(),
             "agents": profile_names("agents"), "roles": profile_names("roles"),
+            "models": {a: profile_models(a) for a in profile_names("agents")},
             "members": read_roster()}
 
 
@@ -283,6 +311,7 @@ def _roster_validate(members, before=None):
         rr = [str(r).strip() for r in (rr or []) if str(r).strip()]
         frm = str(m.get("from", "") or "").strip()
         creds = str(m.get("creds", "") or "").strip()
+        model = str(m.get("model", "") or "").strip()
         if not RE_BOX.match(box):
             return None, ("box name %r is refused: lowercase letters, digits and hyphens, "
                           "a letter first, 63 at most (incus's own rule)" % box)
@@ -300,7 +329,16 @@ def _roster_validate(members, before=None):
             return None, "box %s: from %r is not <box>/<snapshot>" % (box, frm)
         if creds and not RE_CREDS.match(creds):
             return None, "box %s: credentials %r are not gh:<name>,agent:<name>" % (box, creds)
-        clean.append({"box": box, "agent": agent, "room": ",".join(rr), "from": frm, "creds": creds})
+        if model:
+            offered = profile_models(agent)["models"]
+            if not offered:
+                return None, ("box %s: agent %s offers no model choice — its members run the "
+                              "vendor's default; clear the model" % (box, agent))
+            if model not in offered:
+                return None, "box %s: unknown model %r for agent %s (it offers: %s)" % (
+                    box, model, agent, ", ".join(offered))
+        clean.append({"box": box, "agent": agent, "room": ",".join(rr), "from": frm,
+                      "creds": creds, "model": model})
     if not clean:
         return None, ("a roster names at least one member — remove boxes one at a time; "
                       "an empty fleet is a definition to retire by hand")
@@ -343,9 +381,10 @@ def _roster_format(clean):
     """The member lines, aligned."""
     wb = max([len(m["box"]) for m in clean] + [12])
     wa = max([len(m["agent"]) for m in clean] + [6])
-    return {m["box"]: "%-*s %-*s %s%s%s" % (wb, m["box"], wa, m["agent"], m["room"],
+    return {m["box"]: "%-*s %-*s %s%s%s%s" % (wb, m["box"], wa, m["agent"], m["room"],
                                             ("  " + m["from"]) if m["from"] else "",
-                                            ("  creds=" + m["creds"]) if m.get("creds") else "")
+                                            ("  creds=" + m["creds"]) if m.get("creds") else "",
+                                            ("  model=" + m["model"]) if m.get("model") else "")
             for m in clean}
 
 

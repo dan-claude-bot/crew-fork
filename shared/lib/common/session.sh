@@ -51,6 +51,9 @@ _session_cli_cmd() {
   # this function copies the profile's array and names the tier `default`, so
   # an engine that is upgraded and not configured INVOKES exactly what it
   # invoked before — the invocation and the session's behaviour are unchanged.
+  # #915 narrows "nothing configured": a profile that declares a
+  # BOT_CLI_MODEL_DEFAULT (claude: opus) configures every untiered duty itself,
+  # so its sessions name that model; a profile that declares none is as before.
   # The log is not: _SESSION_TIER is set unconditionally, so SESSION END gains
   # `tier=default` on every line, including unconfigured ones. That is D5's
   # deliberate choice, not a leak — an aggregate cannot tell a duty that got
@@ -59,6 +62,13 @@ _session_cli_cmd() {
   # past reply_tail rather than inserted.
   _SESSION_CLI_CMD=("${BOT_CLI_CMD[@]}")
   _SESSION_TIER=default
+  # A duty no role tiers runs on the MEMBER's model (#915): the `model=` on its
+  # roster line, else its profile's BOT_CLI_MODEL_DEFAULT. A profile with
+  # neither leaves the duty on the plain invocation above, as before.
+  if [ -z "$tier" ]; then
+    member_model_resolve
+    tier="$MEMBER_MODEL"
+  fi
   [ -n "$tier" ] || return 0
   # A tier may be named by ROLE — `cheap` or `expensive` — and translated by
   # the agent profile's BOT_CLI_TIER_CHEAP / BOT_CLI_TIER_EXPENSIVE (#759): a

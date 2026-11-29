@@ -39,7 +39,7 @@ registry is empty and the fleet stays aimed at nothing until the operator
 names a repository.
 
 ```text
-fleet.roster              box name, agent and role
+fleet.roster              box name, agent, role, and optionally its model (model=<name>)
 fleet.conf                operator fleet values
 repos.txt                 seed for a new box's work registry
 notify-repos.txt          additive cross-repo notification targets for a new triage box
@@ -48,6 +48,33 @@ notify-repos.d/<box>.txt  optional per-box selection from notify-repos.txt
 agents/*.conf             optional operator agent profiles; same name overrides shipped
 doctrine.conf             optional doctrine paths named in rendered prompts
 ```
+
+## A member's model
+
+A roster line may name the model its member runs, after the role:
+
+```text
+claude-builder   claude  builder  model=sonnet
+claude-reviewer  claude  reviewer
+```
+
+- **Which duties.** Every duty the member's role does not tier itself. A role
+  conf's `MODEL_<KIND>` keeps its own tier (`MODEL_HYGIENE=cheap` stays the
+  small model on a member set to `opus`).
+- **Which names.** Those the agent's profile offers in `BOT_CLI_MODELS`, and
+  `BOT_CLI_MODEL_DEFAULT` when the line names none. `claude` offers `opus`,
+  `sonnet` and `haiku`, with **`opus`** by default. Every other profile offers
+  no choice yet: its members run the vendor CLI's own default, and a `model=`
+  on their line is refused.
+- **Where it is checked.** On a floor save, and by the box's installer at hire
+  and upgrade, which refuses the install, writing nothing. A name that reaches
+  a box unchecked (a hand edit staged by the tick) is never passed to the CLI:
+  the member runs its default, and its log says why.
+- **When it applies.** The box's engine reads its own line from the roster the
+  host tick re-stages on every wake (#886), so a change reaches a hired member
+  at its next wake, with no re-hire. A hire's output names the model.
+- **From the floor.** A member's page sets it in **Edit**, and **Add member**
+  sets it for a new one; each member card shows it.
 
 ## Narrowing one box
 

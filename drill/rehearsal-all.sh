@@ -29,6 +29,8 @@
 #                       named leg stands on its own: today only `service`)
 #   --only-failed LOG   run only the legs LOG read FAIL or INCOMPLETE, and
 #                       print the rest of LOG's leg states beside the result
+#   --model NAME        the model every member the round writes runs (#915);
+#                       haiku unless named, nothing for a profile offering none
 #
 # Both re-run the role sections on fresh boxes: a box an earlier --keep round
 # left standing is refused before anything runs, with its teardown (#806).
@@ -171,9 +173,12 @@ while [ $# -gt 0 ]; do
     --creds) CREDS="$2"; shift 2 ;;
     --legs) LEGS="$2"; shift 2 ;;
     --only-failed) ONLY_FAILED="$2"; shift 2 ;;
+    # The model every member the round writes runs (#915, drill/model.sh):
+    # haiku unless named. Exported, so each section's roster carries it.
+    --model) export DRILL_MODEL="$2"; shift 2 ;;
     *) echo "usage: drill/rehearsal-all.sh [--agent <name>] [--roles \"triage builder reviewer\"] [--tree <path>] [--remote <url>] [--ref <git-ref>] [--quick]"
        echo "         [--reuse] [--keep] [--no-app] [--no-config-drill] [--no-install-drill] [--no-resume-drill] [--no-attention-drill] [--no-attention-audit-drill] [--no-release-drill] [--no-hygiene-drill] [--no-notify-drill] [--no-breaker-drill] [--no-fleet-drill] [--no-workspaces-drill] [--no-floor-provision-drill] [--no-service-drill] [--app-boxes \"a b\"] [--app-allow-control]"
-       echo "         [--app-roster <path>] [--no-app-armed-self] [--app-shots <dir>] [--parallel] [--fast] [--legs a,b,...] [--only-failed <log>] [--creds gh:<name>[,gh:<name>],agent:<name>[,tg:<name>]]"; exit 1 ;;
+       echo "         [--app-roster <path>] [--no-app-armed-self] [--app-shots <dir>] [--parallel] [--fast] [--legs a,b,...] [--only-failed <log>] [--model <name>] [--creds gh:<name>[,gh:<name>],agent:<name>[,tg:<name>]]"; exit 1 ;;
   esac
 done
 
@@ -1528,6 +1533,8 @@ if [ -n "$RESOLVED_REF" ]; then
   echo "## drilled source: $RESOLVED_REF ($SOURCE_RECORD)"
 fi
 [ -z "${ROUND_BOX:-}" ] || echo "## drill host: box $ROUND_BOX (the drill's pin: ${DRILL_BOX_REF:-unset})"
+# #915: the model the round's members ran, so a record says what it spent.
+echo "## members' model: ${DRILL_MODEL:-haiku} (drill/model.sh; nothing for a profile offering no choice)"
 # #845: a qemu the host's kernel killed is named here, so a box that died
 # mid-run is never read as crew's failure when it was the host's memory.
 ROUND_OOM="$(oom_kills_since "$ROUND_EPOCH")"

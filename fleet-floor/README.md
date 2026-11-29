@@ -224,7 +224,7 @@ no build step, no dependencies.
 |---|---|---|
 | `/` | GET | the page |
 | `/api/fleet` | GET | latest telemetry snapshot |
-| `/api/roster` | GET | the fleet's definition as it is on disk: members, the agent and role profiles a line may name, the path, and the `etag` a save hands back (#764) |
+| `/api/roster` | GET | the fleet's definition as it is on disk: members, the agent and role profiles a line may name, each agent's offered models and default (#915), the path, and the `etag` a save hands back (#764) |
 | `/api/actions` | GET | what is in flight right now: per box the action holding it, its step and age; for the fleet the action and its progress (#766) |
 | `/api/credentials` | GET | per member, the credential kinds its gh and its agent take — never a credential (#765) |
 | `/api/command` | POST | `message`, `pause`, `resume`, `restart`, `power-on/off` (`power-off` takes `force: true`), `force-stop`, `unhire` (`logout: true`), `logout` (`service`), `start-all`, `stop-all` (`force: true`), `wake-silent`, `registry-set`, `registry-override`, `registry-inherit`, `roster-set`, `credentials-set` |
@@ -352,6 +352,15 @@ in the Credentials panel. A removed line's box is
 left alone: the console stops watching it and the host tick stops waking it,
 and nothing is ever deleted. The collector reads the roster on every poll, so
 the edit is live at the next one.
+
+A line's model (`model=<name>`, #915) rides it the same way. `GET /api/roster`
+names, per agent, the models its profile offers and its default (`models`),
+and a save refuses a model the agent's profile does not offer, or any model
+for a profile that offers none. The member page's **Edit** and **Add member**
+offer a select for an agent with models ("default (opus)" first, for claude)
+and say so for one without; each member card names the model. A changed
+model reaches a hired member at its next wake, when the host tick re-stages
+the roster into its box.
 
 ## Tests
 
