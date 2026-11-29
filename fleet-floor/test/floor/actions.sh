@@ -269,6 +269,23 @@ else
        "margin=$(( FS_PING_STALE_AFTER - FS_PING_FRESH_MAX ))"
 fi
 
+# The reachable half has the same bounded-lifetime problem the other way. The
+# collector decides force-or-graceful on the ping map when the POST lands, and
+# every case here that restarts ff-idle (the "force:" block above included)
+# takes it down and up: a ping round that met it stopped records a failure,
+# and until a later round sees it answer, the collector reads it wedged and
+# authorises force over the graceful confirmation. On a loaded runner that
+# window outlived the next POST (#916's CI: 5 rows). So each ff-idle case
+# first waits for a fresh ping that saw the box answer.
+fs_wait_answering() { # BOX — 0 once a fresh ping saw BOX answer, 1 at 60s
+  local dl=$(( $(date +%s) + 60 ))
+  while [ "$(date +%s)" -lt "$dl" ]; do
+    [ "$(uf "$1" "u[\"ping\"][\"ok\"] and not u[\"ping\"][\"wedged\"] and u[\"ping\"][\"age\"] <= $FS_PING_FRESH_MAX")" = True ] && return 0
+    sleep 0.25
+  done
+  return 1
+}
+
 # 1. A GENTLE confirmation over a box that has gone wedged. The destructive
 #    direction: this is the one that must never authorise a kill.
 # The force-restart case above stops and starts this fixture. A ping round that
@@ -312,6 +329,7 @@ t "mode: ...and the box is left exactly as it was" running \
 #    the operator authorised — but an operator told "any running session is
 #    lost" who got something else still met a console that does not do what it
 #    says, and one predicate with two behaviours is what this issue is about.
+t "mode: the reachable fixture answers a fresh ping first" 0 "$(fs_wait_answering ff-idle; echo $?)"
 FS_M=$(fs_mark)
 FS_X="$(api POST /api/command '{"action":"restart","box":"ff-idle","mode":"force"}')"
 FS_SEEN="$(fs_calls_since "$FS_M")"
@@ -352,6 +370,7 @@ t "mode: an unknown mode is refused as a bad request" 400 \
 
 # 4. Agreement still executes, on both paths, with the argv unchanged. Without
 #    these the block above is satisfied by a collector that refuses everything.
+t "mode: ...and again before the agreeing restart" 0 "$(fs_wait_answering ff-idle; echo $?)"
 FS_M=$(fs_mark)
 t "mode: an agreeing graceful confirmation still restarts" 200 \
   "$(status POST /api/command '{"action":"restart","box":"ff-idle","mode":"graceful"}')"
