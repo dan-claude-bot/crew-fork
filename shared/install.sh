@@ -78,17 +78,18 @@ source "$OPERATOR_CONF"
 #  roster    --box NAME → fleet.roster (standing fleet).
 #  keep      existing conf/instance.conf (re-install/upgrade on a box whose
 #            name is not in the roster).
-AGENT_ARG="" ROLE_ARG="" BOX_ARG="" POOL_ARG="" ARM_CRON=0 CONVERGE_REGISTRIES=0 FORCE=0
+AGENT_ARG="" ROLE_ARG="" BOX_ARG="" POOL_ARG="" MODEL_ARG="" ARM_CRON=0 CONVERGE_REGISTRIES=0 FORCE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --agent) AGENT_ARG="$2"; shift 2 ;;
     --role)  ROLE_ARG="$2";  shift 2 ;;
     --box)   BOX_ARG="$2";   shift 2 ;;
     --pool)  POOL_ARG="$2";  shift 2 ;;
+    --model) MODEL_ARG="$2"; shift 2 ;;
     --converge-registries) CONVERGE_REGISTRIES=1; shift ;;
     --arm-cron) ARM_CRON=1; shift ;;
     --force) FORCE=1; shift ;;
-    *) echo "unknown argument '$1' (usage: install.sh [--box <name> | --agent <a> --role <r>] [--arm-cron] [--force])"; exit 1 ;;
+    *) echo "unknown argument '$1' (usage: install.sh [--box <name> | --agent <a> --role <r> [--model <m>]] [--arm-cron] [--force])"; exit 1 ;;
   esac
 done
 
@@ -146,6 +147,7 @@ if [ -n "$AGENT_ARG" ] || [ -n "$ROLE_ARG" ]; then
   fi
   BOT_AGENT="$AGENT_ARG"
   BOT_ROLE_LIST="$(printf '%s' "$ROLE_ARG" | tr ',' ' ')"
+  BOT_BOX="" BOT_MODEL="$MODEL_ARG"
   RESOLVED_FROM="the --agent/--role flags"
 elif [ -n "$BOX_ARG" ]; then
   ROSTER_SOURCE="$DUTY_DIR/fleet.roster"
@@ -157,11 +159,18 @@ elif [ -n "$BOX_ARG" ]; then
   fi
   read -r BOT_AGENT BOT_ROLE_LIST <<<"$resolved"
   BOT_ROLE_LIST="$(printf '%s' "$BOT_ROLE_LIST" | tr ',' ' ')"
+  [ -z "$MODEL_ARG" ] || { echo "--model goes with --agent/--role; a roster member's model is the model= on its line"; exit 1; }
+  # The member's model (#915) is read from its roster line by the ENGINE, at
+  # every session, so the box records its roster name rather than a copy of
+  # the model: a model changed on the roster applies at the next re-stage.
+  BOT_BOX="$BOX_ARG" BOT_MODEL=""
+  BOT_MODEL_NAMED="$(awk -v box="$BOX_ARG" '$1 == box { for (i = 4; i <= NF; i++) if ($i ~ /^model=/) { print substr($i, 7); exit }; exit }' "$ROSTER_SOURCE")"
   RESOLVED_FROM="fleet.roster (box $BOX_ARG)"
 elif [ -f "$DUTY_DIR/conf/instance.conf" ]; then
   # shellcheck disable=SC1091
   source "$DUTY_DIR/conf/instance.conf"
   BOT_ROLE_LIST="$BOT_ROLES"
+  BOT_BOX="${BOT_BOX:-}" BOT_MODEL="${BOT_MODEL:-}"
   RESOLVED_FROM="the existing instance.conf"
 else
   echo "cannot resolve this box's configuration: pass --box <fleet-name>"
@@ -179,6 +188,27 @@ AGENT_SEED_DIR="$DUTY_DIR/.crew-seed-agents"
 for role in $BOT_ROLE_LIST; do
   [ -f "$HERE/conf/roles/$role.conf" ] || { echo "unknown role profile '$role'"; exit 1; }
 done
+# A named model is checked against the profile that will run it (#915), the
+# way an unknown role is: refused here, before anything is written, rather
+# than found by the engine on the first session. Read, not sourced — the
+# profile is not installed yet. An operator profile wins by name, as below.
+AGENT_PROFILE_SRC="$HERE/conf/agents/$BOT_AGENT.conf"
+[ ! -f "$AGENT_SEED_DIR/$BOT_AGENT.conf" ] || AGENT_PROFILE_SRC="$AGENT_SEED_DIR/$BOT_AGENT.conf"
+MODEL_CHECK="${BOT_MODEL_NAMED:-$BOT_MODEL}"
+# Both read NOW: the seed is consumed by the copy below, so a read after it
+# finds no file (and, under set -e, ends the install).
+PROFILE_MODELS="$(sed -n 's/^BOT_CLI_MODELS=//p' "$AGENT_PROFILE_SRC" | tail -1 | tr -d '"'\''\r')"
+PROFILE_DEFAULT_MODEL="$(sed -n 's/^BOT_CLI_MODEL_DEFAULT=//p' "$AGENT_PROFILE_SRC" | tail -1 | tr -d '"'\''\r')"
+if [ -n "$MODEL_CHECK" ]; then
+  if [ -z "$PROFILE_MODELS" ]; then
+    echo "agent profile '$BOT_AGENT' offers no model choice; remove model=$MODEL_CHECK (its members run the vendor's default)"
+    exit 1
+  fi
+  case " $PROFILE_MODELS " in
+    *" $MODEL_CHECK "*) : ;;
+    *) echo "unknown model '$MODEL_CHECK' for agent profile '$BOT_AGENT' (it offers: $PROFILE_MODELS)"; exit 1 ;;
+  esac
+fi
 
 # A changed role adds or removes whole duty loops. Convergence is intentional,
 # but it must never read like a no-op (#36). Changes survive stdout redirection.
@@ -352,6 +382,10 @@ tmp="$(mktemp "$DUTY_DIR/conf/.install.XXXXXX")"
   echo "# shellcheck shell=bash disable=SC2034"
   echo "BOT_AGENT=$BOT_AGENT"
   echo "BOT_ROLES=\"$BOT_ROLE_LIST\""
+  # Who this member is on the roster, so the engine reads its model= live
+  # (#915); or, installed with no roster name, the model it was given.
+  [ -z "$BOT_BOX" ] || echo "BOT_BOX=$BOT_BOX"
+  [ -z "$BOT_MODEL" ] || echo "BOT_MODEL=$BOT_MODEL"
   # The credential pool this member spends from (#761): several members hired
   # on one vendor subscription share a pool, and `crew usage --by pool` reads
   # the quota where it is spent. Set by `crew hire --pool`; kept across a
@@ -551,6 +585,15 @@ fi
 
 echo "installed (agent: $BOT_AGENT, roles: $BOT_ROLE_LIST)"
 echo "  agent/role resolved from $RESOLVED_FROM — $CHANGE_NOTE"
+# The model its untiered sessions run (#915), said once at every install so
+# a hire's output names what it will spend.
+if [ -n "$MODEL_CHECK" ]; then
+  echo "  model: $MODEL_CHECK (named for this member)"
+elif [ -n "$PROFILE_DEFAULT_MODEL" ]; then
+  echo "  model: $PROFILE_DEFAULT_MODEL (the $BOT_AGENT profile's default; a roster line's model= chooses another)"
+else
+  echo "  model: the $BOT_AGENT CLI's own default (the profile offers no choice)"
+fi
 
 # --- Identity's second carrier: git (#294) -----------------------------------
 # Provisioning writes git identity from the same source of truth as the gh

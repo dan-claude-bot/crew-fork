@@ -616,7 +616,8 @@ CREW_BIN="$SOURCE_TREE/cli/crew"
 # drill/rehearsal-config.sh, which has always done this correctly.
 "$CREW_BIN" init "$DRILL_CONFIG" >"$DRILL_TMP/init.out" 2>&1 \
   || { echo "phase 1: crew init failed: $(cat "$DRILL_TMP/init.out")"; exit 1; }
-printf '%s %s %s\n' "$BOX_NAME" "$AGENT" "$ROLE" >"$DRILL_CONFIG/fleet.roster"
+. "$ROOT/drill/model.sh"
+printf '%s %s %s%s\n' "$BOX_NAME" "$AGENT" "$ROLE" "$(drill_model_token "$AGENT")" >"$DRILL_CONFIG/fleet.roster"
 # The registry must be NON-EMPTY: production_registry()'s grep exits 1 when it
 # matches nothing, and under `set -o pipefail` that kills `crew hire` silently
 # via set -e. `crew init` cannot supply one -- since #216 it copies an

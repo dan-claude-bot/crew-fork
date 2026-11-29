@@ -245,6 +245,22 @@ t "roster-set: a from column and a pool assignment share a line" "200 1" \
   "$(rs_set_status "${RS_CREDS_MEMBERS/\"from\":\"\",\"creds\"/\"from\":\"rs-idle/armed\",\"creds\"}") $(grep -cE '^rs-working +claude +builder +rs-idle/armed +creds=gh:bot,agent:max$' "$RS_ROSTER")"
 t "roster-set: a malformed pool assignment is refused" 400 \
   "$(rs_set_status '[{"box":"rs-working","agent":"claude","roles":["builder"],"creds":"gh:bad name"}]')"
+# #915 — a member's model rides its line the same way: read as `model`, never
+# as the from column; offered per agent from the profile; checked on a save.
+t "roster: the editor offers claude's models and its default, and none for codex" "opus sonnet haiku|opus||" \
+  "$(rs_body GET /api/roster | jqf "' '.join(d['models']['claude']['models'])+'|'+d['models']['claude']['default']+'|'+' '.join(d['models']['codex']['models'])+'|'+d['models']['codex']['default']")"
+sed -i 's/^\(rs-working  *claude  *builder\).*$/\1  creds=gh:bot,agent:max  model=haiku/' "$RS_ROSTER"
+t "roster: a model is read as model, not as the from column" "haiku||gh:bot,agent:max" \
+  "$(rs_body GET /api/roster | jqf "[m['model']+'|'+m['from']+'|'+m['creds'] for m in d['members'] if m['box']=='rs-working'][0]")"
+RS_MODEL_MEMBERS='[{"box":"rs-working","agent":"claude","roles":["builder"],"from":"rs-idle/armed","creds":"gh:bot,agent:max","model":"sonnet"},{"box":"rs-idle","agent":"codex","roles":["reviewer","triage"],"from":""},{"box":"rs-new","agent":"grok","roles":["reviewer"],"from":"rs-working/armed"}]'
+t "roster-set: a model is saved on the line, after the from column and the pool assignment" "200 1" \
+  "$(rs_set_status "$RS_MODEL_MEMBERS") $(grep -cE '^rs-working +claude +builder +rs-idle/armed +creds=gh:bot,agent:max +model=sonnet$' "$RS_ROSTER")"
+t "roster-set: clearing the model drops the token" "200 0" \
+  "$(rs_set_status "${RS_MODEL_MEMBERS/\"model\":\"sonnet\"/\"model\":\"\"}") $(grep -c 'model=' "$RS_ROSTER")"
+t "roster-set: a model the profile does not offer is refused, naming what it offers" "400 1" \
+  "$(rs_set '[{"box":"rs-working","agent":"claude","roles":["builder"],"model":"gpt-9"}]' | tail -1) $(rs_set_body '[{"box":"rs-working","agent":"claude","roles":["builder"],"model":"gpt-9"}]' | jqf "d['error']" | grep -c "unknown model 'gpt-9' for agent claude (it offers: opus, sonnet, haiku)")"
+t "roster-set: a model on a profile that offers no choice is refused" "400 1" \
+  "$(rs_set '[{"box":"rs-idle","agent":"codex","roles":["reviewer"],"model":"haiku"}]' | tail -1) $(rs_set_body '[{"box":"rs-idle","agent":"codex","roles":["reviewer"],"model":"haiku"}]' | jqf "d['error']" | grep -c 'agent codex offers no model choice')"
 t "roster: the shipped example roster is never edited from the console" "refused" \
   "$(cd / && env -u CREW_CONFIG_DIR XDG_CONFIG_HOME="$TMP/xdg-empty" python3 -c "
 import sys

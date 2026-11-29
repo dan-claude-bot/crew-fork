@@ -44,6 +44,9 @@ for b in $BOXES; do
 done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The model each member the round writes runs (#915). A harness copy with no
+# drill/model.sh beside it writes no model=, as before.
+if [ -r "$ROOT/drill/model.sh" ]; then . "$ROOT/drill/model.sh"; else drill_model_of() { :; }; drill_model_token() { :; }; fi
 # The one door into a box (#792): box_in enters as the agent on box 0.11.0 and
 # later. A copy of this script with no shared/lib beside it (a test harness)
 # keeps today's door.
@@ -120,7 +123,7 @@ if ! "$CREW" init --fleet default >"$TMP/init.out" 2>&1; then
   echo "could not build the round's fleet with crew init: $(cat "$TMP/init.out")" >&2; exit 1
 fi
 : >"$DEF/fleet.roster"
-for b in $BOXES; do printf '%s %s %s\n' "$b" "$AGENT" "${b#crew-drill-}" >>"$DEF/fleet.roster"; done
+for b in $BOXES; do printf '%s %s %s%s\n' "$b" "$AGENT" "${b#crew-drill-}" "$(drill_model_token "$AGENT")" >>"$DEF/fleet.roster"; done
 printf 'FLEET_MAX_RUNNING=%s\n' "$(wc -w <<<"$BOXES")" >>"$DEF/fleet.conf"
 "$CREW" init --fleet second >"$TMP/init2.out" 2>&1 || { echo "crew init --fleet second failed: $(cat "$TMP/init2.out")" >&2; exit 1; }
 ok "two fleets on the host: the round's ($(wc -w <<<"$BOXES") boxes) and an empty one, both made by the CLI"
@@ -193,7 +196,18 @@ if want floor-provision; then
   t "floor-provision: ...with an empty registry" 0 "$(grep -cvE '^[[:space:]]*(#|$)' "$FLEETS/prov/repos.txt" 2>/dev/null)"
   for _ in $(seq 1 60); do [ "$(api GET /f/prov/api/roster | codeof)" = 200 ] && break; sleep 0.5; done
   etag="$(api GET /f/prov/api/roster | bodyof | jf "d['etag']")"
-  R="$(post POST /f/prov/api/command "{\"action\":\"roster-set\",\"etag\":\"$etag\",\"members\":[{\"box\":\"$PROV_BOX\",\"agent\":\"$AGENT\",\"roles\":[\"triage\"]}]}")"
+  # The member's model, chosen from the floor (#915): the editor offers the
+  # profile's models, an unknown one is refused, and the save carries the
+  # drill's own (nothing, for a profile that offers no choice).
+  PROV_MODEL="$(drill_model_of "$AGENT")"
+  if [ -n "$PROV_MODEL" ]; then
+    t "floor-provision: the editor offers $AGENT's models, $PROV_MODEL among them" 1 \
+      "$(api GET /f/prov/api/roster | bodyof | jf "1 if '$PROV_MODEL' in d['models']['$AGENT']['models'] else 0")"
+    R="$(post POST /f/prov/api/command "{\"action\":\"roster-set\",\"etag\":\"$etag\",\"members\":[{\"box\":\"$PROV_BOX\",\"agent\":\"$AGENT\",\"roles\":[\"triage\"],\"model\":\"no-such-model\"}]}")"
+    t "floor-provision: a roster save naming a model the profile does not offer is refused" "400 1" \
+      "$(codeof <<<"$R") $(bodyof <<<"$R" | jf "d['error']" | grep -c "unknown model 'no-such-model'")"
+  fi
+  R="$(post POST /f/prov/api/command "{\"action\":\"roster-set\",\"etag\":\"$etag\",\"members\":[{\"box\":\"$PROV_BOX\",\"agent\":\"$AGENT\",\"roles\":[\"triage\"],\"model\":\"$PROV_MODEL\"}]}")"
   t "floor-provision: a roster save adds the triage member" 200 "$(codeof <<<"$R")"
   waitjob() {  # waitjob ID [SECONDS]
     local end=$((SECONDS + ${2:-60})) st
@@ -228,6 +242,10 @@ if want floor-provision; then
   t "floor-provision: Create finished" "done 0" "$st $(api GET "/f/prov/api/jobs?id=$run" | bodyof | jf "d['rc']")"
   [ "$st" = "done" ] || printf '%s\n' "$RUN_OUT" | tail -20 | sed 's/^/  create: /'
   t "floor-provision: ...streaming its output" 1 "$([ "$(wc -l <<<"$RUN_OUT")" -ge 3 ] && echo 1 || echo 0)"
+  if [ -n "$PROV_MODEL" ]; then
+    t "floor-provision: ...its hire names the model chosen on the floor" 1 \
+      "$(grep -c "model: $PROV_MODEL (named for this member)" <<<"$RUN_OUT")"
+  fi
   want_ver="$("$CREW" --version 2>/dev/null | awk '{print $2}' | head -1)"
   hired=""
   for _ in $(seq 1 30); do

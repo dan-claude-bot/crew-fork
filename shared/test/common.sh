@@ -11229,6 +11229,52 @@ env HOME="$P761_HOME" DUTY_DIR="$P761_HOME/duty" PATH="$ISHIM" CRON_STATE="$CRON
   /bin/bash "$SHARED/install.sh" --agent claude --role reviewer --pool claude-max-2 >/dev/null 2>&1
 t install-a-new-pool-replaces-the-old 1 "$(grep -c '^SESSION_CREDENTIAL_POOL="claude-max-2"$' "$P761_HOME/duty/conf/instance.conf")"
 
+# ── #915 — the box-side installer and a member's model ─────────────────────
+# A rostered member records its roster NAME (the engine reads model= live);
+# a model is checked against the profile before anything is written; an
+# unrostered one records the model it was given.
+W915_HOME="$TMP/model-home"; mkdir -p "$W915_HOME/duty"
+w915_install() { # ROSTER_TEXT ARGS... — prints the installer's output, then rc=<n>
+  local roster="$1"; shift
+  [ -z "$roster" ] || printf '%s\n' "$roster" >"$W915_HOME/duty/fleet.roster"
+  env HOME="$W915_HOME" DUTY_DIR="$W915_HOME/duty" PATH="$ISHIM" CRON_STATE="$CRON_STATE" \
+    /bin/bash "$SHARED/install.sh" "$@" 2>&1
+  echo "rc=$?"
+}
+W915_CONF="$W915_HOME/duty/conf/instance.conf"
+w915_out="$(w915_install $'# fleet\nm-one claude builder  model=sonnet\nm-two codex reviewer' --box m-one)"
+t install-model-rostered-member-installs 1 "$(grep -c '^rc=0$' <<<"$w915_out")"
+t install-model-records-the-roster-name-not-a-copy "BOT_BOX=m-one|0" \
+  "$(grep '^BOT_BOX=' "$W915_CONF")|$(grep -c '^BOT_MODEL=' "$W915_CONF")"
+t install-model-names-the-members-model 1 "$(grep -c '^  model: sonnet (named for this member)$' <<<"$w915_out")"
+w915_out="$(w915_install $'m-one claude builder\nm-two codex reviewer' --box m-one)"
+t install-model-unnamed-says-the-profile-default 1 \
+  "$(grep -c "^  model: opus (the claude profile's default; a roster line's model= chooses another)$" <<<"$w915_out")"
+w915_out="$(w915_install $'m-one claude builder\nm-two codex reviewer' --box m-two)"
+t install-model-choiceless-profile-says-its-cli-default 1 \
+  "$(grep -c "^  model: the codex CLI's own default (the profile offers no choice)$" <<<"$w915_out")"
+w915_before="$(cat "$W915_CONF")"
+w915_out="$(w915_install $'m-one claude builder model=gpt-9' --box m-one)"
+t install-model-unoffered-is-refused "rc=1|1" \
+  "$(tail -1 <<<"$w915_out")|$(grep -c "^unknown model 'gpt-9' for agent profile 'claude' (it offers: opus sonnet haiku)$" <<<"$w915_out")"
+t install-model-refusal-writes-nothing same "$([ "$(cat "$W915_CONF")" = "$w915_before" ] && echo same || echo changed)"
+w915_out="$(w915_install $'m-two codex reviewer model=haiku' --box m-two)"
+t install-model-on-a-choiceless-profile-is-refused "rc=1|1" \
+  "$(tail -1 <<<"$w915_out")|$(grep -c "^agent profile 'codex' offers no model choice; remove model=haiku" <<<"$w915_out")"
+w915_out="$(w915_install $'m-one claude builder' --box m-one --model haiku)"
+t install-model-flag-with-box-is-refused "rc=1|1" \
+  "$(tail -1 <<<"$w915_out")|$(grep -c '^--model goes with --agent/--role' <<<"$w915_out")"
+w915_out="$(w915_install '' --agent claude --role reviewer --model haiku)"
+t install-model-unrostered-records-its-model "rc=0|BOT_MODEL=haiku|0" \
+  "$(tail -1 <<<"$w915_out")|$(grep '^BOT_MODEL=' "$W915_CONF")|$(grep -c '^BOT_BOX=' "$W915_CONF")"
+w915_out="$(w915_install '' --agent claude --role reviewer --model gpt-9)"
+t install-model-unrostered-unoffered-is-refused "rc=1" "$(tail -1 <<<"$w915_out")"
+w915_out="$(w915_install $'m-one claude builder model=haiku' --box m-one)"
+w915_out="$(w915_install '' )"
+t install-model-a-keep-install-keeps-the-roster-name "rc=0|BOT_BOX=m-one" \
+  "$(tail -1 <<<"$w915_out")|$(grep '^BOT_BOX=' "$W915_CONF")"
+unset -f w915_install
+
 # ── #794 — the outside-repos attention alert, carried vs uncarried ──────────
 # Driven through the real duty_attention over a scratch DUTY_DIR, with gh,
 # alert and the log stubbed: every demand here is outside repos.txt, so the

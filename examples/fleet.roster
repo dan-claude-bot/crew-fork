@@ -1,5 +1,13 @@
 # fleet.roster — the fleet as boxes, one line each:
-#   <box-name> <agent> <role> [<from-box>/<snapshot>]
+#   <box-name> <agent> <role> [<from-box>/<snapshot>] [model=<name>]
+#
+# `model=<name>` (#915) is the model the member's sessions run, for every
+# duty its role does not tier itself (MODEL_<KIND> in the role conf). It
+# must be one the agent's profile offers: claude offers opus, sonnet and
+# haiku, and runs opus when the line names none. Every other profile offers
+# no choice yet, so its members run the vendor CLI's own default. A change
+# reaches a hired member at its next wake, when the host tick re-stages the
+# roster; the floor's member page sets it too.
 #
 # The lifecycle per box: `crew new <name>` / `crew create-all` CREATE
 # the infrastructure (from the 4th column's gold snapshot if given, else a

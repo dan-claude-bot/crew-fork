@@ -462,6 +462,37 @@ JS
   t "floor roster: an unhired member is still offered Hire alone" "hire" \
     "$(cl_rowverbs '{"box":"b1","hired":"yes","disarmed":true,"paused":true,"intent":"off-duty"}')"
 fi
+# #915 — a member's model, from the real index.html under node: the select
+# offers the profile's models behind "default (<its default>)", marks the
+# member's own, and a profile offering none gets no select at all; the label
+# names the member's model, or the default as the default.
+if ! command -v node >/dev/null 2>&1; then
+  skip "floor members: the model select offers the profile's models" \
+       "node not installed — the page's model functions cannot be executed"
+else
+  {
+    echo 'function esc(s){return String(s);}'
+    echo 'var ROSTER_OPTS={models:{claude:{models:["opus","sonnet","haiku"],"default":"opus"},codex:{models:[],"default":""}}};'
+    awk '/^function modelInfo\(agent\)\{/,/\}$/' "$CL_FLOOR/index.html" | head -1
+    awk '/^function modelLabel\(m\)\{/,/^\}/' "$CL_FLOOR/index.html"
+    awk '/^function modelSelect\(k,agent,cur\)\{/,/^\}/' "$CL_FLOOR/index.html"
+    cat <<'JS'
+var a=process.argv;
+if(a[2]==="select"){var h=modelSelect("ed-model",a[3],a[4]||"");
+  var opts=[];h.replace(/<option value="([^"]*)"( selected)?>([^<]*)</g,function(_,v,sel,txt){opts.push((sel?"*":"")+(v||"-")+"="+txt);});
+  process.stdout.write((h.indexOf("<select")<0?"no-select":opts.join(" "))+"\n");}
+else process.stdout.write(modelLabel({agent:a[3],model:a[4]||""})+"\n");
+JS
+  } >"$CL_TMP/models.js"
+  t "floor members: the model select offers the profile's models behind its default" \
+    "-=default (opus) opus=opus sonnet=sonnet haiku=haiku" "$(node "$CL_TMP/models.js" select claude)"
+  t "floor members: ...and marks the member's own" \
+    "-=default (opus) opus=opus sonnet=sonnet *haiku=haiku" "$(node "$CL_TMP/models.js" select claude haiku)"
+  t "floor members: a profile offering no model gets no select" "no-select" "$(node "$CL_TMP/models.js" select codex)"
+  t "floor members: the label names the member's model" "sonnet" "$(node "$CL_TMP/models.js" label claude sonnet)"
+  t "floor members: ...or the default, as the default" "opus (default)" "$(node "$CL_TMP/models.js" label claude)"
+  t "floor members: ...and nothing for a profile offering none" "" "$(node "$CL_TMP/models.js" label codex)"
+fi
 if grep -qE '^cli-suppressed +suppressed .*for 13m .*draft resume breaker at heavy-duty/crew#561' "$CL_TMP/crew-out"; then
   ok "crew status: breaker-suppressed builder carries age and reason"
 else

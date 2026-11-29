@@ -7681,7 +7681,21 @@ function rosterRoles(written,offered,checked){
 }
 /* A roster line as roster-set takes it, its roles in the order written. */
 function rosterLine(m){
-  return {box:m.box,agent:m.agent,roles:(m.room||"").split(",").filter(Boolean),from:m.from||"",creds:m.creds||""};
+  return {box:m.box,agent:m.agent,roles:(m.room||"").split(",").filter(Boolean),from:m.from||"",creds:m.creds||"",model:m.model||""};
+}
+/* A member's model (#915): what its profile offers, and the one it runs when
+   its roster line names none. A profile offering nothing runs its CLI's own. */
+function modelInfo(agent){return (ROSTER_OPTS&&ROSTER_OPTS.models&&ROSTER_OPTS.models[agent])||{models:[],"default":""};}
+function modelLabel(m){
+  var i=modelInfo(m.agent);
+  if(!i.models.length)return "";
+  return m.model?m.model:(i["default"]?i["default"]+" (default)":"default");
+}
+function modelSelect(k,agent,cur){
+  var i=modelInfo(agent);
+  if(!i.models.length)return '<span class="rosst" data-k="'+k+'-none">'+esc(agent)+' offers no choice: its CLI\'s own default</span>';
+  return '<select class="rosin" data-k="'+k+'"><option value="">default'+(i["default"]?' ('+esc(i["default"])+')':'')+'</option>'
+    +i.models.map(function(x){return '<option value="'+esc(x)+'"'+(x===cur?' selected':'')+'>'+esc(x)+'</option>';}).join('')+'</select>';
 }
 /* A roster write: the file read FRESH (its etag is what it is now), changed by
    EDIT, saved whole. A roster edited elsewhere since is refused by the etag. */
@@ -7828,7 +7842,7 @@ function renderMembers(){
     if(rs[1]&&rs[1].entries)POOL=rs[1];
     if(!r||!r.members)throw new Error("could not read the roster");
     if(PAGE.route!=="members")return;
-    ROSTER_OPTS={agents:r.agents||[],roles:r.roles||[],etag:r.etag||""};
+    ROSTER_OPTS={agents:r.agents||[],roles:r.roles||[],models:r.models||{},etag:r.etag||""};
     var a0=ROSTER_OPTS.agents[0]||"",r0=ROSTER_OPTS.roles[0]?[ROSTER_OPTS.roles[0]]:[];
     var h='<div class="pgtitle">Members <span class="rosst">'+r.members.length+' · '+esc(r.path||"")+'</span></div>'
       +'<div class="pgbar"><button class="lbtn" data-pg="add-open">＋ Add member</button></div>'
@@ -7836,13 +7850,14 @@ function renderMembers(){
       +'<div class="mfrow"><label>agent<select class="rosin" data-k="add-agent">'+ROSTER_OPTS.agents.map(function(a){return '<option>'+esc(a)+'</option>';}).join('')+'</select></label>'
       +'<label>name<input class="rosin" data-k="add-name" spellcheck="false" placeholder="'+esc(defaultName(a0,r0))+'"></label></div>'
       +'<div class="mfrow"><span class="mflab">roles</span><div class="regsel rossel" data-k="add-roles">'+ROSTER_OPTS.roles.map(function(x,i){return '<label class="regopt"><input type="checkbox" value="'+esc(x)+'"'+(i===0?' checked':'')+'><span>'+esc(x)+'</span></label>';}).join('')+'</div></div>'
+      +'<div class="mfrow"><label>model <span class="mfmodel" data-k="add-model-wrap">'+modelSelect("add-model",a0,"")+'</span></label></div>'
       +'<div class="mfrow"><label>mint from <span class="rosst">optional: a box or box/snapshot</span><input class="rosin" data-k="add-from" spellcheck="false" placeholder="(blank mint)"></label></div>'
       +'<div class="regnote">Adding writes the line to <code>fleet.roster</code> and nothing else. The member\'s page then offers its next step: <b>Create</b> mints, starts and hires the box.</div>'
       +'<div class="regacts"><button class="lbtn" data-pg="add-save">Add</button><button class="lbtn" data-pg="add-cancel">Cancel</button></div></div>';
     if(!r.members.length)h+='<div class="regnote">No member yet: <b>Add member</b> names the first.</div>';
     h+='<div class="mgrid">'+r.members.map(function(m){
       return '<div class="mcard" data-box="'+esc(m.box)+'">'
-        +'<div class="mhead"><a href="#/member/'+encodeURIComponent(m.box)+'"><b>'+esc(m.box)+'</b></a><span class="rosst">'+esc(m.agent)+' · '+esc((m.room||"").split(",").join(", ")||"no role")+'</span></div>'
+        +'<div class="mhead"><a href="#/member/'+encodeURIComponent(m.box)+'"><b>'+esc(m.box)+'</b></a><span class="rosst">'+esc(m.agent)+(modelLabel(m)?' · '+esc(modelLabel(m)):'')+' · '+esc((m.room||"").split(",").join(", ")||"no role")+'</span></div>'
         +'<div class="mline">'+live("state",m.box)+'</div>'
         +'<div class="mline">'+live("creds",m.box,m.agent)+'</div>'
         +'<div class="mline mnext">'+live("next",m.box)+' <a class="lbtn" href="#/member/'+encodeURIComponent(m.box)+'">Open →</a></div></div>';
@@ -7855,19 +7870,23 @@ function addForm(){return document.getElementById("addform");}
 function addRolesChecked(f){return [].map.call(f.querySelectorAll('[data-k="add-roles"] input:checked'),function(i){return i.value;});}
 function addNameSync(){
   var f=addForm();if(!f)return;
-  f.querySelector('[data-k="add-name"]').placeholder=defaultName(f.querySelector('[data-k="add-agent"]').value,addRolesChecked(f));
+  var agent=f.querySelector('[data-k="add-agent"]').value;
+  f.querySelector('[data-k="add-name"]').placeholder=defaultName(agent,addRolesChecked(f));
+  var w=f.querySelector('[data-k="add-model-wrap"]');
+  if(w&&w.dataset.agent!==agent){w.dataset.agent=agent;w.innerHTML=modelSelect("add-model",agent,"");}
 }
 function addSave(){
   var f=addForm();if(!f)return;
   var agent=f.querySelector('[data-k="add-agent"]').value,roles=addRolesChecked(f);
   var name=f.querySelector('[data-k="add-name"]').value.trim()||defaultName(agent,roles);
   var from=f.querySelector('[data-k="add-from"]').value.trim();
+  var msel=f.querySelector('[data-k="add-model"]'),model=msel?msel.value:"";
   var acts=f.querySelector(".regacts");
   if(!roles.length){pgSay(acts,{ok:false,error:"pick at least one role"},"");return;}
   var dup=false;
   return rosterWrite(function(members){
     if(members.some(function(m){return m.box===name;})){dup=true;return null;}
-    return members.concat([{box:name,agent:agent,roles:roles,from:from,creds:""}]);
+    return members.concat([{box:name,agent:agent,roles:roles,from:from,creds:"",model:model}]);
   }).then(function(r){
     if(dup){setStatus("add member: "+name+" is already on the roster",true);pgSay(acts,{ok:false,error:name+" is already on the roster"},"");return;}
     if(r&&r.ok){goto("#/member/"+encodeURIComponent(name));return;}
@@ -7880,7 +7899,7 @@ function renderMember(box){
                       api("/api/pool").catch(function(){return null;}),pollRegistries()]).then(function(rs){
     var r=rs[0];if(!r||!r.members)throw new Error("could not read the roster");
     if(PAGE.route!=="member"||PAGE.box!==box)return;
-    ROSTER_OPTS={agents:r.agents||[],roles:r.roles||[],etag:r.etag||""};
+    ROSTER_OPTS={agents:r.agents||[],roles:r.roles||[],models:r.models||{},etag:r.etag||""};
     CREDS_OPTS={members:(rs[1]&&rs[1].members)||[],agents:(rs[1]&&rs[1].agents)||{}};
     POOL=(rs[2]&&rs[2].entries)?rs[2]:{entries:[],members:[],error:(rs[2]&&rs[2].error)||"the pool could not be read"};
     var regs=rs[3],m=r.members.filter(function(x){return x.box===box;})[0];
@@ -7894,7 +7913,7 @@ function renderMember(box){
     var written=(m.room||"").split(",").filter(Boolean),chosen={};written.forEach(function(x){chosen[x]=1;});
     var kept=written.filter(function(x){return ROSTER_OPTS.roles.indexOf(x)<0;});
     var hired=!!(u&&u.hired==="yes"),agentKinds=credsKinds(cm,"agent");
-    var h='<div class="pgtitle"><a href="#/members">← Members</a> · <b>'+esc(box)+'</b> <span class="rosst">'+esc(m.agent)+' · '+esc(written.join(", ")||"no role")+'</span></div>'
+    var h='<div class="pgtitle"><a href="#/members">← Members</a> · <b>'+esc(box)+'</b> <span class="rosst">'+esc(m.agent)+(modelLabel(m)?' · '+esc(modelLabel(m)):'')+' · '+esc(written.join(", ")||"no role")+'</span></div>'
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>LIFECYCLE</div>'
       +'<div class="mline">'+live("state",box)+'</div>'
       +'<div class="pgbar">'+live("next",box)
@@ -7923,9 +7942,10 @@ function renderMember(box){
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>EDIT</div>'
       +'<div class="mfrow"><span class="mflab">roles</span><div class="regsel rossel" data-k="ed-roles" data-written="'+esc(written.join(","))+'">'+ROSTER_OPTS.roles.map(function(x){return '<label class="regopt"><input type="checkbox" value="'+esc(x)+'"'+(chosen[x]?' checked':'')+'><span>'+esc(x)+'</span></label>';}).join('')+'</div></div>'
       +(kept.length?'<div class="rosst">'+esc(kept.join(","))+' · kept as written, not editable here</div>':'')
+      +'<div class="mfrow"><label>model '+modelSelect("ed-model",m.agent,m.model||"")+'</label></div>'
       +'<div class="mfrow"><label>mint from<input class="rosin" data-k="ed-from" value="'+esc(m.from||"")+'" placeholder="(blank mint)" spellcheck="false"></label></div>'
       +'<div class="regacts"><button class="lbtn" data-pg="ed-save">Save</button><button class="lbtn rosdrop" data-pg="remove">Remove from the roster</button></div>'
-      +'<div class="regnote">The name and agent are the box\'s: a different one is a new member. Removing writes the roster only, and only for a member off duty: <b>Unhire</b> it first, which hands its claims back and stops its box (#898). A member never hired is removed as it is.</div></div>';
+      +'<div class="regnote">The model is what its sessions run unless a duty names its own tier; a change reaches a hired member at its next wake, when the host tick re-stages the roster. The name and agent are the box\'s: a different one is a new member. Removing writes the roster only, and only for a member off duty: <b>Unhire</b> it first, which hands its claims back and stops its box (#898). A member never hired is removed as it is.</div></div>';
     body.innerHTML=h;
     applyBusy();
     if(LIVE){HEALTH_SEEN[box]=0;loadHealth();}
@@ -8082,18 +8102,19 @@ function onPageClick(e){
     var written=(sel.dataset.written||"").split(",").filter(Boolean);
     var checked=[].map.call(sel.querySelectorAll("input:checked"),function(i){return i.value;});
     var from=document.querySelector('#pagebody [data-k="ed-from"]').value.trim();
+    var emsel=document.querySelector('#pagebody [data-k="ed-model"]'),emodel=emsel?emsel.value:null;
     var roles=rosterRoles(written,ROSTER_OPTS.roles,checked);
     var eacts=b.closest(".regacts");
     if(!roles.length){pgSay(eacts,{ok:false,error:"a member keeps at least one role"},"");return;}
     var gone=false;
     return rosterWrite(function(members){
       var hit=false;
-      members.forEach(function(m){if(m.box===box){m.roles=roles;m.from=from;hit=true;}});
+      members.forEach(function(m){if(m.box===box){m.roles=roles;m.from=from;if(emodel!==null)m.model=emodel;hit=true;}});
       if(!hit){gone=true;return null;}
       return members;
     }).then(function(r){
       if(gone){pgSay(eacts,{ok:false,error:box+" is no longer on the roster"},"");return;}
-      return pgAfter(r,eacts,'#pagebody [data-pg="ed-save"]',"saved — roles "+roles.join(", "));
+      return pgAfter(r,eacts,'#pagebody [data-pg="ed-save"]',"saved — roles "+roles.join(", ")+(emodel!==null?" · model "+(emodel||"default"):""));
     },function(e){setStatus("save: "+e.message,true);pgSay(eacts,{ok:false,error:e.message},"");});
   }
   if(what==="remove"){

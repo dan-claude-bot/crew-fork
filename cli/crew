@@ -1672,7 +1672,9 @@ box_state() {
 # is stripped here, so every positional reader of the roster — `read -r name
 # agent role from` across this file — reads exactly the line it always read.
 # roster_creds_of (shared/lib/host/pool.sh) is the one reader of the token.
-read_roster() { grep -vE '^[[:space:]]*(#|$)' "$ROSTER" | sed -E 's/[[:space:]]+creds=[^[:space:]]*//g'; }
+# A `model=<name>` token (#915) is stripped the same way: the box's engine is
+# its reader, from the roster staged into it, and install.sh checks the name.
+read_roster() { grep -vE '^[[:space:]]*(#|$)' "$ROSTER" | sed -E 's/[[:space:]]+(creds|model)=[^[:space:]]*//g'; }
 roster_line() { read_roster | awk -v n="$1" '$1 == n {print $2, $3, $4; exit}'; }
 roster_names() { read_roster | awk '{print $1}'; }
 install_identity_args() { # NAME AGENT ROLE — shell words for remote install.sh
