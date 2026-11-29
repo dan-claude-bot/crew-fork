@@ -156,10 +156,15 @@ rehearsal_section_status() {
   [ -z "$REHEARSAL_SECTION_STATUS" ] \
     || printf '%s\n' "$1" >"$REHEARSAL_SECTION_STATUS"
 }
-declare -a FAILS=()
+declare -a FAILS=() INCOMPLETES=()
 ok()   { echo "ok   $1"; PASS=$((PASS + 1)); }
 skip() { echo "skip $1"; SKIP=$((SKIP + 1)); }
 fail() { echo "FAIL $1"; FAILS+=("$1"); }
+# incomplete NAME REASON — a row GitHub kept the round from reading (#917):
+# the tick it graded skipped the lane on a failed GitHub read, and so did the
+# ticks the drill gave it after. Not a pass and not a defect found: the role
+# exits 3, its section reads INCOMPLETE, and the round is not green.
+incomplete() { echo "INCOMPLETE $1 (GitHub: $2)"; INCOMPLETES+=("$1 (GitHub: $2)"); }
 check() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else fail "$name"; fi; }
 # wait_for <seconds> <name> <cmd...> — poll a predicate until it is satisfied
 # or the budget runs out. The predicate's exit status is a STATE, not a
@@ -1264,8 +1269,10 @@ else
       # Observe the author-owned conversion while the tick is alive. The same
       # tick may resume the draft and mark it ready again after answering, so a
       # post-tick-only read can miss the visible state #139 shipped.
+      REHEARSAL_SIGNAL_LOG_FROM="$(( $(bx "wc -l < ~/duty/duty.log") + 1 ))"
       bx "~/duty/bin/tick.sh" </dev/null &
       builder_tick_pid=$!
+      REHEARSAL_SIGNAL_TICK_PID="$builder_tick_pid"
       wait_for_after "builder: host changes-requested review submitted" \
         900 "builder: changes-requested round returns PR to draft" \
         rehearsal_builder_pr_is_draft "$SANDBOX" "$bpr"
@@ -1273,7 +1280,10 @@ else
         1800 "$SANDBOX" "$bpr" "$REHEARSAL_MARK_ANSWERED" \
         "$ME2" "$builder_head" "$builder_round_started_at" \
         "$builder_check_context"
+      # The tick it started, and any next tick the window gave it (#917).
       wait "$builder_tick_pid" || true
+      [ -z "$REHEARSAL_SIGNAL_TICK_PID" ] || wait "$REHEARSAL_SIGNAL_TICK_PID" || true
+      REHEARSAL_SIGNAL_TICK_PID="" REHEARSAL_SIGNAL_LOG_FROM=""
 
       if rehearsal_builder_head_is "$SANDBOX" "$bpr" "$builder_head"; then
         ok "builder: fix round kept the fixture head stable"
@@ -1461,12 +1471,20 @@ fi
 
 check "teardown: drill remains disarmed" bx "out=\$(crontab -l 2>/dev/null); ! grep -q ~/duty/bin/tick.sh <<<\"\$out\""
 echo
-echo "== rehearsal summary [$ROLE]: $PASS ok, $SKIP skipped, ${#FAILS[@]} failed"
+echo "== rehearsal summary [$ROLE]: $PASS ok, $SKIP skipped,${INCOMPLETES[0]+ ${#INCOMPLETES[@]} incomplete,} ${#FAILS[@]} failed"
 [ -n "$REUSE_NOTE" ] && echo "   REUSE: $REUSE_NOTE"
 if [ "${#FAILS[@]}" -gt 0 ]; then
   printf '  FAIL %s\n' "${FAILS[@]}"
   rehearsal_report_footer fail "$REPORT_TARGET" "$ROLE" "$BOX_NAME"
   exit 1
+fi
+# Exit 3: nothing failed, but a row was left unread because GitHub did not
+# answer the ticks that graded it (#917). Said before exit 2, which it is not:
+# phase 2 ran, and every other row in it was read.
+if [ "${#INCOMPLETES[@]}" -gt 0 ]; then
+  printf '  INCOMPLETE %s\n' "${INCOMPLETES[@]}"
+  rehearsal_report_footer incomplete "$REPORT_TARGET" "$ROLE" "$BOX_NAME"
+  exit 3
 fi
 # Exit 2, not 0: nothing failed, but the $ROLE loop never ran. Reporting this
 # as a pass is how a rehearsal that proved nothing clears a rollout.
