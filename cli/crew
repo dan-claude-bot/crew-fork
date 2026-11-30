@@ -457,7 +457,7 @@ STUCK_AFTER_S="${CREW_FLOOR_STUCK_AFTER:-$SILENT_AFTER_S}"
 #
 # NOT operator-overridable, and that is the point of naming it: the floor holds
 # the same number as a bare constant (fleet-floor/server/floor/units.py), and
-# `kill-grace-cli-matches-floor` in shared/test/common.sh reds if either reader
+# `kill-grace-cli-matches-floor` in shared/test/builder-flow.sh reds if either reader
 # moves alone. A knob on one side would leave that pin comparing two defaults
 # while the two consoles disagreed in front of the operator (#624 D4).
 SESSION_KILL_GRACE_S=60
@@ -2342,7 +2342,7 @@ convergence_detail() {
 # through a variable, because this is a human-readable line printed into three
 # layouts — one of them inline inside a table note — and a script does not fit
 # there (#700 D2). What keeps the two from drifting is not care: it is the
-# cross-reader guard in shared/test/common.sh, which renders both and reds when
+# cross-reader guard in shared/test/cli-host.sh, which renders both and reds when
 # they name a different door, a different rig supply or a different bootstrap.
 #
 # An off-roster box names no agent, and the recovery is still worth printing —

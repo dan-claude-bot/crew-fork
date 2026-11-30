@@ -2,22 +2,23 @@
 # .github/ci/shellcheck.sh — ci-shell's lint: every shell file, shellcheck -x.
 #
 # Run from the repository root, exactly as the workflow does:
-#   .github/ci/shellcheck.sh            every file, one per CPU at a time
+#   .github/ci/shellcheck.sh            every file, SHELLCHECK_JOBS (3) at a time
 #   .github/ci/shellcheck.sh FILE...    just those
 #
 # Each file is named, timed and bounded (600 s): a file that stalls fails with
 # its name in a log GitHub keeps, instead of the job hitting its limit and
 # losing the log (the 46-minute stalls after #787).
 #
-# The suites (shared/test/, fleet-floor/test/) are linted with
-# --extended-analysis=false. ShellCheck 0.10's data-flow analysis is what grew
-# shared/test/common.sh (11,000 lines) past 5 GiB and the runner's 16 GB: the
-# runner's agent was killed mid-file ("The runner has received a shutdown
-# signal") on main from #918 on, and lint read 28 minutes and more before that.
-# Without it the file takes 15 s and about 530 MiB. The product files keep the
-# full analysis. The suites lose only what data-flow adds there, mostly the
-# suppression of findings on constants it can prove safe (it found two such,
-# both quoted now).
+# Every file gets ShellCheck's full analysis, data-flow included. It grows with
+# what a file pulls in through -x: a suite that sources duty-builder.sh and the
+# drill helpers peaks around 2.5 GiB. shared/test/common.sh, at 11,000 lines,
+# passed 5 GiB and took the runner down from #918 on, so #925 linted the suites
+# without data-flow until #922 split that file into suites of a few thousand
+# lines at most.
+#
+# The files run in parallel, but by memory and not by CPU: SHELLCHECK_JOBS (3
+# by default) at a time, which keeps the heaviest three under 8 GiB on a 16 GB
+# runner, and fewer when there are fewer CPUs.
 set -uo pipefail
 
 files=("$@")
@@ -33,9 +34,7 @@ fi
 # shellcheck disable=SC2317  # called through xargs, by name
 lint_one() { # FILE — one file's lint, its output printed in one piece
   local f="$1" start=$SECONDS out rc
-  local -a args=(-x)
-  case "$f" in shared/test/*|fleet-floor/test/*) args+=(--extended-analysis=false) ;; esac
-  out="$(timeout 600 shellcheck "${args[@]}" "$f" 2>&1)"; rc=$?
+  out="$(timeout 600 shellcheck -x "$f" 2>&1)"; rc=$?
   {
     echo "::group::shellcheck $f: $((SECONDS - start))s"
     [ -z "$out" ] || printf '%s\n' "$out"
@@ -46,10 +45,12 @@ lint_one() { # FILE — one file's lint, its output printed in one piece
 }
 export -f lint_one
 
+jobs="${SHELLCHECK_JOBS:-3}"
+[ "$(nproc)" -ge "$jobs" ] || jobs="$(nproc)"
 shellcheck --version | head -2
 start=$SECONDS
 # shellcheck disable=SC2016  # $1 is the child shell's, not this one's
-printf '%s\0' "${files[@]}" | xargs -0 -P "$(nproc)" -n 1 bash -c 'lint_one "$1"' _
+printf '%s\0' "${files[@]}" | xargs -0 -P "$jobs" -n 1 bash -c 'lint_one "$1"' _
 rc=$?
-echo "shellcheck: ${#files[@]} files in $((SECONDS - start))s on $(nproc) CPUs"
+echo "shellcheck: ${#files[@]} files in $((SECONDS - start))s, $jobs at a time"
 exit "$rc"

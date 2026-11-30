@@ -55,6 +55,14 @@ serialises unrelated work. Twelve members of one release window edited
 `lib/common.sh`, and splitting only the source would have moved that queue
 into `test/common.sh` unchanged.
 
+`test/common.sh` itself was split by subject in #922, at 11,000 lines, when
+ShellCheck's analysis of it outgrew a CI runner: `rehearsal-legs`,
+`rehearsal-notify`, `drill-install` (the drill's helpers), `host-engine` (the
+installer and the engine's host side), `install-manifest` (the engine manifest),
+`builder-flow` (the builder's jq predicates and flow) and `cli-host` (the host
+CLI and the CI split). They share `test/round-fixtures.sh` and `test/install-shim.sh`; what is
+left in `test/common.sh` is the setup's own guards and the layout invariant.
+
 ## Architecture in one paragraph
 
 Cron fires `tick.sh` every 5 minutes; it takes a non-blocking flock and

@@ -64,7 +64,7 @@ t tick-health-reason-partition 'skips=1 holds=budget:1' \
 #
 # Its own fixture rather than a line in the one above, so the counts those rows
 # assert stay where they are. The coupling to the string tick.sh ACTUALLY emits
-# belongs to shared/test/common.sh, which installs the real tick.sh and can run
+# belongs to shared/test/host-engine.sh, which installs the real tick.sh and can run
 # it; what this row owns is the module's own reading of that string.
 ORPHAN_LOG="$TMP/duty-orphan.log"
 cat >"$ORPHAN_LOG" <<'EOF'
