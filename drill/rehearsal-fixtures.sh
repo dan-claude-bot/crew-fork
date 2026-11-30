@@ -209,7 +209,7 @@ rehearsal_load_installed_queue_labels() {
 # the shape itself.
 #
 # `queue_names`, not `names`. shellcheck resolves a sourced file's locals into
-# the sourcing file's namespace, and `names` there turns shared/test/common.sh's
+# the sourcing file's namespace, and `names` there turns shared/test/drill-install.sh's
 # own `r1=names-arrival-tick` into an arithmetic suggestion (SC2100) in a line
 # this issue never touched — the same trap rehearsal-attention-audit.sh records
 # against `rows`.

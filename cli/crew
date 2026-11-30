@@ -64,6 +64,12 @@ source "$CREW_ROOT/shared/lib/host/pause.sh"
 source "$CREW_ROOT/shared/lib/host/intent.sh"
 # shellcheck source=shared/lib/host/claims.sh
 source "$CREW_ROOT/shared/lib/host/claims.sh"
+# A member's box size and the host's room (#922).
+# shellcheck source=shared/lib/host/size.sh
+source "$CREW_ROOT/shared/lib/host/size.sh"
+# The floor's operator logins, one per person (#923).
+# shellcheck source=shared/lib/host/operators.sh
+source "$CREW_ROOT/shared/lib/host/operators.sh"
 # The credentials shell (#765): set from the host, never read back.
 # shellcheck source=shared/lib/host/credentials.sh
 source "$CREW_ROOT/shared/lib/host/credentials.sh"
@@ -451,7 +457,7 @@ STUCK_AFTER_S="${CREW_FLOOR_STUCK_AFTER:-$SILENT_AFTER_S}"
 #
 # NOT operator-overridable, and that is the point of naming it: the floor holds
 # the same number as a bare constant (fleet-floor/server/floor/units.py), and
-# `kill-grace-cli-matches-floor` in shared/test/common.sh reds if either reader
+# `kill-grace-cli-matches-floor` in shared/test/builder-flow.sh reds if either reader
 # moves alone. A knob on one side would leave that pin comparing two defaults
 # while the two consoles disagreed in front of the operator (#624 D4).
 SESSION_KILL_GRACE_S=60
@@ -727,6 +733,9 @@ CMDS=(
   "hire-all^[--ref <version-or-git-ref>]^Hire every created roster box; skips those already at this version^cmd_hire_all"
   "up^[<box>] [--dry-run]^Converge the fleet (or one member): create missing, start stopped, hire, report^cmd_up"
   "restart^<box>... | --all [--force-after <hours>]^Drain and cycle selected boxes; busy boxes are skipped^cmd_restart"
+  "resize^<box> [--size s|m|l|xl|default] [--cpu <n>] [--memory <size>] [--disk <size>] [--restart [--force-after <hours>]] [--force] [--dry-run]^Change a member's box size: its roster line, applied stopped or at a graceful restart^cmd_resize"
+  "host^[--json]^The host's CPUs, memory and pool beside what every box is allotted^cmd_host"
+  "operator^list | add <name> [--generate] | rm <name>^The floor's logins, one per person: the password on stdin, stored hashed, never read back^cmd_operator"
   "down^[--force]^Drain and stop every roster box; --force skips the drain^cmd_down"
   "reset^[--cut] <box>... | --all [--force-after <hours>]^Restore boxes to their 'armed' checkpoint; --cut takes that checkpoint^cmd_reset"
   "status^[<box>]^Engine version and duty evidence, per box^cmd_status"
@@ -1022,6 +1031,61 @@ This is a SCHEDULED verb (shared/host-crontab.example runs it daily), so it
 carries the three things an unattended caller needs — see 'crew help reset',
 which shares all of them: the host maintenance lock, the job log at
 $HOST_JOB_LOG, and the exit statuses 0 · 1 · 3 · 4 described there.
+EOF
+      ;;
+    resize) cat <<'EOF'
+
+A member's size is its roster line's: size=s|m|l|xl or size=<cpu>/<memory>/<disk>
+(6/12GiB/80GiB). A line with none is sized by its role conf. The presets:
+
+  s   2 cpu   4GiB   30GiB      (the triage role's default)
+  m   4 cpu   8GiB   60GiB      (builder and reviewer)
+  l   8 cpu  16GiB  120GiB
+  xl 16 cpu  32GiB  240GiB
+
+--size picks a preset, or default (the role's: the token is removed); --cpu,
+--memory and --disk set one figure each, over the preset or the line's size.
+With no flags, it reads the size the line asks and the box carries.
+
+A STOPPED box takes it at once. A RUNNING box reads PENDING until its next
+restart (a VM's size is only honestly changed stopped), and --restart runs
+that restart now, the same graceful one 'crew restart' runs: a running duty
+finishes first (--force-after ends it after that many hours), a busy box is
+skipped and stays pending. 'crew restart' applies a pending size too.
+
+Refused before anything is written: a disk smaller than the box carries (no
+local storage driver shrinks a root: for a smaller box, mint a smaller box),
+more CPUs than the host has, more memory for the running boxes than the host
+has, or a disk past the whole pool. --force applies past the host anyway.
+--dry-run says what it would do and writes nothing. 'crew host' shows the room.
+EOF
+      ;;
+    operator) cat <<'EOF'
+
+The floor's logins, one per person. 'add' takes the password on stdin, or at a
+hidden prompt (typed twice) when run at a terminal; --generate makes one and
+shows it once. At least 12 characters, no ':'. 'add' on an existing name
+replaces its password. 'rm' removes it: that person's next request is refused.
+
+The file is <data dir>/floor-operators (CREW_FLOOR_OPERATORS overrides), mode
+0600, one scrypt hash per login and never a password. Under the service the CLI
+runs as its account, so any member of its group manages the logins.
+
+Once the file names a login the floor answers to those logins only, and the
+shared CREW_FLOOR_USER/CREW_FLOOR_PASS stops opening it; with none left, it
+opens with the shared login again. The floor re-reads the file when it changes.
+Its journals name the login that acted.
+EOF
+      ;;
+    host) cat <<'EOF'
+
+The host's CPUs and memory, the storage pool box roots its boxes on (when this
+account can read it), and the account's grant caps (box grant), beside every
+box this account can see: what it carries, and for a roster member what its
+line asks, PENDING when they differ. The sums are what is ALLOTTED: incus
+reserves neither a VM's memory nor its disk up front, so they can pass the
+host and run fine until the boxes fill them. Memory is the one that kills: a
+host out of it OOM-kills qemu. --json is what the floor's SIZE section reads.
 EOF
       ;;
     # UNQUOTED heredoc, and it is the only one in this case block that is: the
@@ -1674,7 +1738,8 @@ box_state() {
 # roster_creds_of (shared/lib/host/pool.sh) is the one reader of the token.
 # A `model=<name>` token (#915) is stripped the same way: the box's engine is
 # its reader, from the roster staged into it, and install.sh checks the name.
-read_roster() { grep -vE '^[[:space:]]*(#|$)' "$ROSTER" | sed -E 's/[[:space:]]+(creds|model)=[^[:space:]]*//g'; }
+# A `size=<spec>` token (#922) likewise: roster_size_of reads it.
+read_roster() { grep -vE '^[[:space:]]*(#|$)' "$ROSTER" | sed -E 's/[[:space:]]+(creds|model|size)=[^[:space:]]*//g'; }
 roster_line() { read_roster | awk -v n="$1" '$1 == n {print $2, $3, $4; exit}'; }
 roster_names() { read_roster | awk '{print $1}'; }
 install_identity_args() { # NAME AGENT ROLE — shell words for remote install.sh
@@ -1847,6 +1912,14 @@ create_box() {
   done
   if [ -z "$BOX_CPU" ] || [ -z "$BOX_MEMORY" ] || [ -z "$BOX_DISK" ]; then
     die "role '$role' declares no BOX_CPU/BOX_MEMORY/BOX_DISK"
+  fi
+  # The line's own size, when it names one (#922), over the role's.
+  local line_size line_resolved
+  line_size="$(roster_size_of "$ROSTER" "$name")"
+  if [ -n "$line_size" ]; then
+    line_resolved="$(size_resolve "$line_size")" \
+      || die "$name: the roster's size=$line_size is not a size (s, m, l, xl, or <cpu>/<memory>/<disk> like 6/12GiB/80GiB)"
+    read -r BOX_CPU BOX_MEMORY BOX_DISK <<<"$line_resolved"
   fi
   # </dev/null on both: create_box runs inside the create-all and up roster
   # loops, which read from a FIFO any stdin-inheriting `box` call would drain
@@ -2269,7 +2342,7 @@ convergence_detail() {
 # through a variable, because this is a human-readable line printed into three
 # layouts — one of them inline inside a table note — and a script does not fit
 # there (#700 D2). What keeps the two from drifting is not care: it is the
-# cross-reader guard in shared/test/common.sh, which renders both and reds when
+# cross-reader guard in shared/test/cli-host.sh, which renders both and reds when
 # they name a different door, a different rig supply or a different bootstrap.
 #
 # An off-roster box names no agent, and the recovery is still worth printing —
@@ -3345,6 +3418,10 @@ cycle_box() {
       return 1
     fi
   fi
+  # A size its line asks and the box does not carry is applied HERE, stopped,
+  # before the start (#922). A failure is said and does not stop the restart:
+  # the box comes back at the size it had.
+  size_converge_stopped "$name" || true
   if ! box start "$name" </dev/null; then
     echo "  restart FAILED on $name — start command failed"
     return 1
@@ -3621,6 +3698,266 @@ restart_run() { # FORCE_SECONDS FORCE_HOURS TARGET...
   [ -z "$failed_names" ] || echo "  failed: $failed_names"
   if [ "$failed" -ne 0 ]; then return "$EXIT_BOX_FAILED"; fi
   if [ "$skipped" -ne 0 ]; then return "$EXIT_SKIPPED_BUSY"; fi
+}
+
+# --- a member's box size (#922) -----------------------------------------------
+#
+# member_size_want BOX — "cpu memory disk source": the size BOX's roster line
+# asks (its size= token), else its role's default. source is `line` or
+# `role`. Returns 1 for a box not on the roster or a token that is no size.
+member_size_want() {
+  local box="$1" line agent role _rest token
+  line="$(roster_line "$box")"
+  [ -n "$line" ] || return 1
+  read -r agent role _rest <<<"$line"
+  token="$(roster_size_of "$ROSTER" "$box")"
+  if [ -n "$token" ]; then
+    printf '%s line\n' "$(size_resolve "$token")" | grep -v '^ line$' || return 1
+  else
+    printf '%s role\n' "$(size_role_default "$ROLES_DIR" "$role")" | grep -v '^ role$' || return 1
+  fi
+}
+
+# size_carried BOX — "cpu memory disk" the instance carries, "?" per unread figure.
+size_carried() { box_size_fields "$1" | tr '\t' ' '; }
+
+# size_converge_stopped BOX — on a STOPPED roster member whose box carries a
+# different size than its line asks, apply the line's size and say what
+# landed. Never shrinks a disk (no local storage driver can): that figure is
+# left and said. Quiet when nothing differs; 1 when a figure did not land.
+size_converge_stopped() {
+  local box="$1" want carried wc wm wd cc cm cd _src out rc=0
+  want="$(member_size_want "$box" 2>/dev/null)" || return 0
+  read -r wc wm wd _src <<<"$want"
+  carried="$(size_carried "$box")"
+  read -r cc cm cd <<<"$carried"
+  size_same "$wc $wm $wd" "$carried" && return 0
+  if [ "$cd" != '?' ] && [ "$(size_bytes "$wd")" -lt "$(size_bytes "$cd" 2>/dev/null || echo 0)" ]; then
+    echo "  $box: its line asks a $wd disk, smaller than the $cd it carries — a disk is never shrunk; it keeps $cd (for a smaller box, mint a smaller box)"
+    wd="$cd"
+  fi
+  echo "  $box: applying the size its line asks — $wc cpu / $wm / $wd (it carried $cc cpu / $cm / $cd)"
+  out="$(size_apply "$box" "$wc" "$wm" "$wd")" || rc=1
+  [ -z "$out" ] || printf '%s\n' "$out"
+  read -r cc cm cd <<<"$(size_carried "$box")"
+  echo "  $box: now carries $cc cpu / $cm / $cd"
+  return "$rc"
+}
+
+# host_report_tsv — one row per box this account can see:
+#   box state cpu memory disk member want_cpu want_memory want_disk want_source
+# member is yes for a line on this fleet's roster; the want columns are "-"
+# for any other box.
+host_report_tsv() {
+  local b state cpu mem disk member wc wm wd src
+  # fd 3, not stdin: every `box` call below could drain a stdin loop (#48).
+  while read -r b <&3; do
+    [ -n "$b" ] || continue
+    state="$(box_state "$b")"
+    read -r cpu mem disk <<<"$(size_carried "$b")"
+    member=no wc=- wm=- wd=- src=-
+    if read -r wc wm wd src < <(member_size_want "$b" 2>/dev/null); then member=yes
+    else wc=- wm=- wd=- src=-; fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$b" "$state" "$cpu" "$mem" "$disk" "$member" "$wc" "$wm" "$wd" "$src"
+  done 3< <(box_names)
+}
+
+cmd_host() {
+  local json=0 rows cpus mt ma pool pt pu pn caps
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --json) json=1; shift ;;
+      *) usage_error "unknown argument '$1' (usage: $(synopsis_of host))" ;;
+    esac
+  done
+  need_box
+  rows="$(host_report_tsv)"
+  cpus="$(host_cpus)"; mt="$(host_mem_bytes total)"; ma="$(host_mem_bytes available)"
+  pool="$(host_pool_bytes)"; read -r pt pu pn <<<"$pool"
+  caps="$(host_grant_caps)"
+  if [ "$json" -eq 1 ]; then
+    jq -n --arg rows "$rows" --argjson cpus "${cpus:-0}" --argjson mt "${mt:-0}" --argjson ma "${ma:-0}" \
+      --arg pt "${pt:-}" --arg pu "${pu:-}" --arg pn "${pn:-}" --arg caps "$caps" '
+      def bytes: if . == null or . == "?" or . == "-" then null else
+        (capture("^(?<n>[0-9]+)(?<u>[A-Za-z]*)$") // null) as $m
+        | if $m == null then null else ($m.n | tonumber) * ({"":1,"B":1,"KiB":1024,"MiB":1048576,"GiB":1073741824,"TiB":1099511627776,"kB":1000,"KB":1000,"MB":1000000,"GB":1000000000,"TB":1000000000000}[$m.u] // null) end end;
+      def num: if . == null or . == "?" or . == "-" then null else (tonumber? // null) end;
+      ($rows | split("\n") | map(select(length > 0) | split("\t")
+        | {box: .[0], state: .[1], cpu: (.[2]|num), memory: .[3], disk: .[4],
+           memory_bytes: (.[3]|bytes), disk_bytes: (.[4]|bytes), member: (.[5] == "yes"),
+           want: (if .[5] == "yes" then {cpu: (.[6]|num), memory: .[7], disk: .[8], source: .[9]} else null end)}
+        | .pending = (.want != null and (.cpu != .want.cpu or .memory_bytes != (.want.memory|bytes) or .disk_bytes != (.want.disk|bytes))))) as $boxes
+      | ($caps | split(" ")) as $c
+      | {host: {cpus: $cpus, memory_bytes: $mt, memory_available_bytes: $ma,
+                pool: (if $pt == "" then null else {name: $pn, total_bytes: ($pt|tonumber), used_bytes: ($pu|tonumber)} end),
+                grant: {cpu: ($c[0]|num), memory_bytes: ($c[1]|bytes), disk_bytes: ($c[2]|bytes)}},
+         presets: {s: {cpu: 2, memory: "4GiB", disk: "30GiB"}, m: {cpu: 4, memory: "8GiB", disk: "60GiB"},
+                   l: {cpu: 8, memory: "16GiB", disk: "120GiB"}, xl: {cpu: 16, memory: "32GiB", disk: "240GiB"}},
+         boxes: $boxes,
+         allotted: {all: {cpu: ([$boxes[].cpu // 0] | add // 0), memory_bytes: ([$boxes[].memory_bytes // 0] | add // 0), disk_bytes: ([$boxes[].disk_bytes // 0] | add // 0)},
+                    running: {cpu: ([$boxes[] | select(.state == "running") | .cpu // 0] | add // 0), memory_bytes: ([$boxes[] | select(.state == "running") | .memory_bytes // 0] | add // 0)}}}'
+    return 0
+  fi
+  local ac=0 am=0 ad=0 rc=0 rm=0 b st c m d mem wc wm wd src pend
+  echo "host: $cpus cpu · memory $(size_human "$mt") ($(size_human "$ma") available)$( [ -n "$pt" ] && echo " · pool $pn $(size_human "$pt") ($(size_human "$pu") used)" || echo " · pool: not readable from this account")"
+  read -r c m d <<<"$caps"
+  if [ "$c$m$d" != "---" ]; then echo "grant caps (this account's project): cpu $c · memory $m · disk $d"; fi
+  echo
+  printf '  %-26s %-8s %4s %8s %8s  %s\n' box state cpu memory disk "its line asks"
+  while IFS=$'\t' read -r b st c m d mem wc wm wd src; do
+    [ -n "$b" ] || continue
+    pend=""
+    if [ "$mem" = yes ]; then
+      if size_same "$c $m $d" "$wc $wm $wd"; then pend="the same ($([ "$src" = line ] && echo "size=$(size_spec_of "$wc" "$wm" "$wd")" || echo "role default"))"
+      else pend="$wc cpu / $wm / $wd — PENDING, applies at its next restart"; fi
+    else pend="(not on this fleet's roster)"; fi
+    printf '  %-26s %-8s %4s %8s %8s  %s\n' "$b" "$st" "$c" "$m" "$d" "$pend"
+    [[ "$c" =~ ^[0-9]+$ ]] && ac=$((ac + c))
+    am=$((am + $(size_bytes "$m" 2>/dev/null || echo 0)))
+    ad=$((ad + $(size_bytes "$d" 2>/dev/null || echo 0)))
+    if [ "$st" = running ]; then
+      [[ "$c" =~ ^[0-9]+$ ]] && rc=$((rc + c))
+      rm=$((rm + $(size_bytes "$m" 2>/dev/null || echo 0)))
+    fi
+  done <<<"$rows"
+  echo
+  echo "allotted, every box:  cpu $ac of $cpus · memory $(size_human "$am") of $(size_human "$mt") · disk $(size_human "$ad")$( [ -n "$pt" ] && echo " of a $(size_human "$pt") pool")"
+  echo "allotted, running:    cpu $rc · memory $(size_human "$rm") of $(size_human "$mt")"
+  echo "(allotted is not used: incus reserves neither a VM's memory nor its disk up front, so the sums can pass the host; memory is the one that kills — a host out of it OOM-kills qemu)"
+}
+
+# crew operator — the floor's logins (#923); the work is shared/lib/host/operators.sh.
+cmd_operator() {
+  local sub="${1:-list}"; shift || true
+  case "$sub" in
+    list) operator_list "$@" ;;
+    add) operator_add "$@" ;;
+    rm|remove) operator_rm "$@" ;;
+    *) usage_error "usage: $(synopsis_of operator)" ;;
+  esac
+}
+
+cmd_resize() {
+  local box="" size="" cpu="" mem="" disk="" restart=0 dry=0 force=0 force_hours="$RESTART_FORCE_AFTER_HOURS"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --size) need_value "$@"; size="$2"; shift 2 ;;
+      --cpu) need_value "$@"; cpu="$2"; shift 2 ;;
+      --memory) need_value "$@"; mem="$2"; shift 2 ;;
+      --disk) need_value "$@"; disk="$2"; shift 2 ;;
+      --restart) restart=1; shift ;;
+      --force-after) need_value "$@"; force_hours="$2"; shift 2 ;;
+      --force) force=1; shift ;;
+      --dry-run) dry=1; shift ;;
+      --*) usage_error "unknown argument '$1' (usage: $(synopsis_of resize))" ;;
+      *) [ -z "$box" ] || usage_error "usage: $(synopsis_of resize)"; box="$1"; shift ;;
+    esac
+  done
+  [ -n "$box" ] || usage_error "usage: $(synopsis_of resize)"
+  case "$size" in ''|default|s|m|l|xl) ;; *) usage_error "--size is s, m, l, xl or default (the role's), not '$size'" ;; esac
+  [ -z "$cpu" ] || size_valid_cpu "$cpu" || usage_error "--cpu is a whole number of CPUs, not '$cpu'"
+  [ -z "$mem" ] || size_valid_amount "$mem" || usage_error "--memory is an amount like 12GiB (MiB, GiB or TiB), not '$mem'"
+  [ -z "$disk" ] || size_valid_amount "$disk" || usage_error "--disk is an amount like 80GiB (MiB, GiB or TiB), not '$disk'"
+  case "$force_hours" in ''|*[!0-9]*) usage_error "--force-after requires a positive whole number of hours" ;; esac
+  need_box
+  [ -f "$ROSTER" ] || die "no roster at $ROSTER"
+  require_operator_config "crew resize"
+  local line agent role _rest
+  line="$(roster_line "$box")"
+  [ -n "$line" ] || die "$box is not on the roster ($ROSTER) — a box off the roster is resized with box itself: box incus $box -- config set {} limits.memory <size>"
+  read -r agent role _rest <<<"$line"
+  local want wc wm wd src rolesize tc tm td spec exists=0 state=absent carried cc cm cd
+  want="$(member_size_want "$box")" || die "$box: its roster line's size=$(roster_size_of "$ROSTER" "$box") is not a size (s, m, l, xl, or <cpu>/<memory>/<disk>)"
+  read -r wc wm wd src <<<"$want"
+  rolesize="$(size_role_default "$ROLES_DIR" "$role")"
+  if box_exists "$box"; then
+    exists=1; state="$(box_state "$box")"
+    carried="$(size_carried "$box")"; read -r cc cm cd <<<"$carried"
+  fi
+  # No change asked: the reading, and the way to make one.
+  if [ -z "$size$cpu$mem$disk" ]; then
+    echo "$box: its line asks $wc cpu / $wm / $wd ($([ "$src" = line ] && echo "size=$(roster_size_of "$ROSTER" "$box")" || echo "the $role role's default"))"
+    if [ "$exists" -eq 1 ]; then
+      echo "$box: the box carries $cc cpu / $cm / $cd, and is $state$(size_same "$carried" "$wc $wm $wd" || echo " — the line's size is PENDING until its next restart")"
+    else
+      echo "$box: no box yet — crew new mints it at the line's size"
+    fi
+    echo "change it: crew resize $box --size s|m|l|xl|default  or  --cpu <n> --memory <size> --disk <size>   (crew host shows the room)"
+    return 0
+  fi
+  # The target: a preset, the role's default, or the current line's size;
+  # then any figure named on its own, over it.
+  case "$size" in
+    '') read -r tc tm td <<<"$wc $wm $wd" ;;
+    default) read -r tc tm td <<<"$rolesize" ;;
+    *) read -r tc tm td <<<"$(size_preset "$size")" ;;
+  esac
+  [ -z "$cpu" ] || tc="$cpu"; [ -z "$mem" ] || tm="$mem"; [ -z "$disk" ] || td="$disk"
+  if [ "$size" = default ] && [ -z "$cpu$mem$disk" ]; then spec=""; else spec="$(size_spec_of "$tc" "$tm" "$td")"; fi
+  # A disk is never shrunk: refused before anything moves.
+  if [ "$exists" -eq 1 ] && [ "$cd" != '?' ] && [ "$(size_bytes "$td")" -lt "$(size_bytes "$cd" 2>/dev/null || echo 0)" ]; then
+    die "$box carries a $cd disk and $td is smaller — no local storage driver shrinks a root disk. For a smaller box, mint a smaller box (crew new); a larger --disk, or none, is fine"
+  fi
+  # The room. Memory is weighed against the boxes that will be running; a
+  # CPU count or a disk past the host's whole is refused; --force overrides.
+  local cpus mt rows rm=0 b st c m d after pool pt pu pn refuse=""
+  cpus="$(host_cpus)"; mt="$(host_mem_bytes total)"
+  rows="$(host_report_tsv)"
+  while IFS=$'\t' read -r b st c m d _rest; do
+    if [ -z "$b" ] || [ "$b" = "$box" ] || [ "$st" != running ]; then continue; fi
+    rm=$((rm + $(size_bytes "$m" 2>/dev/null || echo 0)))
+  done <<<"$rows"
+  after="$rm"
+  if [ "$state" = running ] || [ "$restart" -eq 1 ]; then after=$((rm + $(size_bytes "$tm"))); fi
+  read -r pt pu pn <<<"$(host_pool_bytes)"
+  [ "$cpus" -eq 0 ] || [ "$tc" -le "$cpus" ] || refuse="$refuse cpu $tc is more than the host's $cpus;"
+  [ "$mt" -eq 0 ] || [ "$after" -le "$mt" ] || refuse="$refuse the running boxes would be allotted $(size_human "$after") of memory against the host's $(size_human "$mt");"
+  [ -z "$pt" ] || [ "$(size_bytes "$td")" -le "$pt" ] || refuse="$refuse a $td disk is more than the whole $(size_human "$pt") pool;"
+  echo "resize $box: $tc cpu / $tm / $td  (its line asked $wc cpu / $wm / $wd$([ "$src" = role ] && echo ", the $role role's default"))"
+  if [ "$exists" -eq 1 ]; then echo "  the box carries $cc cpu / $cm / $cd and is $state"; else echo "  no box yet"; fi
+  echo "  the host: $cpus cpu · memory $(size_human "$mt"), $(size_human "$after") of it allotted to running boxes after this$( [ -n "$pt" ] && echo " · pool $(size_human "$pt") ($(size_human "$pu") used)")"
+  if [ -n "$refuse" ]; then
+    if [ "$force" -eq 1 ]; then echo "  OVER THE HOST, applied anyway (--force):$refuse"
+    else die "refused, nothing written:$refuse — crew host shows the room; --force applies it anyway"; fi
+  fi
+  if [ "$dry" -eq 1 ]; then
+    echo "  dry run: the line would read $([ -n "$spec" ] && echo "size=$spec" || echo "no size= (the $role role's default)"); nothing written"
+    return 0
+  fi
+  size_roster_set "$ROSTER" "$box" "$spec" || die "could not write $box's line in $ROSTER"
+  echo "  its line now reads $([ -n "$spec" ] && echo "size=$spec" || echo "no size= (the $role role's default)")"
+  if [ "$exists" -eq 0 ]; then
+    echo "  crew new $box (or crew up) mints it at that size"; return 0
+  fi
+  if size_same "$carried" "$tc $tm $td"; then
+    echo "  the box already carries it — nothing to apply"; return 0
+  fi
+  if [ "$state" = stopped ]; then
+    # Under the host maintenance lock, like the restart below: the host tick
+    # must not start the box halfway through its three figures.
+    host_job resize size_converge_stopped "$box" || return 1
+    echo "  applied; it takes effect when the box next starts"
+    return 0
+  fi
+  if [ "$restart" -eq 0 ]; then
+    echo "  PENDING: $box is $state, and a VM's size is only changed stopped. It applies at its next restart:"
+    echo "    crew resize $box --restart    (a graceful restart: it waits for the box's duty run to end)"
+    echo "    crew restart $box             (the same restart)"
+    return 0
+  fi
+  echo "  restarting $box gracefully to apply it (a running duty finishes first; after ${force_hours}h it is ended)"
+  local force_seconds=$((10#$force_hours * 3600)) rc=0
+  RESTART_ALL=0 host_job restart restart_run "$force_seconds" "$force_hours" "$box" || rc=$?
+  read -r cc cm cd <<<"$(size_carried "$box")"
+  echo "$box: carries $cc cpu / $cm / $cd"
+  if [ "$rc" -eq 0 ] && size_same "$cc $cm $cd" "$tc $tm $td"; then
+    local fs
+    fs="$(bxn "$box" 'df -B1 --output=size / | tail -1' 2>/dev/null | tr -dc '0-9')" || fs=""
+    if [ -n "$fs" ] && [ "$fs" -lt $(( $(size_bytes "$td") * 9 / 10 )) ]; then
+      echo "  note: the guest's root filesystem reads $(size_human "$fs") of the $td disk — it has not grown into it yet. Grow it from inside the box as root (growpart and resize2fs), or it may grow on a later boot"
+    fi
+  fi
+  return "$rc"
 }
 
 box_supports_force_down() {
@@ -6799,7 +7136,11 @@ cmd_floor() {
   # exactly like a dead host.
   [ "$empty" -eq 1 ] || [ -f "$roster" ] || die "no roster at '$roster' (--roster / CREW_FLOOR_ROSTER)"
 
-  if [ -z "$pass" ]; then
+  # Operator logins (#923): with one in the file, the floor answers to those
+  # and no shared password is generated or printed.
+  local nlogins
+  nlogins="$(operators_names | grep -c . || true)"
+  if [ -z "$pass" ] && [ "$nlogins" -eq 0 ]; then
     pass="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | cut -c1-20)"
     gen=1
   fi
@@ -6816,11 +7157,16 @@ cmd_floor() {
   else
     while read -r ip; do [ -n "$ip" ] && echo "  url       http://$ip:$port/"; done <<<"$ips"
   fi
-  echo "  user      $user"
-  if [ "$gen" -eq 1 ]; then
-    echo "  password  $pass   (generated — pass --pass or CREW_FLOOR_PASS to fix it)"
+  if [ "$nlogins" -gt 0 ]; then
+    echo "  logins    $nlogins operator login(s): $(operators_names | paste -sd' ' - | sed 's/ /, /g') — each signs in as themselves (crew operator list)"
   else
-    echo "  password  (from --pass/CREW_FLOOR_PASS)"
+    echo "  user      $user"
+    if [ "$gen" -eq 1 ]; then
+      echo "  password  $pass   (generated — pass --pass or CREW_FLOOR_PASS to fix it)"
+    else
+      echo "  password  (from --pass/CREW_FLOOR_PASS)"
+    fi
+    echo "  logins    none: one shared login. Give each person their own: crew operator add <name>"
   fi
   if [ "$empty" -eq 1 ]; then
     echo "  fleets    none yet — the page's one action is New fleet; then add its members in its Roster"

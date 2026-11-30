@@ -6938,10 +6938,15 @@ function onJobButton(b){
   if(!confirm(JOB_ASK[verb](box)))return;
   startJob({verb:verb,box:box});
 }
+/* A plan's request, kept so its confirmation runs exactly what was planned:
+   a resize carries its size, and the collector refuses any other (#922). */
+var JOB_PLANS={};
+var JOB_REFRESHED={};
 function startJob(body){
   setStatus("starting crew "+body.verb+(body.box?" "+body.box:"")+(body.plan?" (plan)":"")+"…",false);
   return jobFetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){
     if(!r.ok){setStatus(r.error||("HTTP "+r._status),true);pollJobs();return null;}
+    if(body.plan)JOB_PLANS[r.job.id]=body;
     setStatus(jobDesc(r.job)+" — running",false);
     JOBS.current={id:r.job.id,fleet:r.job.fleet,verb:r.job.verb,argv:r.job.argv,elapsed:0,step:r.job.step};
     paintJobBar();syncJobButtons();openJob(r.job.id);
@@ -6974,17 +6979,30 @@ function refreshJobPanel(){
     out.textContent=(j.output||[]).join("\n")||(run?"(waiting for the first line…)":"(no output)");
     if(atEnd)out.scrollTop=out.scrollHeight;
     var acts=document.getElementById("jobacts");
+    /* A resize that ran changed what the member page shows: read it again,
+       once, when it ends (#922). */
+    if(!run&&!j.plan&&j.verb==="resize"&&!JOB_REFRESHED[j.id]){
+      JOB_REFRESHED[j.id]=1;
+      if(PAGE.route==="member"&&PAGE.box===j.box)pageRefresh();
+    }
     if(j.plan&&j.state==="done"&&j.rc===0){
-      acts.innerHTML='<button class="lbtn" data-jobconfirm="'+esc(j.id)+'" data-verb="'+esc(j.verb)+'" data-box="'+esc(j.box||"")+'">Run crew '+esc(j.verb==="create"?"up "+j.box:"up")+' — as planned above</button>';
+      acts.innerHTML='<button class="lbtn" data-jobconfirm="'+esc(j.id)+'" data-verb="'+esc(j.verb)+'" data-box="'+esc(j.box||"")+'">Run '+esc(planRunText(j))+' — as planned above</button>';
     }else if(j.plan&&!run){
       acts.innerHTML='<div class="regnote">The plan did not succeed (exit '+esc(String(j.rc))+'): nothing to confirm.</div>';
     }else acts.innerHTML="";
   }).catch(function(){});
 }
+/* What a plan's confirmation runs: its argv without the --dry-run. */
+function planRunText(j){
+  var a=(j.argv||[]).slice();if(a[a.length-1]==="--dry-run")a.pop();
+  return a.length?"crew "+a.join(" "):(j.verb==="create"?"crew up "+j.box:"crew up");
+}
 function confirmPlan(planId,verb,box){
-  var what=verb==="create"?"crew up "+box:"crew up";
+  var planned=JOB_PLANS[planId],what=planned&&planned.verb==="resize"?"crew resize "+box+" as planned":(verb==="create"?"crew up "+box:"crew up");
   if(!confirm("Run "+what+" now, as the plan above says?\n\nThe collector refuses it if the roster changed since the plan was read."))return;
-  startJob({verb:verb,box:box,confirm:planId});
+  var body={};if(planned)for(var k in planned)body[k]=planned[k];
+  body.verb=verb;body.box=box;body.confirm=planId;delete body.plan;
+  startJob(body);
 }
 document.addEventListener("click",function(e){
   var o=e.target.closest("[data-jobopen]");if(o){openJob(o.dataset.jobopen);return;}
@@ -7254,7 +7272,7 @@ function rosterRoles(written,offered,checked){
 }
 /* A roster line as roster-set takes it, its roles in the order written. */
 function rosterLine(m){
-  return {box:m.box,agent:m.agent,roles:(m.room||"").split(",").filter(Boolean),from:m.from||"",creds:m.creds||"",model:m.model||""};
+  return {box:m.box,agent:m.agent,roles:(m.room||"").split(",").filter(Boolean),from:m.from||"",creds:m.creds||"",model:m.model||"",size:m.size||""};
 }
 /* A member's model (#915): what its profile offers, and the one it runs when
    its roster line names none. A profile offering nothing runs its CLI's own. */
@@ -7469,13 +7487,15 @@ function addSave(){
 /* ---- #/member/<box> ------------------------------------------------------------ */
 function renderMember(box){
   return Promise.all([api("/api/roster"),api("/api/credentials").catch(function(){return null;}),
-                      api("/api/pool").catch(function(){return null;}),pollRegistries()]).then(function(rs){
+                      api("/api/pool").catch(function(){return null;}),pollRegistries(),
+                      api("/api/host?fresh=1").catch(function(e){return {error:e.message};})]).then(function(rs){
     var r=rs[0];if(!r||!r.members)throw new Error("could not read the roster");
     if(PAGE.route!=="member"||PAGE.box!==box)return;
     ROSTER_OPTS={agents:r.agents||[],roles:r.roles||[],models:r.models||{},etag:r.etag||""};
     CREDS_OPTS={members:(rs[1]&&rs[1].members)||[],agents:(rs[1]&&rs[1].agents)||{}};
     POOL=(rs[2]&&rs[2].entries)?rs[2]:{entries:[],members:[],error:(rs[2]&&rs[2].error)||"the pool could not be read"};
     var regs=rs[3],m=r.members.filter(function(x){return x.box===box;})[0];
+    if(rs[4]&&rs[4].presets)SIZE_PRESETS=rs[4].presets;
     var body=document.getElementById("pagebody");
     if(!m){
       body.innerHTML='<div class="pgtitle"><a href="#/members">← Members</a> · '+esc(box)+'</div>'
@@ -7499,6 +7519,8 @@ function renderMember(box){
       +'<div class="regnote"><b>Stop</b> holds it off, keeping its claims: it finishes its run (or, forced, ends it now), and the host tick never starts it until <b>Start</b>. <b>Pause</b> freezes it where it is; <b>Resume</b> continues the same session, however long from now. <b>Unhire</b> hands its claims back and stops it; <b>Hire</b> puts it back. <b>Create</b> mints, starts and hires the box (its plan is shown first); <b>Upgrade</b> re-installs this host\'s engine on it. One job runs at a time on the host.</div></div>'
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>HEALTH <span class="rosst">the last 24 hours</span></div>'
       +'<div class="hpanel" data-health="'+esc(box)+'"><div class="rosst">reading…</div></div></div>'
+      +'<div class="pgsec" id="sizesec"><div class="wt"><span class="dot"></span>SIZE <span class="rosst">its box\'s cpu, memory and disk</span></div>'
+      +sizeSection(box,rs[4])+'</div>'
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>LOGINS <span class="rosst">set here, never read back</span></div>'
       +'<div class="mline">'+live("creds",box,m.agent)+'</div>'
       +'<table class="rostbl"><tbody><tr class="credrow" data-box="'+esc(box)+'"><td>'
@@ -7523,6 +7545,77 @@ function renderMember(box){
     applyBusy();
     if(LIVE){HEALTH_SEEN[box]=0;loadHealth();}
   });
+}
+/* ---- a member's size, and the host's room (#922) ---------------------------- */
+function fmtBytes(b){
+  if(b==null)return "?";
+  var u=["B","KiB","MiB","GiB","TiB"],i=0;
+  while(b>=1024&&i<u.length-1){b/=1024;i++;}
+  return (Math.round(b*10)/10)+u[i];
+}
+function sizeText(x){return x?(x.cpu+" cpu / "+x.memory+" / "+x.disk):"?";}
+function hostRoom(h){
+  if(!h||h.error||!h.host)return '<div class="regnote">the host could not be read'+(h&&h.error?': '+esc(h.error):'')+'</div>';
+  var H=h.host,A=h.allotted||{all:{},running:{}},pool=H.pool;
+  var memPct=H.memory_bytes?Math.round(100*(A.running.memory_bytes||0)/H.memory_bytes):0;
+  return '<div class="hostroom">'
+    +'<div class="mline"><b>host</b> '+esc(String(H.cpus))+' cpu · memory '+fmtBytes(H.memory_bytes)+' ('+fmtBytes(H.memory_available_bytes)+' available)'
+    +(pool?' · pool '+esc(pool.name)+' '+fmtBytes(pool.total_bytes)+' ('+fmtBytes(pool.used_bytes)+' used)':' · pool: not readable from this account')+'</div>'
+    +'<div class="mline"><b>allotted</b>, every box: cpu '+esc(String(A.all.cpu||0))+' of '+esc(String(H.cpus))+' · memory '+fmtBytes(A.all.memory_bytes)+' · disk '+fmtBytes(A.all.disk_bytes)+(pool?' of '+fmtBytes(pool.total_bytes):'')+'</div>'
+    +'<div class="mline"><b>running</b>: cpu '+esc(String(A.running.cpu||0))+' · memory '+fmtBytes(A.running.memory_bytes)+' of '+fmtBytes(H.memory_bytes)
+    +' <span class="hbar"><i style="width:'+Math.min(memPct,100)+'%;background:'+(memPct>90?'var(--bad,#c33)':'var(--ok,#3a3)')+'"></i></span> '+memPct+'%</div>'
+    +'<div class="regnote">Allotted is not used: incus reserves neither a VM\'s memory nor its disk up front, so the sums can pass the host. Memory is the one that kills: a host out of it OOM-kills a box.</div></div>';
+}
+function sizeSection(box,h){
+  if(!h||h.error||!h.boxes)return hostRoom(h);
+  var b=h.boxes.filter(function(x){return x.box===box;})[0]||null,w=b&&b.want,P=h.presets||{};
+  var running=!!(b&&b.state==="running");
+  var cur=w||{cpu:"",memory:"",disk:""};
+  /* The option the line names today: its preset, the role's default, or custom. */
+  var picked="custom";
+  if(w&&w.source!=="line")picked="default";
+  else if(w)["s","m","l","xl"].forEach(function(k){var p=P[k];if(p&&p.cpu===w.cpu&&p.memory===w.memory&&p.disk===w.disk)picked=k;});
+  var opt=function(k,title,fig){
+    return '<label class="szopt"><input type="radio" name="szp" value="'+k+'"'+(k===picked?' checked':'')+'>'
+      +'<b>'+esc(title)+'</b><span>'+esc(fig)+'</span></label>';
+  };
+  var opts=["s","m","l","xl"].map(function(k){var p=P[k];return opt(k,k,p?p.cpu+" cpu · "+p.memory+" · "+p.disk:"");}).join('')
+    +opt("custom","custom","your own figures")+opt("default","role default","its role conf's");
+  return '<div class="szline">'+(b?'carries <b>'+esc(sizeText(b))+'</b> · '+esc(b.state):'no box yet')
+    +' · its line asks <b>'+esc(sizeText(w))+'</b>'+(w&&w.source!=="line"?' (the role\'s default)':'')
+    +(b&&b.pending?' · <b class="pend">PENDING — applies at its next restart</b>':'')+'</div>'
+    +'<div class="szpick" data-k="sz-preset">'+opts+'</div>'
+    +'<div class="szcustom" data-k="sz-custom"><label>cpu<input class="rosin" data-k="sz-cpu" value="'+esc(String(cur.cpu||""))+'" spellcheck="false"></label>'
+    +'<label>memory<input class="rosin" data-k="sz-memory" value="'+esc(cur.memory||"")+'" spellcheck="false" placeholder="12GiB"></label>'
+    +'<label>disk<input class="rosin" data-k="sz-disk" value="'+esc(cur.disk||"")+'" spellcheck="false" placeholder="80GiB"></label></div>'
+    +(running?'<label class="szrestart"><input type="checkbox" data-k="sz-restart"><span>restart it now to apply: graceful, its duty run ends first</span></label>':'')
+    +'<div class="regacts"><button class="lbtn" data-pg="size-plan">Show the plan</button></div>'
+    +'<div class="regnote">The size is its roster line\'s (<code>size=</code>). A stopped box takes it at once; a running one at its next restart, or now with the restart ticked. A disk only grows: for a smaller box, mint a smaller box.</div>'
+    +hostRoom(h);
+}
+/* Picking a preset shows its figures in the custom fields; typing a figure
+   picks custom (#922). */
+function onSizeChange(t){
+  var sec=document.getElementById("sizesec");if(!sec||!sec.contains(t))return false;
+  if(t.name==="szp"){
+    var p=SIZE_PRESETS[t.value];
+    if(p){sec.querySelector('[data-k="sz-cpu"]').value=p.cpu;sec.querySelector('[data-k="sz-memory"]').value=p.memory;sec.querySelector('[data-k="sz-disk"]').value=p.disk;}
+    return true;
+  }
+  if(/^sz-(cpu|memory|disk)$/.test(t.dataset.k||"")){var c=sec.querySelector('input[name="szp"][value="custom"]');if(c)c.checked=true;return true;}
+  return false;
+}
+var SIZE_PRESETS={};
+/* The request the SIZE section's choice makes (#922): a preset or the role's
+   default, or the custom figures that differ from what the line asks. */
+function sizeRequest(box){
+  var sec=document.getElementById("sizesec");if(!sec)return null;
+  var pick=sec.querySelector('input[name="szp"]:checked'),v=pick?pick.value:"custom";
+  var body={verb:"resize",box:box,plan:true};
+  if(v!=="custom")body.size=v;
+  else["cpu","memory","disk"].forEach(function(k){var i=sec.querySelector('[data-k="sz-'+k+'"]');if(i&&i.value.trim())body[k]=i.value.trim();});
+  var rs=sec.querySelector('[data-k="sz-restart"]');if(rs&&rs.checked)body.restart=true;
+  return body;
 }
 function memberScope(box,regs){
   if(!regs||!regs.boxes||!regs.boxes[box])return '<div class="regnote">the registries could not be read for '+esc(box)+'</div>';
@@ -7658,6 +7751,11 @@ function onPageClick(e){
   if(what==="add-open"){var f=addForm();if(f){f.hidden=false;addNameSync();f.querySelector('[data-k="add-name"]').focus();}return;}
   if(what==="add-cancel"){var f2=addForm();if(f2)f2.hidden=true;return;}
   if(what==="add-save")return addSave();
+  if(what==="size-plan"){
+    if(!LIVE){setStatus("resizing is live-only — run the collector",true);return;}
+    if(jobBusy()){setStatus("one job at a time on this host: "+jobDesc(JOBS.current)+" is running",true);return;}
+    var sb=sizeRequest(box);if(sb)startJob(sb);return;
+  }
   if(what==="logs")return openLogs(box,"");
   if(what==="scope-save"||what==="scope-inherit"){
     var blk=b.closest(".regblk"),kind=blk.dataset.kind;
@@ -7716,6 +7814,7 @@ function onPageClick(e){
 function onPageChange(e){
   if(onPoolChange(e))return;
   var t=e.target;
+  if(onSizeChange(t))return;
   if(t.closest('[data-k="add-agent"],[data-k="add-roles"]'))return addNameSync();
   var sel=t.closest('[data-k="service"]');if(!sel)return;
   var tr=sel.closest("tr"),m=CREDS_OPTS.members.filter(function(x){return x.box===tr.dataset.box;})[0];

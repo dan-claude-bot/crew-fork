@@ -39,7 +39,7 @@ registry is empty and the fleet stays aimed at nothing until the operator
 names a repository.
 
 ```text
-fleet.roster              box name, agent, role, and optionally its model (model=<name>)
+fleet.roster              box name, agent, role, and optionally its model (model=<name>) and size (size=<size>)
 fleet.conf                operator fleet values
 repos.txt                 seed for a new box's work registry
 notify-repos.txt          additive cross-repo notification targets for a new triage box
@@ -75,6 +75,37 @@ claude-reviewer  claude  reviewer
   at its next wake, with no re-hire. A hire's output names the model.
 - **From the floor.** A member's page sets it in **Edit**, and **Add member**
   sets it for a new one; each member card shows it.
+
+## A member's size
+
+A roster line may name its member's box size, after the role:
+
+```text
+claude-builder   claude  builder  size=l
+claude-reviewer  claude  reviewer size=6/12GiB/80GiB
+```
+
+| preset | cpu | memory | disk | |
+| --- | --- | --- | --- | --- |
+| `s` | 2 | 4GiB | 30GiB | the triage role's default |
+| `m` | 4 | 8GiB | 60GiB | builder and reviewer |
+| `l` | 8 | 16GiB | 120GiB | |
+| `xl` | 16 | 32GiB | 240GiB | |
+
+- **A line with none** is sized by its role conf's `BOX_CPU`, `BOX_MEMORY` and
+  `BOX_DISK`, as before. `crew new` mints at the line's size.
+- **`crew resize <box>`** writes the line and applies it. A stopped box takes it
+  at once. A running one reads PENDING until its next restart, or
+  `--restart` runs one graceful restart now (a running duty finishes first).
+  `crew restart` applies a pending size between its stop and its start.
+- **Refused before anything is written:** a disk smaller than the box carries
+  (no local driver shrinks a root), more CPUs than the host has, more memory for
+  the running boxes than the host has, a disk past the whole pool. `--force`
+  applies past the host anyway.
+- **`crew host`** shows the host's CPUs, memory and pool beside what every box
+  is allotted, and which members' sizes are pending.
+- **From the floor:** a member's page has a **SIZE** section with the presets,
+  custom figures, the graceful restart and the host's room.
 
 ## Narrowing one box
 

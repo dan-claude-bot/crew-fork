@@ -180,9 +180,11 @@ def read_roster():
                     rest = parts[3:]
                     creds = next((t[len("creds="):] for t in rest if t.startswith("creds=")), "")
                     model = next((t[len("model="):] for t in rest if t.startswith("model=")), "")
-                    frm = next((t for t in rest if not t.startswith(("creds=", "model="))), "")
+                    # A `size=<spec>` token (#922): the member's box size.
+                    size = next((t[len("size="):] for t in rest if t.startswith("size=")), "")
+                    frm = next((t for t in rest if not t.startswith(("creds=", "model=", "size="))), "")
                     out.append({"box": parts[0], "agent": parts[1], "room": parts[2],
-                                "from": frm, "creds": creds, "model": model})
+                                "from": frm, "creds": creds, "model": model, "size": size})
     except OSError as e:
         log("cannot read roster: %s" % e)
     return out
@@ -213,6 +215,10 @@ RE_FROM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9][A-Za-z0-9._
 # The editor carries it through a save and does not edit it: assigning is the
 # CLI's, where the per-repository gh rule is checked against the pool.
 RE_CREDS = re.compile(r"^(gh|agent):[A-Za-z0-9][A-Za-z0-9._-]{0,63}(,(gh|agent):[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$")
+# A member's size (#922): a preset, or <cpu>/<memory>/<disk> — the CLI's own
+# rule (shared/lib/host/size.sh size_resolve), so a line the console saves is
+# one `crew new` and `crew resize` read.
+RE_SIZE = re.compile(r"^(s|m|l|xl|[1-9][0-9]{0,3}/[1-9][0-9]{0,6}(MiB|GiB|TiB)/[1-9][0-9]{0,6}(MiB|GiB|TiB))$")
 ROSTER_JOURNAL = os.path.join(CONFIG_DIR, ".roster-journal.log")
 _ROSTER_LOCK = threading.Lock()
 
@@ -312,6 +318,7 @@ def _roster_validate(members, before=None):
         frm = str(m.get("from", "") or "").strip()
         creds = str(m.get("creds", "") or "").strip()
         model = str(m.get("model", "") or "").strip()
+        size = str(m.get("size", "") or "").strip()
         if not RE_BOX.match(box):
             return None, ("box name %r is refused: lowercase letters, digits and hyphens, "
                           "a letter first, 63 at most (incus's own rule)" % box)
@@ -337,8 +344,11 @@ def _roster_validate(members, before=None):
             if model not in offered:
                 return None, "box %s: unknown model %r for agent %s (it offers: %s)" % (
                     box, model, agent, ", ".join(offered))
+        if size and not RE_SIZE.match(size):
+            return None, ("box %s: size %r is not a size (s, m, l, xl, or <cpu>/<memory>/<disk> "
+                          "like 6/12GiB/80GiB)" % (box, size))
         clean.append({"box": box, "agent": agent, "room": ",".join(rr), "from": frm,
-                      "creds": creds, "model": model})
+                      "creds": creds, "model": model, "size": size})
     if not clean:
         return None, ("a roster names at least one member — remove boxes one at a time; "
                       "an empty fleet is a definition to retire by hand")
@@ -381,10 +391,11 @@ def _roster_format(clean):
     """The member lines, aligned."""
     wb = max([len(m["box"]) for m in clean] + [12])
     wa = max([len(m["agent"]) for m in clean] + [6])
-    return {m["box"]: "%-*s %-*s %s%s%s%s" % (wb, m["box"], wa, m["agent"], m["room"],
+    return {m["box"]: "%-*s %-*s %s%s%s%s%s" % (wb, m["box"], wa, m["agent"], m["room"],
                                             ("  " + m["from"]) if m["from"] else "",
                                             ("  creds=" + m["creds"]) if m.get("creds") else "",
-                                            ("  model=" + m["model"]) if m.get("model") else "")
+                                            ("  model=" + m["model"]) if m.get("model") else "",
+                                            ("  size=" + m["size"]) if m.get("size") else "")
             for m in clean}
 
 

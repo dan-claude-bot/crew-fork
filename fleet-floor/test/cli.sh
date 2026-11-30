@@ -493,6 +493,36 @@ JS
   t "floor members: ...or the default, as the default" "opus (default)" "$(node "$CL_TMP/models.js" label claude)"
   t "floor members: ...and nothing for a profile offering none" "" "$(node "$CL_TMP/models.js" label codex)"
 fi
+# #922 — a member's SIZE section, from the real index.html under node: it
+# names what the box carries and what its line asks, marks a pending size,
+# offers the presets with their figures, offers the graceful restart only on a
+# running box, and a plan's confirm button names the planned resize.
+if ! command -v node >/dev/null 2>&1; then
+  skip "floor members: the SIZE section names carries, asks and pending" \
+       "node not installed — the page's size functions cannot be executed"
+else
+  {
+    echo 'function esc(s){return String(s);}'
+    for fn in 'fmtBytes(b)' 'sizeText(x)' 'hostRoom(h)' 'sizeSection(box,h)' 'planRunText(j)'; do
+      awk -v f="function $fn{" 'index($0,f)==1{p=1} p{print} p&&/^}$/{exit}' "$CL_FLOOR/index.html"
+    done
+    cat <<'JS'
+var H={host:{cpus:16,memory_bytes:68719476736,memory_available_bytes:34359738368,pool:null},
+  allotted:{all:{cpu:12,memory_bytes:25769803776,disk_bytes:193273528320},running:{cpu:4,memory_bytes:8589934592}},
+  presets:{s:{cpu:2,memory:"4GiB",disk:"30GiB"},m:{cpu:4,memory:"8GiB",disk:"60GiB"},l:{cpu:8,memory:"16GiB",disk:"120GiB"},xl:{cpu:16,memory:"32GiB",disk:"240GiB"}},
+  boxes:[{box:"b1",state:"running",cpu:4,memory:"8GiB",disk:"60GiB",member:true,want:{cpu:8,memory:"16GiB",disk:"120GiB",source:"line"},pending:true},
+         {box:"b2",state:"stopped",cpu:4,memory:"8GiB",disk:"60GiB",member:true,want:{cpu:4,memory:"8GiB",disk:"60GiB",source:"role"},pending:false}]};
+var a=process.argv;
+if(a[2]==="plan")process.stdout.write(planRunText({verb:"resize",box:"b1",argv:["resize","b1","--size","l","--restart","--dry-run"]})+"\n");
+else{var h=sizeSection(a[2],H);
+  process.stdout.write([/carries <b>4 cpu \/ 8GiB \/ 60GiB<\/b>/.test(h),/its line asks <b>8 cpu \/ 16GiB \/ 120GiB<\/b>/.test(h),/PENDING — applies at its next restart/.test(h),
+    /value="xl"><b>xl<\/b><span>16 cpu · 32GiB · 240GiB<\/span>/.test(h),/data-k="sz-restart"/.test(h),/\(the role's default\)/.test(h),/pool: not readable/.test(h)].map(function(x){return x?1:0;}).join("")+"\n");}
+JS
+  } >"$CL_TMP/size.js"
+  t "floor members: a running member's SIZE names carries, asks, PENDING, the presets and the restart" "1111101" "$(node "$CL_TMP/size.js" b1)"
+  t "floor members: ...a stopped one offers no restart and names the role's default" "1001011" "$(node "$CL_TMP/size.js" b2)"
+  t "floor members: a resize plan's confirm names the planned resize" "crew resize b1 --size l --restart" "$(node "$CL_TMP/size.js" plan)"
+fi
 if grep -qE '^cli-suppressed +suppressed .*for 13m .*draft resume breaker at heavy-duty/crew#561' "$CL_TMP/crew-out"; then
   ok "crew status: breaker-suppressed builder carries age and reason"
 else

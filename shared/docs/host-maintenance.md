@@ -362,6 +362,31 @@ logged in, not hired, or still over `CREW_RESET_CUT_MAX_USED_PCT` of its disk
 after the on-demand reaper has run. `crew help reset` has all of them. Re-cut
 attended, read what it says, and repair what it names before you reset.
 
+## Floor logins — one per person (#923)
+
+`crew service setup` writes one shared floor login (`operator` and a generated
+password in `/etc/crew/floor.env`). For more than one operator, give each a
+login of their own:
+
+```bash
+crew operator add dan                         # a hidden prompt at a terminal, typed twice
+printf '%s\n' "$PASSWORD" | crew operator add andres   # or the password on stdin
+crew operator add andres --generate           # or one made for them, shown once
+crew operator list
+crew operator rm andres                       # their next request is refused
+```
+
+- **Where it lives:** `/var/lib/crew/floor-operators`, owned by the service
+  account, mode 0600: one scrypt hash per login, never a password. Any member of
+  the `crew` group runs these (the CLI re-runs as the account).
+- **What changes on the floor:** once the file names a login, the shared
+  password no longer opens it. Each person signs in as themselves, and the
+  floor's journals name who acted. The file is re-read on change: no restart.
+  With no login left, the shared login works again.
+- **The network:** Basic auth sends the password with every request in the
+  clear, so the floor stays on the tailnet (WireGuard encrypts it). Five failed
+  sign-ins from one address within a minute hold it off for the rest of it.
+
 ## Credentials — set, never read (#765)
 
 A member works on two logins: its GitHub identity (`gh`) and its agent's.

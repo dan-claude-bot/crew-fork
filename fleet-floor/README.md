@@ -57,6 +57,19 @@ agreement check still see every roster member.
 Because the page can power-cycle boxes and start sessions, HTTP Basic auth is
 mandatory — without `--pass` one is generated and printed once at startup.
 
+**One login per person (#923).** `crew operator add <name>` (the password on
+stdin, or a hidden prompt) gives each operator a login of their own, stored as
+an scrypt hash in `<data dir>/floor-operators`, mode 0600. Once that file names
+a login, the floor answers to those logins and **not** to the shared password,
+and every journal (jobs, registries, roster, credentials) names the login that
+acted. `crew operator rm <name>` takes effect on that person's next request; the
+file is re-read when it changes, with no restart. With no login left, the shared
+password opens it again. A fleet's child floor never reads the file: it answers
+the front, which passes it the login. Five failed sign-ins from one address in a
+minute hold that address off for the rest of it. Basic auth crosses the network
+in the clear, so the floor belongs on a network that encrypts (the tailnet),
+never on a public port.
+
 For the same reason the console refuses under the shipped `examples/` fallback
 (#244): those buttons resume cron and start model sessions, so a definition
 nobody wrote does not get one. `crew init` scaffolds one, `CREW_CONFIG_DIR`
@@ -230,7 +243,8 @@ no build step, no dependencies.
 | `/api/command` | POST | `message`, `pause`, `resume`, `restart`, `power-on/off` (`power-off` takes `force: true`), `force-stop`, `unhire` (`logout: true`), `logout` (`service`), `start-all`, `stop-all` (`force: true`), `wake-silent`, `registry-set`, `registry-override`, `registry-inherit`, `roster-set`, `credentials-set` |
 | `/api/health` | GET | `?box=<name>`: the member's last 24 hours by status — totals and segments, from the store's one row per change (#899) |
 | `/api/jobs` | GET | the host's running job, whichever fleet started it, and this fleet's recent jobs with their output; `?id=<job>` for one job in full (#815) |
-| `/api/jobs` | POST | `{"verb", "box"?, "plan"?, "confirm"?}` with verb one of `up`, `create`, `hire`, `upgrade`, `down`: run one of the CLI's verbs as a job. Up and Create run only as `plan: true` first, then with `confirm: <plan id>` (#815) |
+| `/api/jobs` | POST | `{"verb", "box"?, "plan"?, "confirm"?}` with verb one of `up`, `create`, `hire`, `upgrade`, `down`, `resize`: run one of the CLI's verbs as a job. Up, Create and Resize run only as `plan: true` first, then with `confirm: <plan id>` (#815). Resize also takes `size`, `cpu`, `memory`, `disk` and `restart`, and its confirmation must carry the planned ones (#922) |
+| `/api/host` | GET | `crew host --json`: the host's CPUs, memory and pool, the account's grant caps, every box's size beside what its roster line asks, and the presets; cached 20 s, `?fresh=1` reads it again (#922) |
 | `/api/fleets` | GET | the host's fleets: id, directory, member count, whether the host schedule walks it, and its page `/f/<id>/` (#814) |
 | `/api/fleets` | POST | `{"id": "<id>"}`: a new, empty fleet, made with the CLI's `init --fleet` (#814) |
 | `/f/<id>/…` | any | fleet `<id>`'s page and API: the same routes as above, for that fleet (#814) |
@@ -352,6 +366,15 @@ in the Credentials panel. A removed line's box is
 left alone: the console stops watching it and the host tick stops waking it,
 and nothing is ever deleted. The collector reads the roster on every poll, so
 the edit is live at the next one.
+
+A line's size (`size=<size>`, #922) rides it too, checked by the CLI's rule. The
+member page's **SIZE** section shows what the box carries, what its line asks
+(PENDING when they differ), the presets and custom figures, and the host's room
+from `GET /api/host`. **Show the plan** runs `crew resize <box> … --dry-run` as a
+job, and its confirmation runs exactly those arguments. A running member takes
+the size at its next restart, or now with the graceful restart ticked. The
+resize job leaves the host maintenance lock to the CLI, which takes it around
+its own apply and restart.
 
 A line's model (`model=<name>`, #915) rides it the same way. `GET /api/roster`
 names, per agent, the models its profile offers and its default (`models`),

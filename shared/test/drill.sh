@@ -3622,7 +3622,7 @@ brk_drive() {
     REHEARSAL_BREAKER_REASON_FILE="$BRK_REASON"
     # The facts are the fixture's, so the rows below are about grading and not
     # about the box read that resolves them; that read is driven against the
-    # real shipped conf in shared/test/common.sh.
+    # real shipped conf in shared/test/rehearsal-legs.sh.
     rehearsal_breaker_load_installed_facts() {
       REHEARSAL_BREAKER_THRESHOLD="$BRK_THRESHOLD"
       REHEARSAL_BREAKER_KIND="$BRK_KIND"

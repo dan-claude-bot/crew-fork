@@ -136,11 +136,17 @@ assert_payload() {  # <case-prefix> <installed tree, symlink or version dir>
   fi
   # -L, so a `current` symlink is measured as the tree it resolves to: a bare
   # `du -sk` there reports the link and passes on any size (#365).
+  # 3.5 MiB since #922 (the tree was 3020 KiB on main and the size and logins
+  # work brought it to 3092): it stays the furniture tripwire it was set as,
+  # every furniture directory but the deny list's two smallest is over the
+  # headroom on its own (fleet-floor/dev 50 MiB, shared/test 2.6 MiB,
+  # fleet-floor/test 1 MiB, drill 800 KiB, fleet-floor/src 604 KiB, drills
+  # 572 KiB), while the product's own growth no longer reads as a leak.
   kb="$(du -skL "$tree" | cut -f1)"
-  if [ "$kb" -lt 3072 ]; then
-    ok "$prefix-under-3M ($kb KiB)"
+  if [ "$kb" -lt 3584 ]; then
+    ok "$prefix-under-3.5M ($kb KiB)"
   else
-    bad "$prefix-under-3M (installed tree is $kb KiB)"
+    bad "$prefix-under-3.5M (installed tree is $kb KiB)"
   fi
 }
 assert_payload artifact-install "$DA/share/current"

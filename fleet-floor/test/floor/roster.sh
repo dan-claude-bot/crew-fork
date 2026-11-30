@@ -261,6 +261,21 @@ t "roster-set: a model the profile does not offer is refused, naming what it off
   "$(rs_set '[{"box":"rs-working","agent":"claude","roles":["builder"],"model":"gpt-9"}]' | tail -1) $(rs_set_body '[{"box":"rs-working","agent":"claude","roles":["builder"],"model":"gpt-9"}]' | jqf "d['error']" | grep -c "unknown model 'gpt-9' for agent claude (it offers: opus, sonnet, haiku)")"
 t "roster-set: a model on a profile that offers no choice is refused" "400 1" \
   "$(rs_set '[{"box":"rs-idle","agent":"codex","roles":["reviewer"],"model":"haiku"}]' | tail -1) $(rs_set_body '[{"box":"rs-idle","agent":"codex","roles":["reviewer"],"model":"haiku"}]' | jqf "d['error']" | grep -c 'agent codex offers no model choice')"
+# #922 — a member's size rides its line too: read as `size`, never as the
+# from column, written after the other tokens, and checked by the CLI's rule.
+sed -i 's/^\(rs-working  *claude  *builder\).*$/\1  creds=gh:bot,agent:max  size=l/' "$RS_ROSTER"
+t "roster: a size is read as size, not as the from column" "l||gh:bot,agent:max" \
+  "$(rs_body GET /api/roster | jqf "[m['size']+'|'+m['from']+'|'+m['creds'] for m in d['members'] if m['box']=='rs-working'][0]")"
+RS_SIZE_MEMBERS='[{"box":"rs-working","agent":"claude","roles":["builder"],"from":"rs-idle/armed","creds":"gh:bot,agent:max","model":"sonnet","size":"6/12GiB/80GiB"},{"box":"rs-idle","agent":"codex","roles":["reviewer","triage"],"from":""},{"box":"rs-new","agent":"grok","roles":["reviewer"],"from":"rs-working/armed"}]'
+t "roster-set: a custom size is saved last on the line" "200 1" \
+  "$(rs_set_status "$RS_SIZE_MEMBERS") $(grep -cE '^rs-working +claude +builder +rs-idle/armed +creds=gh:bot,agent:max +model=sonnet +size=6/12GiB/80GiB$' "$RS_ROSTER")"
+t "roster-set: a size that is no size is refused" "400 1" \
+  "$(rs_set '[{"box":"rs-working","agent":"claude","roles":["builder"],"size":"huge"}]' | tail -1) $(rs_set_body '[{"box":"rs-working","agent":"claude","roles":["builder"],"size":"12G/4/x"}]' | jqf "d['error']" | grep -c "size '12G/4/x' is not a size")"
+t "roster-set: clearing the size drops the token" "200 0" \
+  "$(rs_set_status "${RS_SIZE_MEMBERS/\"size\":\"6\/12GiB\/80GiB\"/\"size\":\"\"}") $(grep -c 'size=' "$RS_ROSTER")"
+# The host's room (#922): the CLI's own reading, served for the member page.
+t "host: the floor serves crew host --json, every box with its size and whether it is a member" "True True True" \
+  "$(rs_body GET '/api/host?fresh=1' | jqf "str(d['host']['cpus'] > 0)+' '+str(any(b['box']=='rs-working' and b['member'] for b in d['boxes']))+' '+str('xl' in d['presets'])")"
 t "roster: the shipped example roster is never edited from the console" "refused" \
   "$(cd / && env -u CREW_CONFIG_DIR XDG_CONFIG_HOME="$TMP/xdg-empty" python3 -c "
 import sys

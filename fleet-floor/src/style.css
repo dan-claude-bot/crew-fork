@@ -309,3 +309,21 @@ input.woff{color:#5a6a80}
 #jobov .regacts{padding:10px 14px}
 .jobb{white-space:nowrap}
 [data-job].jheld{opacity:.45;cursor:not-allowed}
+/* #922: a member's SIZE, and the host's room on the member page */
+.szline{font:12px/1.5 var(--mono);color:#b9c8dc;margin:4px 0 8px}
+.szpick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.szopt{position:relative;display:flex;flex-direction:column;gap:2px;padding:7px 11px;min-width:118px;border:1px solid #1e2c3c;border-radius:6px;cursor:pointer;font:10px/1.4 var(--mono);color:#7d8da3;background:#0b131c}
+.szopt:hover{border-color:#2b4a63}
+.szopt input{position:absolute;opacity:0;pointer-events:none}
+.szopt b{font-size:13px;color:#e6eef8;text-transform:uppercase;letter-spacing:.04em}
+.szopt:has(input:checked){border-color:#3a8fb7;background:#0f2433;box-shadow:0 0 0 1px #3a8fb7 inset}
+.szopt:has(input:focus-visible){outline:2px solid #3a8fb7;outline-offset:2px}
+.szcustom{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 8px}
+.szcustom label{display:flex;flex-direction:column;gap:3px;font:10px var(--mono);color:#7d8da3;text-transform:uppercase}
+.szcustom input{width:110px}
+.szrestart{display:flex;align-items:center;gap:8px;font:11px/1.4 var(--mono);color:#b9c8dc;margin:2px 0 8px;cursor:pointer}
+.szrestart input{accent-color:#3a8fb7;margin:0}
+.hostroom{margin-top:8px}
+.hbar{display:inline-block;width:120px;height:8px;border:1px solid var(--line,#555);vertical-align:middle;border-radius:2px;overflow:hidden}
+.hbar i{display:block;height:100%}
+.pend{color:var(--warn,#c90)}

@@ -375,11 +375,17 @@ assert_payload() {  # <case-prefix> <installed tree, symlink or version dir>
   # the OTHER direction of the same defect: the deny list reds when an entry is
   # dropped, and says nothing about the next fat directory somebody adds, which
   # lands here instead.
+  # 3.5 MiB since #922 (the tree was 3020 KiB on main and the size and logins
+  # work brought it to 3092): it stays the furniture tripwire it was set as,
+  # every furniture directory but the deny list's two smallest is over the
+  # headroom on its own (fleet-floor/dev 50 MiB, shared/test 2.6 MiB,
+  # fleet-floor/test 1 MiB, drill 800 KiB, fleet-floor/src 604 KiB, drills
+  # 572 KiB), while the product's own growth no longer reads as a leak.
   kb="$(du -skL "$tree" | cut -f1)"
-  if [ "$kb" -lt 3072 ]; then
-    ok "$prefix-under-3M ($kb KiB)"
+  if [ "$kb" -lt 3584 ]; then
+    ok "$prefix-under-3.5M ($kb KiB)"
   else
-    bad "$prefix-under-3M (installed tree is $kb KiB)"
+    bad "$prefix-under-3.5M (installed tree is $kb KiB)"
   fi
 }
 

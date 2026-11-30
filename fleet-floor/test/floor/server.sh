@@ -18,6 +18,41 @@ t "401: logs without creds"   401 "$(curl -s -o /dev/null -w '%{http_code}' "htt
 t "401: wrong password"       401 "$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:wrong" "http://127.0.0.1:$PORT/api/fleet")"
 t "200: page with creds"      200 "$(status GET /)"
 
+# #923 — operator logins, one per person, on the live collector: once the file
+# names a login (written by the real CLI), the floor answers to it and not to
+# the shared password; the journal names who acted; a removed login is refused
+# on its next request; with no login left, the shared password opens it again.
+echo "== operator logins (#923)"
+OPS_PW='correct horse battery'
+ops_code() { curl -s -o /dev/null -w '%{http_code}' -u "$1:$2" "http://127.0.0.1:$PORT/api/fleet"; }
+rm -f "$CREW_FLOOR_OPERATORS"
+printf '%s\n' "$OPS_PW" | bash "$FLOOR/../cli/crew" operator add alice >/dev/null 2>&1
+t "logins: alice signs in as herself" 200 "$(ops_code alice "$OPS_PW")"
+t "logins: ...and the shared password no longer opens the floor" 401 "$(ops_code "$USER" "$PASSWD")"
+t "logins: a wrong password is refused" 401 "$(ops_code alice 'wrong horse battery')"
+t "logins: a name with no login is refused" 401 "$(ops_code bob "$OPS_PW")"
+# Who acted is the login: a plan job (a dry run — it changes nothing) started
+# as alice records her as its actor.
+OPS_JOB="$(curl -s -u "alice:$OPS_PW" -X POST -H 'Content-Type: application/json' \
+  -d '{"verb":"resize","box":"ff-idle","size":"l","plan":true}' "http://127.0.0.1:$PORT/api/jobs")"
+t "logins: what alice starts records her as its actor" alice \
+  "$(printf '%s' "$OPS_JOB" | jqf "d['job']['actor']")"
+for _ in $(seq 1 60); do
+  [ "$(curl -s -u "alice:$OPS_PW" "http://127.0.0.1:$PORT/api/jobs?id=$(printf '%s' "$OPS_JOB" | jqf "d['job']['id']")" | jqf "d['state']")" != running ] && break
+  sleep 0.5
+done
+printf '%s\n' 'another long secret' | bash "$FLOOR/../cli/crew" operator add bob >/dev/null 2>&1
+bash "$FLOOR/../cli/crew" operator rm alice >/dev/null 2>&1
+t "logins: a removed login is refused on its next request, the other still opens it" "401 200" \
+  "$(ops_code alice "$OPS_PW") $(ops_code bob 'another long secret')"
+# A guesser is held off: five failures from one address within a minute, and
+# that address is refused for the rest of it, even with a right password.
+for _ in 1 2 3 4 5; do ops_code bob 'not the password' >/dev/null; done
+t "logins: after five failures in a minute even the right password waits" 401 "$(ops_code bob 'another long secret')"
+bash "$FLOOR/../cli/crew" operator rm bob >/dev/null 2>&1
+t "logins: with no login left, the shared password opens it again" 200 "$(ops_code "$USER" "$PASSWD")"
+rm -f "$CREW_FLOOR_OPERATORS"
+
 
 echo "== logs endpoint"
 t "logs: default tail"        200 "$(status GET '/api/logs?box=ff-working')"

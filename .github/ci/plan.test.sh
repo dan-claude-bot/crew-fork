@@ -15,7 +15,7 @@ suites_of() { grep '^suites=' <<<"$1" | cut -d= -f2- | jq -r '.[]' | paste -sd, 
 ALL_N="$("$PLAN" --all | grep '^suites=' | cut -d= -f2- | jq length)"
 
 out="$(plan shared/lib/common/ledger.sh)"
-t plan-one-module-names-its-suites "builder,common,common/ledger,review,triage" "$(suites_of "$out")"
+t plan-one-module-names-its-suites "builder,builder-flow,cli-host,common,common/ledger,drill-install,host-engine,install-manifest,rehearsal-legs,rehearsal-notify,review,triage" "$(suites_of "$out")"
 t plan-one-module-is-not-full 0 "$(full_of "$out")"
 out="$(plan shared/test/common/breaker.sh)"
 t plan-a-test-file-maps-by-name "common/breaker" "$(suites_of "$out")"
