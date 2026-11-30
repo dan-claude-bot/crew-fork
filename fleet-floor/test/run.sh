@@ -387,6 +387,13 @@ if [ "$PART" = collector ]; then
     fail "jobs: a job that reads finished has released its slot (#847)" "see output above"
   fi
 
+  # #922: the resize job — its arguments, its plan, and the lock it leaves.
+  if python3 "$HERE/job-resize.py"; then
+    ok "jobs: the resize job checks its arguments, runs only its plan, and leaves the lock to the CLI (#922)"
+  else
+    fail "jobs: the resize job checks its arguments, runs only its plan, and leaves the lock to the CLI (#922)" "see output above"
+  fi
+
   # #879: the fleet's review panel — what the page reads and what a save writes.
   if python3 "$HERE/panel.py"; then
     ok "panel: the fleet's review panel is read, flagged and written in place (#879)"

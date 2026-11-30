@@ -1308,6 +1308,23 @@ t new-builder-mint-is-blank-at-its-own-figures \
   "new --name epsilon --user claude --cpu 4 --memory 8GiB --disk 60GiB" \
   "$(grep '^new ' "$STATE/calls")"
 
+# #922 — a line's own size= mints at that size over the role's, preset or
+# custom; a token that is no size is refused before anything is minted.
+printf 'sz-pre claude reviewer  size=l\nsz-custom claude reviewer  size=6/12GiB/80GiB\nsz-bad claude reviewer  size=huge\n' >>"$CONF_NEW/fleet.roster"
+reset_case
+LIFE_CONF="$CONF_NEW" capture new sz-pre
+t new-line-size-preset-mints-at-it "0|new --name sz-pre --user claude --cpu 8 --memory 16GiB --disk 120GiB" \
+  "$RC|$(grep '^new ' "$STATE/calls")"
+reset_case
+LIFE_CONF="$CONF_NEW" capture new sz-custom
+t new-line-size-custom-mints-at-it "0|new --name sz-custom --user claude --cpu 6 --memory 12GiB --disk 80GiB" \
+  "$RC|$(grep '^new ' "$STATE/calls")"
+reset_case
+LIFE_CONF="$CONF_NEW" capture new sz-bad
+t new-line-size-that-is-no-size-is-refused "1|0|1" \
+  "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c '^new ' "$STATE/calls" || true)|$(grep -c "the roster's size=huge is not a size" <<<"$OUT")"
+sed -i '/^sz-pre \|^sz-custom \|^sz-bad /d' "$CONF_NEW/fleet.roster"
+
 # --- the platform declaration (#679 Part 2) ---------------------------------
 # The check REPORTS and never refuses (D14), so every case here reads the
 # output and the exit status separately: a finding that changed an exit status

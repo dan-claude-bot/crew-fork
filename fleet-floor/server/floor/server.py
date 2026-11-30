@@ -292,6 +292,12 @@ class Handler(BaseHTTPRequestHandler):
             # endpoint reads a value back; the listing has none to give.
             return self.send_json(200, pool_snapshot())
 
+        if path == "/api/host":
+            # The host's room and every box's size (#922): `crew host --json`,
+            # cached briefly; ?fresh=1 after a resize reads it again.
+            from floor.hostroom import host_snapshot
+            return self.send_json(200, host_snapshot(fresh="fresh=1" in urlparse(self.path).query.split("&")))
+
         if path == "/api/roster":
             # Read fresh on every request, as the registries are: what the
             # editor opens on is the file as it is on disk right now, so a

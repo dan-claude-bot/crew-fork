@@ -33,6 +33,7 @@ holding the slot (the #809 shape).
 import fcntl
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -47,13 +48,47 @@ PLAN_FRESH_S = int(os.environ.get("CREW_FLOOR_PLAN_FRESH_S", "900"))
 OUTPUT_LINES = 4000
 RECENT = 20
 
-# verb -> (needs a box, needs a confirmed plan, argv builder)
+RESIZE_SIZES = ("s", "m", "l", "xl", "default")
+RE_CPU = re.compile(r"^[1-9][0-9]{0,3}$")
+RE_AMOUNT = re.compile(r"^[1-9][0-9]{0,6}(MiB|GiB|TiB)$")
+
+
+def _resize_argv(box, body):
+    """`crew resize <box>` with what the page chose (#922). A preset or
+    `default`, and/or any of cpu, memory and disk; `restart` asks for the
+    graceful restart that applies it to a running box. Raises ValueError,
+    answered 400, for anything the CLI would refuse as a usage error."""
+    argv = ["resize", box]
+    size = str(body.get("size", "") or "").strip()
+    if size:
+        if size not in RESIZE_SIZES:
+            raise ValueError("size is one of %s, not %r" % (", ".join(RESIZE_SIZES), size))
+        argv += ["--size", size]
+    for key, rx, what in (("cpu", RE_CPU, "a whole number of CPUs"),
+                          ("memory", RE_AMOUNT, "an amount like 12GiB"),
+                          ("disk", RE_AMOUNT, "an amount like 80GiB")):
+        v = str(body.get(key, "") or "").strip()
+        if v:
+            if not rx.match(v):
+                raise ValueError("%s is %s, not %r" % (key, what, v))
+            argv += ["--" + key, v]
+    if len(argv) == 2:
+        raise ValueError("name a size: a preset, or cpu, memory or disk")
+    if body.get("restart"):
+        argv.append("--restart")
+    return argv
+
+
+# verb -> (needs a box, needs a confirmed plan, argv builder, takes the host
+# maintenance lock). resize leaves the lock to the CLI, which takes it around
+# its own apply and its restart: held here, it would refuse its own restart.
 VERBS = {
-    "up":      (False, True,  lambda box: ["up"]),
-    "create":  (True,  True,  lambda box: ["up", box]),
-    "hire":    (True,  False, lambda box: ["hire", box]),
-    "upgrade": (True,  False, lambda box: ["upgrade", box]),
-    "down":    (False, False, lambda box: ["down"]),
+    "up":      (False, True,  lambda box, body: ["up"], True),
+    "create":  (True,  True,  lambda box, body: ["up", box], True),
+    "hire":    (True,  False, lambda box, body: ["hire", box], True),
+    "upgrade": (True,  False, lambda box, body: ["upgrade", box], True),
+    "down":    (False, False, lambda box, body: ["down"], True),
+    "resize":  (True,  True,  _resize_argv, False),
 }
 
 
@@ -170,7 +205,7 @@ class Jobs:
         confirms = str(body.get("confirm", "") or "")
         if verb not in VERBS:
             return 400, {"ok": False, "error": "unknown verb %r (one of: %s)" % (verb, ", ".join(sorted(VERBS)))}
-        needs_box, needs_plan, argv_of = VERBS[verb]
+        needs_box, needs_plan, argv_of, takes_maint = VERBS[verb]
         if needs_box:
             if box not in {u["box"] for u in read_roster()}:
                 return 400, {"ok": False, "error": "%r is not a member of this fleet's roster" % box}
@@ -178,11 +213,14 @@ class Jobs:
             box = ""
         if plan and not needs_plan:
             return 400, {"ok": False, "error": "%s has no plan to show; it runs when confirmed" % verb}
-        argv = argv_of(box)
+        try:
+            argv = argv_of(box, body)
+        except ValueError as e:
+            return 400, {"ok": False, "error": str(e)}
         if plan:
             argv = argv + ["--dry-run"]
         elif needs_plan:
-            err = self._check_plan(confirms, verb, box)
+            err = self._check_plan(confirms, verb, box, argv)
             if err:
                 return 409, {"ok": False, "error": err}
 
@@ -201,7 +239,7 @@ class Jobs:
                          "error": "one job at a time on this host: %s is running" % describe(running),
                          "running": running}
         maint = None
-        if not plan:
+        if not plan and takes_maint:
             try:
                 maint = open(maint_path, "a")
                 fcntl.flock(maint, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -233,7 +271,7 @@ class Jobs:
         threading.Thread(target=self._run, args=(job, slot, maint), daemon=True).start()
         return 202, {"ok": True, "job": self._public(job)}
 
-    def _check_plan(self, plan_id, verb, box):
+    def _check_plan(self, plan_id, verb, box, argv=None):
         if not plan_id:
             return ("%s runs only after its plan has been shown: run the plan first "
                     "(the dry run), then confirm that plan" % verb)
@@ -245,6 +283,11 @@ class Jobs:
         if p["verb"] != verb or p["box"] != box:
             return "plan %s was for %s %s, not %s %s — run the plan again" % (
                 plan_id, p["verb"], p["box"] or "(fleet)", verb, box or "(fleet)")
+        # The plan shown is the run confirmed: a resize planned at one size is
+        # not a confirmation of another (#922).
+        if argv is not None and p["argv"][:-1] != argv:
+            return "plan %s showed crew %s, not crew %s — run the plan again" % (
+                plan_id, " ".join(p["argv"][:-1]), " ".join(argv))
         if p["state"] != "done" or p["rc"] != 0:
             return "plan %s did not succeed (state %s, exit %s) — nothing to confirm" % (plan_id, p["state"], p["rc"])
         if time.time() - (p["ended"] or 0) > PLAN_FRESH_S:

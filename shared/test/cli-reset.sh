@@ -88,7 +88,9 @@ case "$cmd" in
     state="running"
     [ ! -s "$state_dir/state-$name" ] || state="$(cat "$state_dir/state-$name")"
     if [ "${1:-}" = --json ]; then
-      printf '[{"name":"%s","status":"%s","state":{"status":"%s"}}]\n' "$name" "$state" "$state"
+      # Its size (#922): state_dir/size-<box> is "cpu memory disk"; m by default.
+      read -r zc zm zd <<<"$(cat "$state_dir/size-$name" 2>/dev/null || echo "4 8GiB 60GiB")"
+      printf '[{"name":"%s","status":"%s","state":{"status":"%s"},"expanded_config":{"limits.cpu":"%s","limits.memory":"%s"},"expanded_devices":{"root":{"size":"%s"}}}]\n' "$name" "$state" "$state" "$zc" "$zm" "$zd"
       exit 0
     fi
     printf 'info %s\n' "$name" >>"$calls"
@@ -142,6 +144,17 @@ case "$cmd" in
         [ -n "${RST_LARGE_ROOT:-}" ] || exit 1
         printf '%s\n' "$RST_LARGE_ROOT"
         ;;
+      # A resize (#922), recorded on the size file the info above reads.
+      # RST_DEVICE_SET_FAIL: a root that comes from a profile — `device set`
+      # refuses and `device override` is the route.
+      "config set")
+        read -r zc zm zd <<<"$(cat "$state_dir/size-$name" 2>/dev/null || echo "4 8GiB 60GiB")"
+        case "${4:-}" in limits.cpu) zc="$5" ;; limits.memory) zm="$5" ;; *) exit 2 ;; esac
+        printf '%s %s %s\n' "$zc" "$zm" "$zd" >"$state_dir/size-$name" ;;
+      "config device")
+        [ "${3:-}" != set ] || [ "$name" != "${RST_DEVICE_SET_FAIL:-}" ] || exit 1
+        read -r zc zm zd <<<"$(cat "$state_dir/size-$name" 2>/dev/null || echo "4 8GiB 60GiB")"
+        printf '%s %s %s\n' "$zc" "$zm" "${6#size=}" >"$state_dir/size-$name" ;;
       "snapshot delete")
         label="${4:-}"
         if [ "$name" = "${RST_SNAPDEL_FAIL:-}" ]; then exit 1; fi
@@ -383,6 +396,8 @@ run_crew() {
     RST_SNAPSHOT_FAIL="${RST_SNAPSHOT_FAIL:-}" RST_SNAPDEL_FAIL="${RST_SNAPDEL_FAIL:-}" \
     RST_RESTORE_FAIL="${RST_RESTORE_FAIL:-}" RST_DOWN_FAIL="${RST_DOWN_FAIL:-}" \
     RST_STOP_NOT_TAKE="${RST_STOP_NOT_TAKE:-}" RST_START_FAIL="${RST_START_FAIL:-}" \
+    RST_DEVICE_SET_FAIL="${RST_DEVICE_SET_FAIL:-}" \
+    CREW_HOST_CPUS="${CREW_HOST_CPUS:-32}" CREW_HOST_MEM_BYTES="${CREW_HOST_MEM_BYTES:-137438953472}" \
     CREW_RESET_CUT_MAX_USED_PCT="${CREW_RESET_CUT_MAX_USED_PCT-80}" \
     CREW_DRAIN_POLL_SECONDS=0 CREW_RESTART_READY_POLL_SECONDS=0 \
     CREW_RESTART_READY_ATTEMPTS=3 PATH="$SHIM:$PATH" bash "$CLI" "$@"
@@ -1956,5 +1971,111 @@ case "$ENGINE_VERSION" in
     t w912-release-up-arms-nothing 0 "$(calls_of 'install')"
     ;;
 esac
+
+# ── #922 — a member's box size: crew resize, crew host ──────────────────────
+# The roster line is the definition (size=s|m|l|xl or cpu/memory/disk); a
+# stopped box takes it at once; a running one is PENDING until its next
+# restart, which applies it between the stop and the start; a disk is never
+# shrunk; the host's room is weighed first.
+reset_case
+cp "$CONF/fleet.roster" "$TMP/roster.w922"
+w922_size() { cat "$STATE/size-$1" 2>/dev/null || echo "4 8GiB 60GiB"; }
+w922_line() { grep "^$1 " "$CONF/fleet.roster"; }
+
+capture resize alpha
+t w922-no-flags-reads-the-size "0|1|1" \
+  "$RC|$(grep -c "^alpha: its line asks 4 cpu / 8GiB / 60GiB (the builder role's default)$" <<<"$OUT")|$(grep -c '^alpha: the box carries 4 cpu / 8GiB / 60GiB, and is running$' <<<"$OUT")"
+
+reset_case
+capture resize alpha --size l
+t w922-running-box-writes-the-line "0|alpha claude builder  size=l" "$RC|$(w922_line alpha)"
+t w922-running-box-is-pending-not-applied "1|0|4 8GiB 60GiB" \
+  "$(grep -c '^  PENDING: alpha is running' <<<"$OUT")|$(calls_of 'incus alpha config')|$(w922_size alpha)"
+t w922-pending-names-the-graceful-restart 1 "$(grep -c '^    crew resize alpha --restart    (a graceful restart' <<<"$OUT")"
+capture host
+t w922-host-names-the-pending-size 1 "$(grep -cE '^  alpha +running +4 +8GiB +60GiB  8 cpu / 16GiB / 120GiB — PENDING, applies at its next restart$' <<<"$OUT")"
+t w922-host-names-an-off-roster-box 1 "$(grep -cE '^  offroster .*\(not on this fleet.s roster\)$' <<<"$OUT")"
+t w922-host-sums-what-is-allotted 1 "$(grep -c '^allotted, every box:  cpu 12 of 32 · memory 24GiB of 128GiB · disk 180GiB$' <<<"$OUT")"
+capture restart alpha
+t w922-restart-applies-the-pending-size "0|8 16GiB 120GiB" "$RC|$(w922_size alpha)"
+t w922-...stopped-between-the-stop-and-the-start "down alpha|incus alpha config set {} limits.cpu 8|start alpha" \
+  "$(grep -E '^(down alpha|incus alpha config set \{\} limits.cpu|start alpha)' "$STATE/calls" | head -3 | tr '\n' '|' | sed 's/|$//')"
+capture restart alpha
+t w922-a-restart-with-nothing-pending-sets-nothing 0 "$(grep -c 'incus alpha config' "$STATE/calls" | awk '{print ($1 > 3) ? 1 : 0}')"
+
+# A stopped box takes it at once, and starts nothing.
+reset_case
+printf 'stopped\n' >"$STATE/state-beta"
+capture resize beta --cpu 6 --memory 12GiB
+t w922-stopped-box-is-applied-at-once "0|6 12GiB 60GiB|beta codex reviewer  size=6/12GiB/60GiB|0" \
+  "$RC|$(w922_size beta)|$(w922_line beta)|$(calls_of 'start beta')"
+# A root from a profile: `device set` refuses, `device override` is the route.
+reset_case
+printf 'stopped\n' >"$STATE/state-beta"
+RST_DEVICE_SET_FAIL=beta capture resize beta --disk 80GiB
+t w922-a-profile-root-is-overridden "0|6 12GiB 80GiB|1" \
+  "$RC|$(w922_size beta)|$(calls_of 'incus beta config device override')"
+
+# A disk is never shrunk: refused, nothing written.
+reset_case
+capture resize alpha --disk 20GiB
+t w922-a-smaller-disk-is-refused "1|1|alpha claude builder  size=l" \
+  "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'no local storage driver shrinks a root disk' <<<"$OUT")|$(w922_line alpha)"
+
+# The room: past the host is refused with the reason, and --force applies it.
+reset_case
+CREW_HOST_CPUS=4 capture resize beta --cpu 8
+t w922-past-the-host-is-refused "1|1|beta codex reviewer  size=6/12GiB/80GiB" \
+  "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'refused, nothing written: cpu 8 is more than the host.s 4;' <<<"$OUT")|$(w922_line beta)"
+CREW_HOST_MEM_BYTES=$((20 * 1024 ** 3)) capture resize beta --memory 16GiB --restart
+t w922-running-memory-past-the-host-is-refused "1|1" \
+  "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'the running boxes would be allotted 32GiB of memory against the host.s 20GiB' <<<"$OUT")"
+printf 'stopped\n' >"$STATE/state-beta"; printf '6 12GiB 80GiB\n' >"$STATE/size-beta"
+CREW_HOST_CPUS=4 capture resize beta --cpu 8 --force
+t w922-force-applies-it-anyway "0|1|8 12GiB 80GiB" "$RC|$(grep -c '^  OVER THE HOST, applied anyway (--force):' <<<"$OUT")|$(w922_size beta)"
+
+# --dry-run writes nothing; default goes back to the role's size.
+reset_case
+capture resize alpha --size xl --dry-run
+t w922-dry-run-writes-nothing "0|alpha claude builder  size=l|1" \
+  "$RC|$(w922_line alpha)|$(grep -c '^  dry run: the line would read size=xl; nothing written$' <<<"$OUT")"
+capture resize alpha --size default
+t w922-default-drops-the-token "0|alpha claude builder" "$RC|$(w922_line alpha)"
+
+# --restart: one graceful restart, through restart's own drain.
+reset_case
+capture resize alpha --size l --restart
+t w922-restart-flag-applies-it-in-one-go "0|8 16GiB 120GiB|1|1" \
+  "$RC|$(w922_size alpha)|$(calls_of 'down alpha')|$(calls_of 'start alpha')"
+# A line hand-edited to a smaller disk than the box carries: the restart
+# applies the rest and keeps the disk, and says so.
+sed -i 's/^alpha .*/alpha claude builder  size=s/' "$CONF/fleet.roster"
+capture restart alpha
+t w922-a-restart-never-shrinks-the-disk "0|2 4GiB 120GiB|1" \
+  "$RC|$(w922_size alpha)|$(grep -c 'a disk is never shrunk; it keeps 120GiB' <<<"$OUT")"
+reset_case
+RST_PROBE_DEFAULT=busy:60 capture resize alpha --size l --restart
+t w922-a-busy-box-is-skipped-and-stays-pending "3|0|1" \
+  "$RC|$(calls_of 'down alpha')|$(grep -c 'SKIPPED busy' <<<"$OUT")"
+
+# Off the roster, and nonsense, are refused.
+capture resize offroster --size l
+t w922-off-roster-is-refused "1|1" "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'is not on the roster' <<<"$OUT")"
+capture resize alpha --size huge
+t w922-an-unknown-preset-is-refused 1 "$(grep -c -- '--size is s, m, l, xl or default' <<<"$OUT")"
+capture resize alpha --memory 12G
+t w922-an-unknown-unit-is-refused 1 "$(grep -c -- '--memory is an amount like 12GiB' <<<"$OUT")"
+
+# The JSON the floor reads.
+reset_case
+capture host --json
+t w922-host-json-carries-every-box "0|3|32|true" \
+  "$RC|$(jq '.boxes | length' <<<"$OUT")|$(jq '.host.cpus' <<<"$OUT")|$(jq '[.boxes[] | select(.box == "alpha") | .pending][0]' <<<"$OUT")"
+t w922-host-json-names-the-presets "16|32GiB" "$(jq -r '.presets.xl.cpu' <<<"$OUT")|$(jq -r '.presets.xl.memory' <<<"$OUT")"
+t w922-host-json-off-roster-has-no-want "false|null" \
+  "$(jq '[.boxes[] | select(.box == "offroster")][0].member' <<<"$OUT")|$(jq '[.boxes[] | select(.box == "offroster")][0].want' <<<"$OUT")"
+
+cp "$TMP/roster.w922" "$CONF/fleet.roster"
+reset_case
 
 suite_finish

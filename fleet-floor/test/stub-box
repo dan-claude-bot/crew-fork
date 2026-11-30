@@ -586,8 +586,11 @@ case "${1:-}" in
       echo "Error: instance \"$name\" not found" >&2; exit 1
     fi
     ST_UP="$(printf '%s' "$st" | tr '[:lower:]' '[:upper:]')"
-    printf '[{"name":"%s","status":"%s","state":{"status":"%s","network":{}}}]\n' \
-      "$name" "$ST_UP" "$ST_UP"
+    # Its size (#922): $STATEDIR/<box>.size is "cpu memory disk", set by the
+    # resize arms of `incus` below; a box never resized is a builder's m.
+    read -r _zc _zm _zd <<<"$(cat "$STATEDIR/$name.size" 2>/dev/null || echo "4 8GiB 60GiB")"
+    printf '[{"name":"%s","status":"%s","state":{"status":"%s","network":{}},"expanded_config":{"limits.cpu":"%s","limits.memory":"%s"},"expanded_devices":{"root":{"size":"%s"}}}]\n' \
+      "$name" "$ST_UP" "$ST_UP" "$_zc" "$_zm" "$_zd"
     ;;
 
   exec)
@@ -623,6 +626,8 @@ case "${1:-}" in
     case "$script" in
       *'echo floor-ready'*) echo floor-ready ;;  # a started guest answering (#763 round 12)
       true) : ;;                                   # crew's tick_box_ready: the guest answers
+      *'df -Pk "${TMPDIR:-/tmp}"'*) echo 23295232 ;;  # crew restart's free-space reading, before and after the cycle (#922's walk)
+      *'-name "duty-snapshot.*" -mmin +5 -delete'*) : ;;  # crew restart's stale-snapshot sweep (#922's walk)
       *'printf "busy %s'*)                         # crew's drain_probe: is a duty running? (#898) — probe.sh reads the lock too, so the pattern is drain_probe's own reply
         if [ -s "$STATEDIR/$name.busy" ]; then echo "busy $(cat "$STATEDIR/$name.busy")"; else echo "idle 0"; fi ;;
       *'---CREDENTIALS_REMOVE_SH---'*)             # a login removed from the box (#898)
@@ -1084,6 +1089,19 @@ case "${1:-}" in
         echo frozen > "$STATEDIR/$_iname.state"; echo "frozen $_iname" ;;
       "start")
         echo running > "$STATEDIR/$_iname.state"; echo "thawed $_iname" ;;
+      # A resize (#922): the three figures crew resize sets on a STOPPED box.
+      # A running one is refused, as a VM's memory is: crew must stop first.
+      "config set {} limits.cpu "*|"config set {} limits.memory "*|"config device set {} root size="*|"config device override {} root size="*)
+        [ "$(state_of "$_iname")" != running ] || { echo "Error: the instance is running; stop it to resize" >&2; exit 1; }
+        read -r _zc _zm _zd <<<"$(cat "$STATEDIR/$_iname.size" 2>/dev/null || echo "4 8GiB 60GiB")"
+        # Joined first: ${*##…} would trim each word on its own.
+        _zargs="$*"
+        case "$_zargs" in
+          *limits.cpu*) _zc="${_zargs##* }" ;;
+          *limits.memory*) _zm="${_zargs##* }" ;;
+          *size=*) _zd="${_zargs##*size=}" ;;
+        esac
+        printf '%s %s %s\n' "$_zc" "$_zm" "$_zd" >"$STATEDIR/$_iname.size" ;;
       *) echo "stub-box: unhandled incus passthrough '$*'" >&2; exit 2 ;;
     esac ;;
   start) echo running > "$STATEDIR/$2.state"; echo "started $2" ;;
