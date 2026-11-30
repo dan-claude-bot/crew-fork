@@ -829,8 +829,9 @@ made with `crew init --fleet second`. Both live under the leg's own
 host maintenance lock are never read or written. It runs after `fleet`, which
 moves the round's boxes, and before `teardown`.
 
-- **Needs** at least one role to have reached a box. Nothing else: no
-  credential, no browser.
+- **Needs** at least one role to have reached a box, and no browser. The
+  message rows need a round box running with its agent's login, as the role
+  phases leave it.
 - **Reads** that the floor lists both fleets; that `/f/default/` holds exactly
   the round's boxes and `/f/second/` none of them; that the unscoped API is the
   home fleet's; that an unknown fleet is a 404 on the page and the API; that a
@@ -838,8 +839,14 @@ moves the round's boxes, and before `teardown`.
   box's crontab and the pause markers untouched; that a roster save in the
   second fleet listing a round box is refused naming the round's fleet; that
   `crew --fleet second up --dry-run` would refuse that box and plans nothing
-  for it; and that the second fleet's tick counts the round's running boxes
-  against the host cap.
+  for it; that the second fleet's tick counts the round's running boxes
+  against the host cap; that the served page is the HUD (#930); and that a
+  **message** from the floor to a running, hired round box starts a session
+  naming its log, that the poll reports that session ended `ok`, and that its
+  reply (the prompt asks for one word, PONG) reads back over `/api/logs` — the
+  Messages tab's path, which only a real box can run. With no box running and
+  hired, the message rows skip with that reason. A message is one session of
+  the round's model.
 - **Produces** the `workspaces` row: `ok (two fleets on one floor: …)`,
   `FAIL (…)`, `INCOMPLETE (…)`, `SKIPPED (blocked by role install: no
   installed drill box)`, or `skip (--no-workspaces-drill)`.
