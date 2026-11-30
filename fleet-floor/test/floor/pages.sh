@@ -7,17 +7,20 @@ APP="$FLOOR/src/app.js"
 
 if command -v node >/dev/null 2>&1; then
   PG_ROUTES="$(node -e "$(sed -n '/^function parseRoute(/,/^}/p' "$APP")
-var cases=['','#/','#/members','#/members/','#/member/ff-idle','#/member/a%2Fb','#/repositories','#/credentials','#/nope','#/member/'];
-console.log(cases.map(function(h){var r=parseRoute(h);return (r.route||'-')+(r.box?':'+r.box:'');}).join(' '));")"
-  t "pages: the routes (#870)" "- - members members member:ff-idle member:a/b repositories credentials - -" "$PG_ROUTES"
+var cases=['','#/','#/members','#/members/','#/member/ff-idle','#/member/a%2Fb','#/repositories','#/credentials','#/nope','#/member/','#/host','#/jobs','#/m/ff-idle','#/m/ff-idle/size','#/m/ff-idle/nope'];
+console.log(cases.map(function(h){var r=parseRoute(h);return (r.route||'-')+(r.box?':'+r.box:'')+(r.cell&&r.tab?'/'+r.tab:'');}).join(' '));")"
+  # #870's addresses keep working: #/member/<box> is its Cell's Settings tab (#930).
+  t "pages: the routes (#870, #930)" "- - members members member:ff-idle/settings member:a/b/settings repositories credentials - - host jobs -:ff-idle member:ff-idle/size -" "$PG_ROUTES"
 else
   skip "pages: the routes (#870)" "node is not installed"
 fi
 t "pages: a hash change takes the route" 1 "$(grep -c '^window.addEventListener("hashchange",pageRoute);' "$APP")"
 t "pages: a reload on a page's address opens it" 1 "$(grep -c '^pageRoute();$' "$APP")"
 t "pages: the three overlays are gone" 0 "$(grep -cE 'regov|rosov|credov|openRoster|openRegistries|openCreds' "$APP" "$FLOOR/src/style.css" | awk -F: '{s+=$2} END {print s}')"
-t "pages: the header opens Members, Repositories and Credentials" "1 1 1" \
-  "$(grep -c 'getElementById("g-roster").addEventListener("click",function(){if(!LIVE).*goto("#/members");});' "$APP") $(grep -c 'getElementById("g-reg").addEventListener("click",function(){if(!LIVE).*goto("#/repositories");});' "$APP") $(grep -c 'getElementById("g-creds").addEventListener("click",function(){if(!LIVE).*goto("#/credentials");});' "$APP")"
+# The pages are the Call's hotbar tabs (#930): each slot names its route.
+t "pages: the hotbar opens Crew, Repositories, Vault, Host and Jobs" "1 1 1 1 1" \
+  "$(for x in 'g-roster" data-tab="members"' 'g-reg" data-tab="repositories"' 'g-creds" data-tab="credentials"' 'g-host" data-tab="host"' 'g-jobs" data-tab="jobs"'; do grep -c "id=\"$x" "$FLOOR/src/body.html"; done | paste -sd' ' -)"
+t "pages: a hotbar tab opens its route" 1 "$(grep -c '^document.querySelectorAll(".hotbar \[data-tab\]").forEach(function(b){b.addEventListener("click",function(){openTab(b.dataset.tab);});});' "$APP")"
 t "pages: the box console opens its member page" 1 "$(grep -c 'b.id==="ac-reg")goto("#/member/"+encodeURIComponent(box));' "$APP")"
 t "pages: each poll repaints only a page's live bits" 1 "$(grep -c 'querySelectorAll("#pagebody \[data-live\]")' "$APP")"
 t "pages: the poll calls it" 2 "$(grep -c 'pageOnPoll();' "$APP")"
