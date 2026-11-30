@@ -109,6 +109,10 @@ printf 'alpha claude builder\nbeta codex reviewer\n' >>"$FLEETS/dev/fleet.roster
 capture up --dry-run
 t several-fleets-and-none-named-is-2 2 "$RC"
 t several-fleets-are-named 1 "$(grep -c '2 fleets on this host (dev lf): name one with --fleet <id>' <<<"$OUT")"
+# The floor's logins are the host's, not a fleet's (#923): with several
+# fleets, `crew operator` needs no --fleet (the rc29 drill's service leg).
+capture operator list
+t operator-is-host-wide-with-several-fleets "0 0" "$RC $(grep -c 'name one with --fleet' <<<"$OUT")"
 capture --fleet dev up --dry-run
 t fleet-dev-is-dev 1 "$(grep -c '^alpha: ' <<<"$OUT")"
 t fleet-dev-reads-no-lf-member 0 "$(grep -c '^floor' <<<"$OUT")"
