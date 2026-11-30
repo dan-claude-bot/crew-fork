@@ -26,6 +26,14 @@ t plan-a-test-file-with-no-suite-id-runs-everything 1 "$(full_of "$out")"
 out="$(plan shared/docs/host-maintenance.md)"
 t plan-docs-need-no-suite "" "$(suites_of "$out")"
 t plan-docs-are-not-full 0 "$(full_of "$out")"
+# A cut (#926): the version bump runs the suites that read VERSION, and the
+# drill record runs nothing.
+out="$(plan VERSION drills/0.1.4-rc29.md)"
+t plan-a-cut-runs-the-suites-that-read-version \
+  "artifact,boot-gate,cli-host,cli-lifecycle,cli-reset,common/identity,drill,drill-install,host-engine,install-lifecycle,install-manifest,release" "$(suites_of "$out")"
+t plan-a-cut-is-not-full 0 "$(full_of "$out")"
+out="$(plan drills/0.1.4-rc28.md)"
+t plan-a-round-record-needs-no-suite "" "$(suites_of "$out")"
 out="$(plan README.md)"
 t plan-an-unmapped-path-runs-everything 1 "$(full_of "$out")"
 t plan-everything-is-every-suite "$ALL_N" "$(grep '^suites=' <<<"$out" | cut -d= -f2- | jq length)"
