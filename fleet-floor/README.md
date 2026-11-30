@@ -1,7 +1,7 @@
 # Fleet Floor
 
 A live-ops view of the `heavy-duty/crew` fleet. Two levels in one self-contained,
-dependency-free `index.html` — no build tools, no network, no external assets:
+dependency-free `index.html` — no build tools, no network, no external assets (its three faces, Chakra Petch and IBM Plex Sans and Mono, are inlined by `build.sh` from `src/fonts/`, SIL Open Font License):
 
 - **God-view floor** — the fleet as a **conference call**: a vertically
   scrolling grid, one **webcam tile per box**. Each unit faces the camera in
@@ -23,15 +23,17 @@ dependency-free `index.html` — no build tools, no network, no external assets:
 ### The HUD (#930)
 
 Both levels are a game HUD at rest over their canvas. **The Call** (the
-floor) frames the seats with:
+floor) gives the seats the full height of the screen, with a sidebar on the
+left that steps aside while a tab is open. The sidebar holds:
 
-- the **room frame**, top left: the fleet and its switcher, the machine's
+- the **room frame**: the fleet and its switcher, the machine's
   CPU, memory and pool as segmented bars, the fleet's **status effects**
   (silent, limited, disarmed, resize pending…), the state counters, and the
   filter, focus and grid toggles;
-- the **board** as a quest log, top right: who is doing what, then what is queued;
-- the **activity feed**, top centre, the last three events fading;
-- a **hotbar** along the bottom.
+- the **board** as a quest log: who is doing what, then what is queued;
+- the **activity** feed, newest first, starting from the last sessions the fleet carries.
+
+A **hotbar** runs along the bottom.
 
 The seats lay themselves out by count: a gallery, then a grid, then smaller
 tiles that scroll; past sixteen, **squads** by role, with the grid one toggle
