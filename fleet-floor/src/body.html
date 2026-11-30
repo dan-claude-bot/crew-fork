@@ -8,6 +8,9 @@
 
   <!-- The room frame. It keeps the class `fleetbar`: the canvas byline is laid
        out below every visible child of it (floorHeaderY). -->
+  <!-- The Call's sidebar (#930): the room frame, the board and the feed in one
+       column, so the seats take the full height of the screen. -->
+  <aside class="sidebar" id="callside">
   <div class="fleetbar hudf brk" id="roomframe">
     <div class="who">
       <div class="av rav">◆</div>
@@ -50,17 +53,19 @@
     </div>
   </div>
 
-  <!-- The activity feed: the last few events, newest first, fading. -->
-  <div class="feedtop" id="feedtop">
-    <div class="stream" id="stream"></div>
-  </div>
-
   <!-- The board, as a quest log: who is doing what right now (the active
        operations), then what is queued. -->
   <div class="hudf brk quest boardlog" id="boardlog">
     <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
     <div class="olist" id="opslist"></div>
   </div>
+  <!-- The activity feed: the last few events, newest first, fading. -->
+  <div class="feedtop hudf" id="feedtop">
+    <div class="qh">Activity</div>
+    <div class="stream" id="stream"></div>
+  </div>
+
+  </aside>
 
   <!-- Focus (F): the members not on stage, most urgent first. -->
   <div class="focusstrip" id="focusstrip"></div>

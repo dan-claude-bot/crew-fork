@@ -561,3 +561,71 @@ body.solo #page .pghd .pgx{margin-left:auto}
 .pcompose textarea{flex:1;resize:none;min-height:44px;background:#05080e;border:1px solid var(--hline2);border-radius:10px;color:#dbe6f2;font:13px/1.45 var(--mono);padding:10px 12px}
 .pcompose button{font:600 12px var(--mono);color:#062033;background:var(--cyan);border:none;border-radius:10px;padding:13px 16px}
 .pcompose button:disabled{opacity:.45}
+/* ===== type (#930): three faces, inlined by build.sh ===== */
+:root{--mono:'IBM Plex Mono',ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display:'Chakra Petch','IBM Plex Sans',system-ui,sans-serif;--body:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",sans-serif}
+body{font-family:var(--body)}
+.fleetbar .brand .bn,.qh,#page .pghd b.pgt,.squad h5,.slot,.hudf .lvl b,.cellhd #back,.pbar2 b,.pcard .qh,.hb,.ef,.ftog,.framefoot .demo-badge,.cellhd .demo-badge{font-family:var(--display)}
+.qi,.msg,.msgempty,.hudf .who b,.idc .nm,#pagebody,.regnote,.prow b,.pnote2,.chipu,.unit{font-family:var(--body)}
+.hb b,.qi small,.qi .tag,.feedtop .stream .l,.tile .n,.clock,#pagebody code,#pagebody input,#pagebody select,.log,#logov pre,.jobbar,.kv,.mcell .mv{font-family:var(--mono)}
+.msg{font-family:var(--body);font-size:13px;line-height:1.55}
+/* ===== loop 1: the Call's sidebar, small labels in Plex (#930) ===== */
+:root{--side:clamp(272px,23vw,340px)}
+.sidebar{position:fixed;z-index:9;left:16px;top:16px;bottom:16px;width:var(--side);display:none;flex-direction:column;gap:10px;pointer-events:none}
+body.floor .sidebar{display:flex}
+.sidebar .hudf{position:relative;left:auto;top:auto;right:auto;width:auto;max-height:none;pointer-events:auto}
+.sidebar .fleetbar.hudf{width:auto;flex:none}
+.sidebar .boardlog{flex:1 1 auto;min-height:120px;overflow:hidden;display:flex}
+.sidebar .boardlog .olist{flex:1;min-height:0;overflow:auto}
+.sidebar .feedtop{flex:none;display:block;transform:none;padding:10px 12px;pointer-events:auto}
+.sidebar .feedtop .stream{align-items:stretch;gap:2px;margin-top:6px}
+.sidebar .feedtop .stream .l{display:none;flex-wrap:wrap;gap:0 8px;background:none;border:none;border-radius:0;padding:4px 0;border-top:1px solid rgba(23,41,58,.7);opacity:1!important;white-space:normal}
+.sidebar .feedtop .stream .l:nth-last-child(-n+4){display:flex}
+.sidebar .feedtop .stream .l .tt{font-size:9px;color:#46566a}
+.sidebar .feedtop .stream .l .u{font-size:10px;font-weight:600;min-width:0}
+.sidebar .feedtop .stream .l .m{flex-basis:100%;font-size:10px;color:#7d8ba0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the stat grid: the counts, read at a glance */
+.fleetbar .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:10px}
+.fleetbar .tile{flex-direction:column;align-items:flex-start;gap:2px;padding:6px 8px 5px;border-radius:6px;background:rgba(7,12,20,.7);border:1px solid var(--hline);min-width:0}
+.fleetbar .tile .n{font:600 17px/1 var(--display)}
+.fleetbar .tile .l{font:600 8.5px var(--body);letter-spacing:.1em;color:var(--muted);margin:0}
+/* small labels: Plex Sans semibold, not the display face */
+.slot{font-family:var(--body);font-size:8.5px;font-weight:600;letter-spacing:.06em}
+.slot .ic{font-family:var(--body)}
+.ef,.hb,.ftog,.framefoot .demo-badge,.cellhd .demo-badge,.qi .tag,.who small,.lvl{font-family:var(--body)}
+.ef{font-weight:500;font-size:9.5px;letter-spacing:.01em;padding:2px 7px}
+.hb{font-weight:600;letter-spacing:.08em}
+.qh{font-size:11.5px;letter-spacing:.22em}
+.fleetbar .brand .bn{font-size:14px;letter-spacing:.2em}
+/* the seat area is right of the sidebar: everything centred in it moves too */
+body.floor #callbar{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor .squads{left:calc(var(--side) + 36px);top:44px}
+body.floor .focusstrip{left:calc(var(--side) + 36px)}
+body.floor .emptyfloor.on{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor .jobbar{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor.paged .jobbar{left:calc(var(--side) + 36px);transform:none}
+@media (max-width:700px){.sidebar{display:none!important}}
+/* loop 2: the sidebar's room goes to what has content */
+.sidebar .boardlog{flex:0 1 auto;min-height:90px}
+.sidebar .feedtop{flex:1 1 auto;min-height:110px;overflow:hidden;display:flex;flex-direction:column}
+.sidebar .feedtop .stream{flex:1;min-height:0;overflow:hidden;justify-content:flex-start}
+.sidebar .feedtop .stream .l:nth-last-child(-n+12){display:flex}
+.sidebar .feedtop .stream:empty::before{content:"quiet — nothing has happened since the page opened";font:11px var(--body);color:var(--muted);padding:6px 0}
+.fleetbar .tiles{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
+.sidebar .feedtop .stream{flex-direction:column-reverse;justify-content:flex-end}
+/* loop 3: the Live tab's metrics in one row */
+#w-metrics .mgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#page .mcell .mv{font-size:16px}
+#page .cursess .big{font-size:26px}
+/* loop 4: while a Call tab is open the sidebar steps aside, so the seats keep their size */
+body.floor.paged .sidebar{display:none}
+body.floor.paged #callbar{left:calc((100% - var(--panelw) - 32px) / 2)}
+body.floor.paged .squads{left:16px}
+body.floor.paged .focusstrip{left:16px}
+body.floor.paged .jobbar{left:16px}
+/* loop 5: the role picker as a row of chips */
+.regsel.rossel{display:flex;flex-wrap:wrap;gap:6px;max-height:none;padding:6px}
+.rossel .regopt{flex-direction:row;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--hline);border-radius:999px;font:500 11.5px var(--body);text-transform:none;letter-spacing:.02em}
+.rossel .regopt input:checked+span{color:#dbe6f2}
+.rossel .regopt input:not(:checked)+span{text-decoration:none;color:var(--muted)}
+.rossel .regopt:has(input:checked){border-color:#1d5772;background:#0b1e2b}
+.rossel .regopt{flex:0 0 auto}

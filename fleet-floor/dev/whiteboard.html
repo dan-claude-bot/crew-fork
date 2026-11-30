@@ -567,6 +567,74 @@ body.solo #page .pghd .pgx{margin-left:auto}
 .pcompose textarea{flex:1;resize:none;min-height:44px;background:#05080e;border:1px solid var(--hline2);border-radius:10px;color:#dbe6f2;font:13px/1.45 var(--mono);padding:10px 12px}
 .pcompose button{font:600 12px var(--mono);color:#062033;background:var(--cyan);border:none;border-radius:10px;padding:13px 16px}
 .pcompose button:disabled{opacity:.45}
+/* ===== type (#930): three faces, inlined by build.sh ===== */
+:root{--mono:'IBM Plex Mono',ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display:'Chakra Petch','IBM Plex Sans',system-ui,sans-serif;--body:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",sans-serif}
+body{font-family:var(--body)}
+.fleetbar .brand .bn,.qh,#page .pghd b.pgt,.squad h5,.slot,.hudf .lvl b,.cellhd #back,.pbar2 b,.pcard .qh,.hb,.ef,.ftog,.framefoot .demo-badge,.cellhd .demo-badge{font-family:var(--display)}
+.qi,.msg,.msgempty,.hudf .who b,.idc .nm,#pagebody,.regnote,.prow b,.pnote2,.chipu,.unit{font-family:var(--body)}
+.hb b,.qi small,.qi .tag,.feedtop .stream .l,.tile .n,.clock,#pagebody code,#pagebody input,#pagebody select,.log,#logov pre,.jobbar,.kv,.mcell .mv{font-family:var(--mono)}
+.msg{font-family:var(--body);font-size:13px;line-height:1.55}
+/* ===== loop 1: the Call's sidebar, small labels in Plex (#930) ===== */
+:root{--side:clamp(272px,23vw,340px)}
+.sidebar{position:fixed;z-index:9;left:16px;top:16px;bottom:16px;width:var(--side);display:none;flex-direction:column;gap:10px;pointer-events:none}
+body.floor .sidebar{display:flex}
+.sidebar .hudf{position:relative;left:auto;top:auto;right:auto;width:auto;max-height:none;pointer-events:auto}
+.sidebar .fleetbar.hudf{width:auto;flex:none}
+.sidebar .boardlog{flex:1 1 auto;min-height:120px;overflow:hidden;display:flex}
+.sidebar .boardlog .olist{flex:1;min-height:0;overflow:auto}
+.sidebar .feedtop{flex:none;display:block;transform:none;padding:10px 12px;pointer-events:auto}
+.sidebar .feedtop .stream{align-items:stretch;gap:2px;margin-top:6px}
+.sidebar .feedtop .stream .l{display:none;flex-wrap:wrap;gap:0 8px;background:none;border:none;border-radius:0;padding:4px 0;border-top:1px solid rgba(23,41,58,.7);opacity:1!important;white-space:normal}
+.sidebar .feedtop .stream .l:nth-last-child(-n+4){display:flex}
+.sidebar .feedtop .stream .l .tt{font-size:9px;color:#46566a}
+.sidebar .feedtop .stream .l .u{font-size:10px;font-weight:600;min-width:0}
+.sidebar .feedtop .stream .l .m{flex-basis:100%;font-size:10px;color:#7d8ba0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the stat grid: the counts, read at a glance */
+.fleetbar .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:10px}
+.fleetbar .tile{flex-direction:column;align-items:flex-start;gap:2px;padding:6px 8px 5px;border-radius:6px;background:rgba(7,12,20,.7);border:1px solid var(--hline);min-width:0}
+.fleetbar .tile .n{font:600 17px/1 var(--display)}
+.fleetbar .tile .l{font:600 8.5px var(--body);letter-spacing:.1em;color:var(--muted);margin:0}
+/* small labels: Plex Sans semibold, not the display face */
+.slot{font-family:var(--body);font-size:8.5px;font-weight:600;letter-spacing:.06em}
+.slot .ic{font-family:var(--body)}
+.ef,.hb,.ftog,.framefoot .demo-badge,.cellhd .demo-badge,.qi .tag,.who small,.lvl{font-family:var(--body)}
+.ef{font-weight:500;font-size:9.5px;letter-spacing:.01em;padding:2px 7px}
+.hb{font-weight:600;letter-spacing:.08em}
+.qh{font-size:11.5px;letter-spacing:.22em}
+.fleetbar .brand .bn{font-size:14px;letter-spacing:.2em}
+/* the seat area is right of the sidebar: everything centred in it moves too */
+body.floor #callbar{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor .squads{left:calc(var(--side) + 36px);top:44px}
+body.floor .focusstrip{left:calc(var(--side) + 36px)}
+body.floor .emptyfloor.on{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor .jobbar{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor.paged .jobbar{left:calc(var(--side) + 36px);transform:none}
+@media (max-width:700px){.sidebar{display:none!important}}
+/* loop 2: the sidebar's room goes to what has content */
+.sidebar .boardlog{flex:0 1 auto;min-height:90px}
+.sidebar .feedtop{flex:1 1 auto;min-height:110px;overflow:hidden;display:flex;flex-direction:column}
+.sidebar .feedtop .stream{flex:1;min-height:0;overflow:hidden;justify-content:flex-start}
+.sidebar .feedtop .stream .l:nth-last-child(-n+12){display:flex}
+.sidebar .feedtop .stream:empty::before{content:"quiet — nothing has happened since the page opened";font:11px var(--body);color:var(--muted);padding:6px 0}
+.fleetbar .tiles{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
+.sidebar .feedtop .stream{flex-direction:column-reverse;justify-content:flex-end}
+/* loop 3: the Live tab's metrics in one row */
+#w-metrics .mgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#page .mcell .mv{font-size:16px}
+#page .cursess .big{font-size:26px}
+/* loop 4: while a Call tab is open the sidebar steps aside, so the seats keep their size */
+body.floor.paged .sidebar{display:none}
+body.floor.paged #callbar{left:calc((100% - var(--panelw) - 32px) / 2)}
+body.floor.paged .squads{left:16px}
+body.floor.paged .focusstrip{left:16px}
+body.floor.paged .jobbar{left:16px}
+/* loop 5: the role picker as a row of chips */
+.regsel.rossel{display:flex;flex-wrap:wrap;gap:6px;max-height:none;padding:6px}
+.rossel .regopt{flex-direction:row;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--hline);border-radius:999px;font:500 11.5px var(--body);text-transform:none;letter-spacing:.02em}
+.rossel .regopt input:checked+span{color:#dbe6f2}
+.rossel .regopt input:not(:checked)+span{text-decoration:none;color:var(--muted)}
+.rossel .regopt:has(input:checked){border-color:#1d5772;background:#0b1e2b}
+.rossel .regopt{flex:0 0 auto}
 /* fleet-floor/dev/whiteboard.css — chrome for the asset map.
    Layout only. Nothing here touches how a robot or a room is drawn; that is
    src/app.js, and it stays the single copy. */
@@ -624,6 +692,9 @@ body { margin: 0; background: #05080f; color: #cfe0f2; font-family: var(--mono);
 
   <!-- The room frame. It keeps the class `fleetbar`: the canvas byline is laid
        out below every visible child of it (floorHeaderY). -->
+  <!-- The Call's sidebar (#930): the room frame, the board and the feed in one
+       column, so the seats take the full height of the screen. -->
+  <aside class="sidebar" id="callside">
   <div class="fleetbar hudf brk" id="roomframe">
     <div class="who">
       <div class="av rav">◆</div>
@@ -666,17 +737,19 @@ body { margin: 0; background: #05080f; color: #cfe0f2; font-family: var(--mono);
     </div>
   </div>
 
-  <!-- The activity feed: the last few events, newest first, fading. -->
-  <div class="feedtop" id="feedtop">
-    <div class="stream" id="stream"></div>
-  </div>
-
   <!-- The board, as a quest log: who is doing what right now (the active
        operations), then what is queued. -->
   <div class="hudf brk quest boardlog" id="boardlog">
     <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
     <div class="olist" id="opslist"></div>
   </div>
+  <!-- The activity feed: the last few events, newest first, fading. -->
+  <div class="feedtop hudf" id="feedtop">
+    <div class="qh">Activity</div>
+    <div class="stream" id="stream"></div>
+  </div>
+
+  </aside>
 
   <!-- Focus (F): the members not on stage, most urgent first. -->
   <div class="focusstrip" id="focusstrip"></div>
@@ -1741,7 +1814,7 @@ function drawEKG(x,y,w,h,t,rate,col,label){
     var pl2=(t*rate)%1, ly=yb+ekgY(pl2)*amp;
     X.fillStyle="#fff";X.globalAlpha=0.9;X.fillRect(x+w-1.5,ly-1.5,3,3);X.globalAlpha=1;
   }
-  X.font="700 8px ui-monospace,monospace";X.fillStyle=col;X.textAlign="right";
+  X.font="700 8px 'IBM Plex Mono',ui-monospace,monospace";X.fillStyle=col;X.textAlign="right";
   X.fillText(label,x+w,y-2);X.textAlign="left";
   X.restore();
 }
@@ -1889,14 +1962,14 @@ function drawCamCell(t,x,y,w,h,unit){
   X.textBaseline="middle";
   // state, top-left — REC language when a session is actually open
   var sx2=x+pad+7, sy2=y+pad+9;
-  X.font="700 10px ui-monospace,monospace";
+  X.font="700 10px 'IBM Plex Mono',ui-monospace,monospace";
   if(work){
     var rp=0.55+0.45*Math.sin(t*4+bp);
     X.fillStyle="rgba(255,60,50,"+rp+")";X.beginPath();X.arc(sx2,sy2,3.5,0,7);X.fill();
     X.fillStyle="#ffd9d5";X.fillText("REC",sx2+8,sy2+0.5);
     X.fillStyle="#f7bd4e";X.fillText(unit.room==="builder"?"BUILDING":unit.room==="reviewer"?"REVIEWING":"DISPATCH",sx2+34,sy2+0.5);
     if(d.cur&&d.cur.start){
-      X.font="9px ui-monospace,monospace";X.fillStyle="rgba(255,217,213,0.8)";
+      X.font="9px 'IBM Plex Mono',ui-monospace,monospace";X.fillStyle="rgba(255,217,213,0.8)";
       X.fillText(fmtDur(Math.floor(Date.now()/1000)-d.cur.start),sx2+8,sy2+13);
     }
   }else if(off){
@@ -1929,15 +2002,15 @@ function drawCamCell(t,x,y,w,h,unit){
   var ty=tpy+10;
   rows.forEach(function(r2){
     X.textAlign="right";
-    X.font="700 10px ui-monospace,monospace";
+    X.font="700 10px 'IBM Plex Mono',ui-monospace,monospace";
     X.fillStyle="#d5e6f6";X.fillText(r2[1],tpx+tpw-8,ty);
-    X.font="700 7px ui-monospace,monospace";
+    X.font="700 7px 'IBM Plex Mono',ui-monospace,monospace";
     X.textAlign="left";X.fillStyle=hexA(vc,0.75);X.fillText(r2[0],tpx+7,ty);
     ty+=14;
   });
   // signal, bottom row of the panel — live ping tier, or steady bars in demo
   var bars=off?0:(d.ping?(d.ping.ok?4:Math.max(0,3-d.ping.fails)):3+(bp>4?1:0));
-  X.font="700 7px ui-monospace,monospace";X.fillStyle=hexA(vc,0.75);X.fillText("SIGNAL",tpx+7,ty);
+  X.font="700 7px 'IBM Plex Mono',ui-monospace,monospace";X.fillStyle=hexA(vc,0.75);X.fillText("SIGNAL",tpx+7,ty);
   for(var sb=0;sb<4;sb++){
     var bh=3+sb*2.6, on=sb<bars;
     X.fillStyle=on?(bars>=3?"rgba(95,206,155,0.95)":"rgba(247,189,78,0.95)"):"rgba(255,255,255,0.14)";
@@ -1947,10 +2020,10 @@ function drawCamCell(t,x,y,w,h,unit){
   // lower third: identity plate, voice bars, heartbeat
   var ny2=y+h-pad-10;
   X.fillStyle=vc;X.beginPath();X.arc(x+pad+7,ny2-9,3.5,0,7);X.fill();
-  X.font="700 12px ui-monospace,monospace";X.fillStyle="#e8f0f8";
+  X.font="600 13px 'Chakra Petch','IBM Plex Mono',monospace";X.fillStyle="#e8f0f8";
   X.fillText(box,x+pad+16,ny2-9);
   var nw=X.measureText(box).width;
-  X.font="9px ui-monospace,monospace";X.fillStyle="rgba(160,190,220,0.65)";
+  X.font="9px 'IBM Plex Mono',ui-monospace,monospace";X.fillStyle="rgba(160,190,220,0.65)";
   X.fillText(unit.agent+" · "+ROLEWORD2(unit.room),x+pad+16,ny2+4);
   // voice-activity meter beside the name — the conference tell for "talking"
   var vx2=x+pad+22+nw;
@@ -1970,7 +2043,7 @@ function drawCamCell(t,x,y,w,h,unit){
      what is actually being worked. */
   if(work&&d.cur&&d.cur.key){
     var cap=(d.kind==="build"?"building ":d.kind==="review"?"reviewing ":"dispatching ")+d.cur.key;
-    X.font="10px ui-monospace,monospace";
+    X.font="10px 'IBM Plex Mono',ui-monospace,monospace";
     var cyc=cap.length+26, nch=Math.min(cap.length,Math.floor(((t*16+bp*10)%cyc)));
     var shown=cap.slice(0,nch), cw2=X.measureText(cap).width;
     if(cw2<w-2*pad-40){
@@ -1987,7 +2060,7 @@ function drawCamCell(t,x,y,w,h,unit){
   var hw=Math.min(140,w*0.32);
   if(asleep){
     X.fillStyle="rgba(4,8,14,0.46)";X.fillRect(x+1,y+1,w-2,h-2);
-    X.font="700 11px ui-monospace,monospace";X.textAlign="center";
+    X.font="700 11px 'IBM Plex Mono',ui-monospace,monospace";X.textAlign="center";
     var zword=held?("HELD — "+String(intentWord(unit)).toUpperCase()):"ASLEEP — WAKES ON WORK";
     var zw=X.measureText(zword).width;
     X.fillStyle="rgba(6,10,18,0.70)";rr(X,x+(w-zw)/2-10,y+h*0.5-11,zw+20,22,4);X.fill();
@@ -1999,7 +2072,7 @@ function drawCamCell(t,x,y,w,h,unit){
           off?"rgba(255,81,71,0.85)":asleep?"rgba(127,151,176,0.55)":work?"rgba(120,225,255,0.9)":"rgba(95,206,155,0.8)",
           off?"— BPM":held?"HELD":asleep?"ASLEEP":Math.round(hr*60+2*Math.sin(t*0.7+bp))+" BPM");
   if(off){
-    X.font="700 11px ui-monospace,monospace";X.textAlign="center";
+    X.font="700 11px 'IBM Plex Mono',ui-monospace,monospace";X.textAlign="center";
     var slw=X.measureText("SIGNAL LOST — RECONNECTING").width;
     X.fillStyle="rgba(8,3,3,0.72)";rr(X,x+(w-slw)/2-10,y+h*0.5-11,slw+20,22,4);X.fill();
     X.fillStyle="rgba(255,124,114,"+(reduced?0.85:(0.75+0.25*Math.sin(t*3)))+")";
@@ -2054,20 +2127,24 @@ function floorGrid(){
      every seat without scrolling at a tile no wider than 560px — a gallery for
      a few, a grid, then compact tiles — and the overflow, past what fits at
      200px, is vertical. */
-  var mX=26, mT=floorHeaderY()+18, gap=18;
-  var right=document.body.classList.contains("paged")?panelPx()+32:mX;
+  var mX=seatLeft(), mT=floorHeaderY()+16, gap=18;
+  var right=document.body.classList.contains("paged")?panelPx()+32:26;
   var availW=Math.max(240,VW-mX-right), availH=Math.max(180,VH-mT-104-(FOCUS?54:0));
-  var n=Math.max(1,seatOrder().length+(seatShown()?1:0)), cols=1, tw=0, last=0;
+  var n=Math.max(1,seatOrder().length+(seatShown()?1:0)), cols=1, tw=0, last=0, fits=[];
   /* The largest tile that fits every seat on screen, at most 640px wide; if
      none fits at 300px, the most columns that keep 300px, and the rows scroll. */
   for(var c=1;c<=8;c++){
     var w=Math.floor((availW-(c-1)*gap)/c);
-    if(c>1&&w<300)break;
+    if(c>1&&w<260)break;
     last=c;
     var r=Math.ceil(n/c),fit=Math.min(w,640,Math.floor((availH-(r-1)*gap)/r/0.6));
-    if(fit>tw){tw=fit;cols=c;}
+    fits.push([c,fit]);
   }
-  if(tw<300){cols=last;tw=Math.floor((availW-(cols-1)*gap)/cols);}
+  /* The largest tile wins, unless more columns come within 75% of it: then
+     the width is put to use rather than left either side of one column. */
+  fits.forEach(function(f){if(f[1]>tw){tw=f[1];cols=f[0];}});
+  var big=tw;fits.forEach(function(f){if(f[1]>=0.75*big&&f[1]>=300&&f[0]>=cols){cols=f[0];tw=f[1];}});
+  if(tw<260){cols=last;tw=Math.floor((availW-(cols-1)*gap)/cols);}
   if(n<cols)cols=n;
   var th=Math.round(tw*0.60);
   var rows=Math.ceil(n/cols);
@@ -2111,7 +2188,7 @@ function drawFloor(t){
       if(hov&&match){X.save();X.strokeStyle="rgba(120,205,255,0.85)";X.lineWidth=2;rr(X,cx-2,cy-2,Gd.tw+4,Gd.th+4,13);X.stroke();
         /* Say what the click does. The ring alone marks the tile; nothing on
            it said the whole feed is a door into the unit's console. */
-        var hint="OPEN CONSOLE ▸";X.font="700 9px ui-monospace,monospace";
+        var hint="OPEN CONSOLE ▸";X.font="700 9px 'IBM Plex Mono',ui-monospace,monospace";
         var hwd=X.measureText(hint).width;
         X.fillStyle="rgba(4,10,18,0.85)";rr(X,cx+(Gd.tw-hwd)/2-9,cy+Gd.th-22,hwd+18,17,4);X.fill();
         X.strokeStyle="rgba(120,205,255,0.5)";X.lineWidth=1;rr(X,cx+(Gd.tw-hwd)/2-9,cy+Gd.th-22,hwd+18,17,4);X.stroke();
@@ -2267,8 +2344,8 @@ function floorHeaderLabels(){
   var version=(LIVEMETA&&LIVEMETA.version)||"version unavailable";
   var y=floorHeaderY();
   var labels=[
-    {text:version,x:26,y:y,font:"10px ui-monospace,monospace",color:"#7f93aa",align:"left"},
-    {text:"scroll · click a unit to zoom in",after:version,x:26,y:y,font:"10px ui-monospace,monospace",color:"#46566a",align:"left"}
+    {text:version,x:seatLeft(),y:y,font:"10px 'IBM Plex Mono',ui-monospace,monospace",color:"#7f93aa",align:"left"},
+    {text:"scroll · click a unit to zoom in",after:version,x:seatLeft(),y:y,font:"10px 'IBM Plex Mono',ui-monospace,monospace",color:"#46566a",align:"left"}
   ];
   labels.forEach(function(h){
     X.font=h.font;
@@ -2282,18 +2359,20 @@ function floorHeaderLabels(){
    embedded in `crew --version`; a longer byline can never run back through the
    badge or counter row. */
 function floorHeaderY(){
-  var bar=document.querySelector(".fleetbar"),bottom=70;
-  ["boardlog","roomframe"].forEach(function(id){var e=document.getElementById(id);if(e&&getComputedStyle(e).display!=="none")bottom=Math.max(bottom,e.getBoundingClientRect().bottom+4);});
-  if(bar){[].forEach.call(bar.querySelectorAll("*"),function(el){
-    var r=el.getBoundingClientRect(),s=getComputedStyle(el);
-    if(r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden")bottom=Math.max(bottom,r.bottom);
-  });}
-  return Math.ceil(bottom)+18;
+  /* The byline's lane is the top of the seat area, right of the Call's
+     sidebar (#930): nothing of the DOM chrome sits above the seats any more. */
+  return 30;
+}
+/* Where the seats begin: right of the sidebar, when it is drawn. */
+function seatLeft(){
+  var sd=document.getElementById("callside");
+  if(sd&&getComputedStyle(sd).display!=="none"){var r=sd.getBoundingClientRect();if(r.width>0)return Math.ceil(r.right)+22;}
+  return 26;
 }
 function drawAlertBadge(cx,cy,u,cw){
   var a=alertOf(u);if(!a)return;
   X.save();
-  X.font="700 9px ui-monospace,monospace";
+  X.font="700 9px 'IBM Plex Mono',ui-monospace,monospace";
   /* Top-centre: the tile's own corners carry telemetry now, and an alert is
      the one mark allowed to shove everything else aside. */
   var w=X.measureText(a).width+12,h=15,bx=cx+(cw-w)/2,by=cy+9;
@@ -2652,13 +2731,21 @@ function liveTicker(snap){
   /* Carry only the ids still in this snapshot. duty.log is append-only, so an
      id that has aged out of the window cannot come back and be re-emitted —
      which keeps the dedup set bounded on a page left open for days. */
+  if(!primed){
+    /* The first poll: the last few sessions the fleet already carries, at
+       their own times, so the feed starts with what just happened. */
+    var hist=[];snap.units.forEach(function(u){(u.sessions||[]).slice(0,4).forEach(function(x){hist.push({u:u,x:x});});});
+    hist.sort(function(a,b){return (b.x.ago||0)-(a.x.ago||0);});
+    hist.slice(-6).forEach(function(h){var x=h.x;
+      fresh.push({u:h.u,msg:"SESSION END kind="+x.kind+" key="+x.key+" rc="+sessionRc(x)+" outcome="+x.out+(x.reply?" — "+x.reply:""),rc:x.rc,unknown:x.rc===null||x.rc===undefined,noop:x.acted==="no",ago:x.ago,hist:true});});
+  }
   next.__primed=1;seenSess=next;
   fresh.sort(function(a,b){return (b.ago||0)-(a.ago||0);});
   fresh.forEach(function(f){
     var el=document.createElement("div");el.className="l";
     var m=esc(f.msg);
     m=f.rc||f.unknown?m.replace(/rc=(?:\d+|-)/,'<span class="cr">rc='+(f.unknown?'-':f.rc)+'</span>'):(f.noop?m.replace(/(acted=no no-op)/,'<span class="noop">$1</span>'):m.replace(/(outcome=.*)$/,'<span class="ok">$1</span>'));
-    el.innerHTML='<span class="tt">'+clockStr()+'</span><span class="u" style="color:'+VENDORCOL(f.u.agent)+'">'+esc(f.u.box)+'</span><span class="m">'+m+'</span>';
+    el.innerHTML='<span class="tt">'+(f.hist?(f.ago?f.ago+"m ago":"now"):clockStr())+'</span><span class="u" style="color:'+VENDORCOL(f.u.agent)+'">'+esc(f.u.box)+'</span><span class="m">'+m+'</span>';
     s.appendChild(el);
   });
   while(s.childNodes.length>30)s.removeChild(s.firstChild);
@@ -7626,9 +7713,17 @@ var VW=0,VH=0,dpr=1,dstX=0,dstY=0,dstW=0,dstH=0;
 function resize(){dpr=Math.min(2,window.devicePixelRatio||1);VW=window.innerWidth;VH=window.innerHeight;cv.width=Math.floor(VW*dpr);cv.height=Math.floor(VH*dpr);X.setTransform(dpr,0,0,dpr,0,0);var s=Math.min(VW/DW,VH/DH);dstW=DW*s;dstH=DH*s;dstX=(VW-dstW)/2;dstY=(VH-dstH)/2;}
 window.addEventListener("resize",resize);
 function tintTo(dst,src,r,g,b){var c=dst.getContext("2d");c.globalCompositeOperation="source-over";c.globalAlpha=1;c.filter="none";c.clearRect(0,0,DW,DH);c.drawImage(src,0,0);c.globalCompositeOperation="multiply";c.fillStyle="rgb("+r+","+g+","+b+")";c.fillRect(0,0,DW,DH);c.globalCompositeOperation="source-over";}
+var SHIFT=0;
+function dstX0v(){return dstX+SHIFT;}
 function blit(){X.imageSmoothingEnabled=true;X.fillStyle="#000";X.fillRect(0,0,VW,VH);
+  /* The room slides left while a tab is open, so the member stays in view
+     beside the panel (#930); eased per frame, pinned under reduced motion. */
+  var want=document.body.classList.contains("paged")?-Math.round(panelPx()/2):0;
+  SHIFT=reduced?want:SHIFT+(want-SHIFT)*0.16;if(Math.abs(want-SHIFT)<0.5)SHIFT=want;
+  var dstX0=dstX;dstX=dstX0+SHIFT;
   if(MODE==="target"){var dx=1.1;tintTo(tintR,comp,255,0,0);tintTo(tintG,comp,0,255,0);tintTo(tintB,comp,0,0,255);X.globalCompositeOperation="lighter";X.drawImage(tintG,dstX,dstY,dstW,dstH);X.drawImage(tintR,dstX+dx,dstY,dstW,dstH);X.drawImage(tintB,dstX-dx,dstY,dstW,dstH);X.globalCompositeOperation="source-over";}
-  else{X.drawImage(comp,dstX,dstY,dstW,dstH);}}
+  else{X.drawImage(comp,dstX,dstY,dstW,dstH);}
+  dstX=dstX0;}
 var lastT=0;
 /* dev/whiteboard.html boots the whole app — that is the point of it, the
    renderer has to be the shipped one — and then hides the stage and draws its
@@ -7642,7 +7737,7 @@ function frame(ms){var t=ms/1000,dt=Math.min(0.05,(ms-lastT)/1000)||0.016;lastT=
    working nor lost), and this dims the cell and says why — the calm reading of
    a box the host tick stopped and will wake on work. Never SIGNAL LOST. */
 function asleepVeil(){
-  X.save();X.fillStyle="rgba(4,8,14,0.42)";X.fillRect(dstX,dstY,dstW,dstH);
+  var dstX=dstX0v();X.save();X.fillStyle="rgba(4,8,14,0.42)";X.fillRect(dstX,dstY,dstW,dstH);
   X.font="700 12px ui-monospace,monospace";X.textAlign="center";
   X.fillStyle="rgba(150,175,205,0.85)";
   X.fillText(STATE==="held"?"HELD BY THE OPERATOR — "+String(intentWord(unitOf(BOX))).toUpperCase():"ASLEEP — THE HOST TICK WAKES IT WHEN ITS BOARD HAS WORK",dstX+dstW/2,dstY+dstH*0.14);
@@ -7743,16 +7838,11 @@ function paintCallHUD(){
   }
   hb.innerHTML=h;
   var alerts=LIVE?ROSTER.filter(function(u){return alertOf(u)!=="";}).length:0,fx="";
-  if(alerts)fx+=ef("bad",alerts+" alert","stuck or unreachable: its seat says which");
-  if(ct.silent)fx+=ef("bad",ct.silent+" silent","should be ticking and is not — Wake silent (N)");
-  if(ct.limited)fx+=ef("bad",ct.limited+" limited","an operating limit or usage limit holds it");
-  if(ct.suppressed)fx+=ef("debuff",ct.suppressed+" suppressed","the zero-action resume breaker holds it");
-  if(ct.disarmed)fx+=ef("debuff",ct.disarmed+" disarmed","hired with no tick line — Hire arms it");
+  /* Conditions only: the stat grid above carries every count. */
+  if(alerts)fx+=ef("bad",alerts+" stuck or unreachable","its seat says which");
   if(pend)fx+=ef("debuff",pend+" resize pending","its line asks a size the box does not carry yet — applies at its next restart");
-  if(ct.held)fx+=ef("info",ct.held+" held","stopped, paused or unhired by an operator");
-  if(ct.asleep)fx+=ef("info",ct.asleep+" asleep","the host tick wakes it on work");
-  if(!fx&&ROSTER.length)fx=ef("buff","all calm","nothing silent, limited, stuck or pending");
-  if(ct.working)fx=ef("buff",ct.working+" working")+fx;
+  if(LIVE&&HOSTSNAP&&HOSTSNAP.host&&HOSTSNAP.host.memory_bytes&&((HOSTSNAP.allotted||{}).running||{}).memory_bytes/HOSTSNAP.host.memory_bytes>0.85)fx+=ef("bad","host memory tight","the running boxes hold more than 85% of the machine's memory");
+  if(!fx&&ROSTER.length)fx=ef(ct.silent||ct.limited?"debuff":"buff",ct.silent||ct.limited?"needs a look":"all calm",ct.silent||ct.limited?"a silent or limited member: its seat says which":"nothing silent, limited, stuck or pending");
   document.getElementById("roomfx").innerHTML=fx;
   var runs=0;ROSTER.forEach(function(u){runs+=+dataOf(UNITID(u),u.room).today||0;});
   document.getElementById("roomruns").textContent=runs+" runs today";
@@ -7876,8 +7966,8 @@ function drawEmptySeat(x,y,w,h){
   X.fillStyle=hov?"rgba(95,214,255,0.06)":"rgba(95,214,255,0.025)";rr(X,x,y,w,h,12);X.fill();
   X.setLineDash([7,6]);X.strokeStyle=hov?"rgba(95,214,255,0.8)":"rgba(43,69,96,0.95)";X.lineWidth=1.5;rr(X,x+1,y+1,w-2,h-2,12);X.stroke();X.setLineDash([]);
   X.textAlign="center";X.textBaseline="middle";
-  X.fillStyle="#5fd6ff";X.font="600 "+Math.round(Math.min(44,w*0.09))+"px ui-monospace,monospace";X.fillText("+",x+w/2,y+h/2-14);
-  X.fillStyle=hov?"#9fdcff":"#6f8299";X.font="600 10px ui-monospace,monospace";X.fillText(LIVE?"EMPTY SEAT · ADD A MEMBER":"EMPTY SEAT",x+w/2,y+h/2+18);
+  X.fillStyle="#5fd6ff";X.font="600 "+Math.round(Math.min(44,w*0.09))+"px 'IBM Plex Mono',ui-monospace,monospace";X.fillText("+",x+w/2,y+h/2-14);
+  X.fillStyle=hov?"#9fdcff":"#6f8299";X.font="600 10px 'IBM Plex Mono',ui-monospace,monospace";X.fillText(LIVE?"EMPTY SEAT · ADD A MEMBER":"EMPTY SEAT",x+w/2,y+h/2+18);
   X.restore();X.textAlign="left";X.textBaseline="alphabetic";
 }
 /* ---- the party frame: one bar under each seat, chosen by its state ----
@@ -7900,7 +7990,7 @@ function drawPartyBar(x,y,w,h,u){
     X.fillStyle=on?b[2]:"rgba(28,43,63,0.85)";X.globalAlpha=on?0.95:1;
     X.fillRect(bx+k*(sw+gap),by,sw,4);
   }
-  X.globalAlpha=0.85;X.fillStyle="#6f8299";X.font="600 7.5px ui-monospace,monospace";X.textAlign="right";X.textBaseline="middle";
+  X.globalAlpha=0.85;X.fillStyle="#6f8299";X.font="600 7.5px 'IBM Plex Mono',ui-monospace,monospace";X.textAlign="right";X.textBaseline="middle";
   X.fillText(b[0],bx-5,by+2);
   X.restore();X.textAlign="left";X.textBaseline="alphabetic";
 }
@@ -8016,17 +8106,17 @@ function syncProps(){
   var el=document.getElementById("props");
   if(!el){el=document.createElement("div");el.id="props";document.getElementById("stage").insertBefore(el,document.getElementById("cellframe"));
     el.addEventListener("click",function(e){var b=e.target.closest("[data-prop]");if(b)openTab(b.dataset.prop);});}
-  var key=VIEW+"|"+ROOM+"|"+Math.round(dstX)+"|"+Math.round(dstY)+"|"+Math.round(dstW);
+  var key=VIEW+"|"+ROOM+"|"+Math.round(dstX+SHIFT)+"|"+Math.round(dstY)+"|"+Math.round(dstW);
   if(key===PROPS_AT)return;PROPS_AT=key;
-  el.style.left=dstX+"px";el.style.top=dstY+"px";el.style.width=dstW+"px";el.style.height=dstH+"px";
+  el.style.left=(dstX+SHIFT)+"px";el.style.top=dstY+"px";el.style.width=dstW+"px";el.style.height=dstH+"px";
   el.innerHTML=VIEW!=="room"?"":(PROPS[ROOM]||[]).map(function(p){
     return '<button class="hot" data-prop="'+p[4]+'" data-label="'+esc(p[5])+'" aria-label="'+esc(p[5])+'" style="left:'+(p[0]/DW*100)+'%;top:'+(p[1]/DH*100)+'%;width:'+(p[2]/DW*100)+'%;height:'+(p[3]/DH*100)+'%"></button>';}).join('');
 }
 /* ---- the top of the scene: below whichever top frame is taller ---- */
 function syncHudTop(){
-  var ids=VIEW==="room"?["cellframe","cellquest"]:["roomframe","boardlog"],b=0;
+  var ids=VIEW==="room"?["cellquest"]:[],b=0;
   ids.forEach(function(id){var e=document.getElementById(id);if(e&&getComputedStyle(e).display!=="none")b=Math.max(b,e.getBoundingClientRect().bottom);});
-  var v=Math.round(Math.max(120,b+12))+"px";
+  var v=VIEW==="room"?Math.round(Math.max(120,b+12))+"px":"16px";
   if(v!==HUDTOP){HUDTOP=v;document.documentElement.style.setProperty("--hudtop",v);}
 }
 setInterval(function(){if(VIEW==="room"){var e=document.getElementById("q-el"),d=dataOf(BOX,ROOM);if(e&&d.cur)e.textContent=fmtDur(Math.floor(Date.now()/1000)-d.cur.start);}},1000);
