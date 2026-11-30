@@ -313,6 +313,68 @@ PY
   t "floor-provision: one host tick on the empty registry starts nothing" 1 "$(grep -c '^tick: started 0, woke 0,' <<<"$OUT")"
   JOURNAL="$FLEETS/prov/.jobs-journal.log"
   t "floor-provision: the journal holds one line per job (two plans, Create, two Hires)" 5 "$(grep -c ' fleet=prov verb=' "$JOURNAL" 2>/dev/null)"
+  # A member's size from the floor (#922), on a real box: the floor reads it,
+  # a cpu and disk resize on the running member applies through the graceful
+  # restart, a memory resize on the stopped member applies at once, and a
+  # smaller disk is refused in its plan. After the journal row, which counts
+  # the jobs above it.
+  prov_limits() {  # → "cpu memory disk" the instance carries
+    box info "$PROV_BOX" --json 2>/dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin); d = d[0] if isinstance(d, list) else d
+c = d.get("expanded_config") or d.get("config") or {}
+r = (d.get("expanded_devices") or d.get("devices") or {}).get("root") or {}
+print(c.get("limits.cpu", "?"), c.get("limits.memory", "?"), r.get("size", "?"))' 2>/dev/null
+  }
+  prov_state() { box info "$PROV_BOX" --json 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d[0] if isinstance(d,list) else d;print(str(d.get("status") or "").lower())' 2>/dev/null; }
+  resize_job() {  # resize_job JSON-ARGS → "<state> <rc>", the run's output in $RESIZE_OUT
+    local plan run
+    plan="$(post POST /f/prov/api/jobs "{\"verb\":\"resize\",\"box\":\"$PROV_BOX\",$1,\"plan\":true}" | bodyof | jf "d['job']['id']")"
+    [ -n "$plan" ] || { RESIZE_OUT="the plan did not start"; echo "none -"; return; }
+    waitjob "$plan" 120 >/dev/null
+    RESIZE_PLAN_OUT="$(api GET "/f/prov/api/jobs?id=$plan" | bodyof | jf "'\n'.join(d['output'])")"
+    if [ "$(api GET "/f/prov/api/jobs?id=$plan" | bodyof | jf "d['rc']")" != 0 ]; then
+      RESIZE_OUT="$RESIZE_PLAN_OUT"; echo "plan-failed $(api GET "/f/prov/api/jobs?id=$plan" | bodyof | jf "d['rc']")"; return
+    fi
+    run="$(post POST /f/prov/api/jobs "{\"verb\":\"resize\",\"box\":\"$PROV_BOX\",$1,\"confirm\":\"$plan\"}" | bodyof | jf "d['job']['id']")"
+    [ -n "$run" ] || { RESIZE_OUT="the confirmation did not start"; echo "none -"; return; }
+    local st; st="$(waitjob "$run" 900)"
+    RESIZE_OUT="$(api GET "/f/prov/api/jobs?id=$run" | bodyof | jf "'\n'.join(d['output'])")"
+    echo "$st $(api GET "/f/prov/api/jobs?id=$run" | bodyof | jf "d['rc']")"
+  }
+  read -r pc pm pd <<<"$(prov_limits)"
+  t "floor-provision: the floor reads the member's size, and nothing pending" "True False" \
+    "$(api GET '/f/prov/api/host?fresh=1' | bodyof | jf "str(any(b['box']=='$PROV_BOX' and b['member'] for b in d['boxes']))+' '+str([b['pending'] for b in d['boxes'] if b['box']=='$PROV_BOX'][0])")"
+  echo "  floor-provision: $PROV_BOX carries $pc cpu / $pm / $pd"
+  # Running, with the graceful restart: one more cpu, 4GiB more disk, the same memory.
+  RCPU=$((pc + 1)); RDISK="$(( ${pd%GiB} + 4 ))GiB"
+  st="$(resize_job "\"cpu\":\"$RCPU\",\"disk\":\"$RDISK\",\"memory\":\"$pm\",\"restart\":true")"
+  t "floor-provision: Resize on the running member, with the graceful restart, finishes" "done 0" "$st"
+  [ "$st" = "done 0" ] || printf '%s\n' "$RESIZE_OUT" | tail -12 | sed 's/^/  resize: /'
+  t "floor-provision: ...restarting it to apply" 1 "$(grep -c '^restart: 1 restarted' <<<"$RESIZE_OUT")"
+  t "floor-provision: ...and the box carries the new size" "$RCPU $pm $RDISK" "$(prov_limits)"
+  t "floor-provision: ...its line says so" 1 "$(grep -cE "^$PROV_BOX .* size=$RCPU/$pm/$RDISK\$" "$FLEETS/prov/fleet.roster")"
+  t "floor-provision: ...and it is running again" running "$(prov_state)"
+  # Not asserted: whether a VM's root filesystem grows into a larger disk on
+  # its own is what this reading is here to show.
+  echo "  floor-provision: the guest's root filesystem after the resize: $(box_in "$PROV_BOX" -- df -h / 2>/dev/null </dev/null | tail -1 | tr -s ' ')"
+  # Stopped: a memory change applies at once, and the box stays stopped.
+  post POST /f/prov/api/command "{\"action\":\"power-off\",\"box\":\"$PROV_BOX\",\"force\":true}" >/dev/null
+  for _ in $(seq 1 60); do [ "$(prov_state)" = stopped ] && break; sleep 2; done
+  RMEM="$(( ${pm%GiB} + 1 ))GiB"
+  st="$(resize_job "\"memory\":\"$RMEM\"")"
+  t "floor-provision: Resize on the stopped member finishes" "done 0" "$st"
+  [ "$st" = "done 0" ] || printf '%s\n' "$RESIZE_OUT" | tail -12 | sed 's/^/  resize: /'
+  t "floor-provision: ...applied at once, with no restart" "1 0" \
+    "$(grep -c '^  applied; it takes effect when the box next starts$' <<<"$RESIZE_OUT") $(grep -c '^restart:' <<<"$RESIZE_OUT")"
+  t "floor-provision: ...the box carries it and is still stopped" "$RCPU $RMEM $RDISK stopped" "$(prov_limits) $(prov_state)"
+  post POST /f/prov/api/command "{\"action\":\"power-on\",\"box\":\"$PROV_BOX\"}" >/dev/null
+  for _ in $(seq 1 60); do [ "$(prov_state)" = running ] && break; sleep 2; done
+  t "floor-provision: ...and Start brings it up at that size" "running" "$(prov_state)"
+  # Refused in the plan: a disk smaller than the box carries.
+  st="$(resize_job "\"disk\":\"20GiB\"")"
+  t "floor-provision: a smaller disk is refused in its plan, nothing written" "plan-failed 1 1 1" \
+    "$st $(grep -c 'no local storage driver shrinks a root disk' <<<"$RESIZE_OUT") $(grep -cE "^$PROV_BOX .* size=$RCPU/$RMEM/$RDISK\$" "$FLEETS/prov/fleet.roster")"
   # A hired member on duty is not removed from the roster (#898): it is
   # unhired first, from the floor, which hands its claims back and stops its
   # box. Then its row goes, and the box is left standing (stopped).

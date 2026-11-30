@@ -131,6 +131,33 @@ t "service: Create from the service's floor finishes" "done" "$(jwait "$RUN" 900
 t "service: ...and the box is in the service's project" 1 "$(asvc box list --json 2>/dev/null | grep -c "\"$SVC_BOX\"")"
 t "service: ...not in the operator's" 0 "$(box list --json 2>/dev/null | grep -c "\"$SVC_BOX\"" || true)"
 
+# --- the floor's logins, one per person (#923) -------------------------------------------------
+# Added the way an operator adds one: the CLI re-runs as the account and writes
+# the account's own data dir. The floor (which reads it on change) then answers
+# to that login and not to floor.env's shared password; a job started through
+# the front on a fleet's child names the login; with it removed, the shared
+# password opens the floor again.
+OPS_PW='drill operator pass'
+printf '%s\n' "$OPS_PW" | aroot "$CLI" operator add drillop >"$TMP/op.out" 2>&1
+t "service: an operator login is added through the service" 0 "$?"
+t "service: ...in the account's data dir, its own, 0600" "$U 600" "$(sudo -n stat -c '%U %a' "$DATA/floor-operators" 2>/dev/null)"
+t "service: ...holding a hash and no password" "1 0" \
+  "$(sudo -n grep -c '^drillop:scrypt:' "$DATA/floor-operators" 2>/dev/null) $(sudo -n grep -c "$OPS_PW" "$DATA/floor-operators" 2>/dev/null)"
+lcode() { curl -s -o /dev/null -w '%{http_code}' -u "$1:$2" "http://127.0.0.1:$PORT/api/fleets"; }
+t "service: the floor answers to the login" 200 "$(lcode drillop "$OPS_PW")"
+t "service: ...and no longer to the shared password" 401 "$(lcode operator "$FPASS")"
+printf '{"verb":"create","box":"%s","plan":true}' "$SVC_BOX" >"$TMP/lj.json"
+t "service: a job started through the front on a fleet names the login" drillop \
+  "$(curl -s -u "drillop:$OPS_PW" -H 'Content-Type: application/json' --data-binary "@$TMP/lj.json" \
+       "http://127.0.0.1:$PORT/f/drill/api/jobs" | python3 -c 'import json,sys;print(json.load(sys.stdin)["job"]["actor"])' 2>/dev/null)"
+for _ in $(seq 1 30); do
+  [ "$(curl -s -u "drillop:$OPS_PW" "http://127.0.0.1:$PORT/f/drill/api/jobs" | python3 -c 'import json,sys;print(1 if json.load(sys.stdin).get("current") else 0)' 2>/dev/null)" = 0 ] && break
+  sleep 2
+done
+aroot "$CLI" operator rm drillop >/dev/null 2>&1
+t "service: with the login removed, the shared password opens the floor again" "401 200" \
+  "$(lcode drillop "$OPS_PW") $(lcode operator "$FPASS")"
+
 # --- the schedule ---------------------------------------------------------------------------
 sudo -n systemctl start "$PREFIX-tick.service" >/dev/null 2>&1
 t "service: the tick unit runs" 0 "$?"

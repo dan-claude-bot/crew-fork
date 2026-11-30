@@ -2030,6 +2030,15 @@ t w922-past-the-host-is-refused "1|1|beta codex reviewer  size=6/12GiB/80GiB" \
 CREW_HOST_MEM_BYTES=$((20 * 1024 ** 3)) capture resize beta --memory 16GiB --restart
 t w922-running-memory-past-the-host-is-refused "1|1" \
   "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'the running boxes would be allotted 32GiB of memory against the host.s 20GiB' <<<"$OUT")"
+# A host already past its memory (the drill VM is, by design) still takes a
+# resize that adds none: a cpu or disk change is not the one to refuse.
+printf 'running\n' >"$STATE/state-beta"; printf '6 12GiB 80GiB\n' >"$STATE/size-beta"
+CREW_HOST_MEM_BYTES=$((4 * 1024 ** 3)) capture resize beta --cpu 5 --dry-run
+t w922-an-overcommitted-host-takes-a-resize-adding-no-memory "0|0|1" \
+  "$RC|$(grep -c 'refused' <<<"$OUT")|$(grep -c '^  dry run:' <<<"$OUT")"
+CREW_HOST_MEM_BYTES=$((4 * 1024 ** 3)) capture resize beta --memory 16GiB --dry-run
+t w922-...but-not-one-adding-memory "1|1" \
+  "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'the running boxes would be allotted' <<<"$OUT")"
 printf 'stopped\n' >"$STATE/state-beta"; printf '6 12GiB 80GiB\n' >"$STATE/size-beta"
 CREW_HOST_CPUS=4 capture resize beta --cpu 8 --force
 t w922-force-applies-it-anyway "0|1|8 12GiB 80GiB" "$RC|$(grep -c '^  OVER THE HOST, applied anyway (--force):' <<<"$OUT")|$(w922_size beta)"

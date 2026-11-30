@@ -869,6 +869,15 @@ entry, one `crew --fleet prov tick`, and the row's removal.
   Credentials logs the box in; that one host tick on the empty registry starts
   nothing; that the journal holds one line per job; and that removing the row
   leaves the box standing.
+- **Reads the member's size, from the floor (#922),** on a real box: that the
+  floor reads it with nothing pending; that a resize of the running member
+  (one more cpu, 4GiB more disk) with the graceful restart finishes, restarts
+  it, and leaves the box carrying the new size, its line saying so and the box
+  running; that a memory resize on the stopped member applies at once, with no
+  restart, and Start brings it up at that size; and that a smaller disk is
+  refused in its plan with nothing written. The guest's root filesystem after
+  the resize is printed and not asserted: whether a VM's filesystem grows into
+  a larger disk on its own is what that line shows.
 - **Produces** the `floor-provision` row: `ok (a fleet made, a member created,
   hired and logged in from the floor, one job at a time)`, `FAIL (…)`,
   `INCOMPLETE (…)`, `SKIPPED (…)`, or `skip (--no-floor-provision-drill)` /
@@ -899,7 +908,11 @@ It runs after the workspaces legs and needs no role box.
   naming it; that the account makes fleets in its own index; that the floor
   unit answers with the service's fleets, running as the account; that a box
   Created from that floor lands in the service's box project and not the
-  operator's; that the tick unit runs the tick as the account, logging under
+  operator's; that an operator login (#923) added through the service lands in
+  the account's data dir, its own, 0600, holding a hash and no password, and
+  the floor then answers to it and not to floor.env's shared password, names
+  it on a job started through the front on a fleet's child, and opens with the
+  shared password again once it is removed; that the tick unit runs the tick as the account, logging under
   its data dir; and that `teardown --purge` leaves no unit, sudoers rule,
   account or data behind.
 - **Produces** the `service` row: `ok (the service set up, read and purged:

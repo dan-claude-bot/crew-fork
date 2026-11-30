@@ -3907,11 +3907,19 @@ cmd_resize() {
     if [ -z "$b" ] || [ "$b" = "$box" ] || [ "$st" != running ]; then continue; fi
     rm=$((rm + $(size_bytes "$m" 2>/dev/null || echo 0)))
   done <<<"$rows"
+  # before: what the running boxes are allotted now (this one counted only if
+  # it runs). A resize is refused on memory only when it ADDS to that and the
+  # sum passes the host: on a host already overcommitted (the drill VM is, by
+  # design) a resize that adds none — cpu, disk, or less memory — is not the
+  # one to refuse.
+  local before="$rm"
+  [ "$state" != running ] || before=$((rm + $(size_bytes "$cm" 2>/dev/null || echo 0)))
   after="$rm"
   if [ "$state" = running ] || [ "$restart" -eq 1 ]; then after=$((rm + $(size_bytes "$tm"))); fi
   read -r pt pu pn <<<"$(host_pool_bytes)"
   [ "$cpus" -eq 0 ] || [ "$tc" -le "$cpus" ] || refuse="$refuse cpu $tc is more than the host's $cpus;"
-  [ "$mt" -eq 0 ] || [ "$after" -le "$mt" ] || refuse="$refuse the running boxes would be allotted $(size_human "$after") of memory against the host's $(size_human "$mt");"
+  [ "$mt" -eq 0 ] || [ "$after" -le "$mt" ] || [ "$after" -le "$before" ] \
+    || refuse="$refuse the running boxes would be allotted $(size_human "$after") of memory against the host's $(size_human "$mt");"
   [ -z "$pt" ] || [ "$(size_bytes "$td")" -le "$pt" ] || refuse="$refuse a $td disk is more than the whole $(size_human "$pt") pool;"
   echo "resize $box: $tc cpu / $tm / $td  (its line asked $wc cpu / $wm / $wd$([ "$src" = role ] && echo ", the $role role's default"))"
   if [ "$exists" -eq 1 ]; then echo "  the box carries $cc cpu / $cm / $cd and is $state"; else echo "  no box yet"; fi
