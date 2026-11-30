@@ -8807,7 +8807,7 @@ t head-round-human-block-owed owed \
 # the wake would be permanent and the builder would be re-dispatched every tick
 # for a round it has already answered.
 t head-round-human-block-requested-is-spent - \
-  "$(hc '["p1"]' "$(mk_prc "$CHK_OK" "$HC_HUMAN_ROUND" '[{"login":"'$CJ_HUMAN'"}]')" | cut -f5)"
+  "$(hc '["p1"]' "$(mk_prc "$CHK_OK" "$HC_HUMAN_ROUND" '[{"login":"'"$CJ_HUMAN"'"}]')" | cut -f5)"
 # Head-scoped like every verdict in this file: a block on a tree the builder has
 # already moved past is not a wake.
 t head-round-human-block-superseded - \
