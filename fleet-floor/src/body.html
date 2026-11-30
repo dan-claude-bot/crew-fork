@@ -131,13 +131,17 @@
     <div class="pane" data-pane="logs">
       <div class="wpanel" id="w-sessions"></div>
     </div>
+    <!-- Messages (M): a one-shot session of the box's own CLI per message,
+         and its reply, read back from that session's log. -->
+    <div class="pane" data-pane="messages">
+      <div class="msgthread" id="msgthread"></div>
+      <div class="console2" id="console2">
+        <div class="cl" id="c-target">▸ MESSAGE UNIT</div>
+        <div class="crow"><textarea id="c-in" rows="2" placeholder="Send a prompt to the agent…" autocomplete="off"></textarea><button class="abtn" id="c-send">Send</button></div>
+      </div>
+    </div>
   </div>
 
-  <!-- Message: a one-shot session of the box's own CLI (M). -->
-  <div class="console2" id="console2">
-    <div class="cl" id="c-target">▸ MESSAGE UNIT</div>
-    <div class="crow"><input id="c-in" placeholder="Send a prompt to the agent…" autocomplete="off"><button class="abtn" id="c-send">Send</button></div>
-  </div>
 
   <div class="hotbar" id="cellbar" role="toolbar" aria-label="member">
     <button class="slot" data-tab="live" data-key="1" title="Live — the session, its metrics and vitals (1)"><kbd>1</kbd><span class="ic">◉</span>Live</button>
@@ -150,6 +154,6 @@
     <span class="gap"></span>
     <button class="slot act act2" id="a-pause" data-key="p" title="Pause or resume (P)"><kbd>P</kbd><span class="ic">❚❚</span><span class="lb">Pause</span></button>
     <button class="slot act act2" id="a-restart" data-key="r" title="Restart (R)"><kbd>R</kbd><span class="ic">↻</span>Restart</button>
-    <button class="slot act" id="a-msg" data-key="m" title="Message it (M)"><kbd>M</kbd><span class="ic">✉</span>Msg</button>
+    <button class="slot act" id="a-msg" data-tab="messages" data-key="m" title="Messages — send one, read its reply (M)"><kbd>M</kbd><span class="ic">✉</span>Msg</button>
   </div>
 </div>

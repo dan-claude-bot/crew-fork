@@ -1502,7 +1502,7 @@ function syncToggles(){
    the back button land where the operator was. */
 function focusUnit(i){var u=ROSTER[i];if(!u)return;nav("#/m/"+encodeURIComponent(UNITID(u)));}
 function toFloor(){nav("#/");}
-function focusUnitRaw(i){var u=ROSTER[i];AGENT=u.agent;ROOM=u.room;STATE=u.state;BOX=UNITID(u);VIEW="room";syncToggles();refreshChrome();sceneClass();populateDash();}
+function focusUnitRaw(i){var u=ROSTER[i];document.body.classList.remove("msgopen");AGENT=u.agent;ROOM=u.room;STATE=u.state;BOX=UNITID(u);VIEW="room";syncToggles();refreshChrome();sceneClass();populateDash();}
 function toFloorRaw(){VIEW="floor";sceneClass();buildOps();syncEmptyFloor();}
 
 /* ---- fleet data + command-center HUD ---- */
@@ -1757,7 +1757,6 @@ function applyFleet(snap){
   }
   LIVEMETA=snap;
   var first=!LIVE;LIVE=true;LASTPOLL=Date.now();
-  pageOnPoll();
   var roster=[],cache={};
   DECLARED=snap.units.length;
   snap.units.forEach(function(u){
@@ -1772,6 +1771,9 @@ function applyFleet(snap){
   });
   ROSTER=roster;dataCache=cache;
   if(first)goLive();
+  /* After the roster: a page or Cell address read before the first poll is
+     taken again here, and it must find its member on the grid (#930). */
+  pageOnPoll();
   /* Keep the operator's current focus pinned across polls rather than snapping
      the view back to the floor every 15 seconds. */
   var me=ROSTER.filter(function(u){return UNITID(u)===BOX;})[0];
@@ -6975,9 +6977,10 @@ function paintCellHUD(){
   else if(STATE==="held")q+='<div class="qi wait"><i>■</i><span class="qt">held by the operator<small>Start lifts it</small></span></div>';
   else if(STATE==="asleep")q+='<div class="qi wait"><i>z</i><span class="qt">asleep<small>the host tick wakes it on work</small></span></div>';
   else q+='<div class="qi wait"><i>○</i><span class="qt">nothing claimed<small>awaiting the next tick</small></span></div>';
+  msgList(BOX).filter(function(e){return e.state==="working"||e.state==="sending";}).forEach(function(e){q+='<div class="qi active"><i>✉</i><span class="qt">your message<small>'+esc(e.prompt.slice(0,60))+' · Messages (M)</small></span></div>';});
   (d.queue||[]).slice(0,3).forEach(function(x){q+='<div class="qi"><i>◆</i><span class="qt">'+(x.repo?esc(x.repo)+' ':'')+(/^\d+$/.test(x.key)?'#':'')+esc(x.key)+'<small>queued</small></span></div>';});
   var last=(d.sessions||[])[0];
-  if(last)q+='<div class="qi done"><i>✓</i><span class="qt">'+esc(last.kind)+' '+esc(last.key||"")+' · '+esc(last.acted==="no"?"no-op":last.out||"")+'</span></div>';
+  if(last)q+='<div class="qi done"><i>✓</i><span class="qt">'+(last.kind==="operator"?'answered a message · '+esc(last.out||""):esc(last.kind)+' '+esc(last.key||"")+' · '+esc(last.acted==="no"?"no-op":last.out||""))+'</span></div>';
   document.getElementById("cellquest").innerHTML='<div class="qh">Quest log <b>· '+((work?1:0)+(d.queue||[]).length)+'</b><small>'+esc(UNIT())+'</small></div>'+q;
   /* the hotbar's dots: what needs the operator, on the tab that fixes it */
   var bar=document.getElementById("cellbar");
@@ -7000,10 +7003,6 @@ function openTab(tab){
 }
 document.querySelectorAll(".hotbar [data-tab]").forEach(function(b){b.addEventListener("click",function(){openTab(b.dataset.tab);});});
 document.querySelectorAll(".hotbar .slot").forEach(function(b){if(b.title)b.dataset.hint=b.title;});
-document.getElementById("a-msg").addEventListener("click",function(){
-  var on=!document.body.classList.contains("msgopen");document.body.classList.toggle("msgopen",on);
-  if(on){var i=document.getElementById("c-in");if(i&&!i.disabled)i.focus();}
-});
 document.getElementById("ftog").addEventListener("click",function(){
   var f=document.getElementById("roomframe"),on=!f.classList.contains("filtering");f.classList.toggle("filtering",on);this.setAttribute("aria-expanded",String(on));
 });
@@ -7092,9 +7091,8 @@ function paintSquads(){
     var l=roles[r].slice().sort(function(a,b){var x=ROSTER[a],y=ROSTER[b],ax=alertOf(x)?-1:rank[fleetState(x)],ay=alertOf(y)?-1:rank[fleetState(y)];return ax-ay;});
     var w=l.filter(function(i){return ROSTER[i].state==="working";}).length;
     return '<div class="squad" style="--rc:'+(SQUAD_COL[r]||"var(--cyan)")+'"><h5>'+esc(r)+'s <small>'+l.length+' · '+w+' working</small></h5>'
-      +l.map(function(i){var u=ROSTER[i],st=fleetState(u),d=dataOf(UNITID(u),u.room),a=alertOf(u);
-        var frac=u.state==="working"&&d.cur?Math.min(1,(Date.now()/1000-d.cur.start)/3600):(d.vitals&&d.vitals.fields&&d.vitals.fields.disk_pct!==undefined?d.vitals.fields.disk_pct/100:0.3);
-        return '<button class="unit" data-i="'+i+'" style="--sc:'+stateDot(st)+'"><i class="dot"></i><span>'+esc(UNITID(u))+' <em>· '+esc(a?a.toLowerCase():st)+'</em></span><span class="tr" style="--c:'+stateDot(st)+'"><i style="width:'+Math.round(frac*100)+'%;background:'+stateDot(st)+'"></i></span></button>';}).join('')
+      +l.map(function(i){var u=ROSTER[i],st=fleetState(u),a=alertOf(u),pb=partyBar(u);
+        return '<button class="unit" data-i="'+i+'" style="--sc:'+stateDot(st)+'" title="'+esc(pb[0].toLowerCase())+'"><i class="dot"></i><span>'+esc(UNITID(u))+' <em>· '+esc(a?a.toLowerCase():st)+'</em></span><span class="tr"><i style="width:'+Math.round((pb[1]||0)*100)+'%;background:'+pb[2]+';color:'+pb[2]+'"></i></span></button>';}).join('')
       +'</div>';}).join('');
 }
 document.getElementById("squads").addEventListener("click",function(e){var b=e.target.closest("[data-i]");if(b)focusUnit(+b.dataset.i);});
@@ -7137,19 +7135,30 @@ function paintPhone(){
   if(!el){el=document.createElement("div");el.id="phone";document.body.appendChild(el);el.addEventListener("click",onPhoneClick);}
   var vc=function(a){return VENDORCOL(a);};
   if(VIEW==="room"){
-    var d=dataOf(BOX,ROOM),work=STATE==="working"&&d.cur;
-    el.innerHTML='<div class="pbar2"><button data-ph="back">◀</button><b>'+esc(UNIT())+'</b><span class="ppill" style="color:'+stateDot(fleetState(ROSTER[cellIndex(BOX)]||{state:STATE}))+'">'+esc(document.getElementById("modelabel").textContent)+'</span></div>'
-      +'<div class="plist"><div class="pcard">'+document.getElementById("w-bars").outerHTML.replace('id="w-bars"','')+document.getElementById("w-fx").outerHTML.replace('id="w-fx"','')+'</div>'
-      +'<div class="pcard quest">'+document.getElementById("cellquest").innerHTML+'</div>'
-      +'<div class="pacts2"><button data-ph="pause"'+(LIVE?'':' disabled')+'>'+(d.paused?'▶ Resume':'❚❚ Pause')+'</button><button data-ph="stop"'+(LIVE?'':' disabled')+'>■ Stop</button><button data-ph="restart"'+(LIVE?'':' disabled')+'>↻ Restart</button><button data-ph="logs"'+(LIVE?'':' disabled')+'>▤ Logs</button></div>'
-      +'<p class="pnote2">Size, logins, scope and settings open on the desktop floor.</p></div>';
+    var d=dataOf(BOX,ROOM);
+    /* Built once per member, so a half-typed message survives every poll;
+       only the readings above it and the thread repaint. */
+    if(el.dataset.box!==BOX||el.dataset.view!=="room"){
+      el.dataset.box=BOX;el.dataset.view="room";
+      el.innerHTML='<div class="pbar2"><button data-ph="back">◀</button><b>'+esc(UNIT())+'</b><span class="ppill" id="ppill"></span></div>'
+        +'<div class="plist"><div id="ptop"></div>'
+        +'<div class="pcard"><div class="qh">Messages</div><div class="pthread" id="pthread"></div>'
+        +'<div class="pcompose"><textarea id="pc-in" rows="2" placeholder="'+(LIVE?'Message '+esc(UNIT())+'…':'Messaging needs a served page')+'"'+(LIVE?'':' disabled')+'></textarea><button data-ph="send"'+(LIVE?'':' disabled')+'>Send</button></div></div>'
+        +'<div class="pcard quest" id="pquest"></div>'
+        +'<p class="pnote2">Size, logins, scope and settings open on the desktop floor.</p></div>';
+    }
+    var pp=document.getElementById("ppill");pp.textContent=document.getElementById("modelabel").textContent;pp.style.color=stateDot(fleetState(ROSTER[cellIndex(BOX)]||{state:STATE}));
+    document.getElementById("ptop").innerHTML='<div class="pcard">'+document.getElementById("w-bars").outerHTML.replace('id="w-bars"','')+document.getElementById("w-fx").outerHTML.replace('id="w-fx"','')+'</div>'
+      +'<div class="pacts2"><button data-ph="pause"'+(LIVE?'':' disabled')+'>'+(d.paused?'▶ Resume':'❚❚ Pause')+'</button><button data-ph="stop"'+(LIVE?'':' disabled')+'>■ Stop</button><button data-ph="restart"'+(LIVE?'':' disabled')+'>↻ Restart</button><button data-ph="logs"'+(LIVE?'':' disabled')+'>▤ Logs</button></div>';
+    document.getElementById("pquest").innerHTML=document.getElementById("cellquest").innerHTML;
+    paintThread();
     return;
   }
-  var rows=ROSTER.map(function(u,i){var d=dataOf(UNITID(u),u.room),st=fleetState(u),a=alertOf(u),c=vc(u.agent);
-    var frac=u.state==="working"&&d.cur?Math.min(1,(Date.now()/1000-d.cur.start)/3600):(d.vitals&&d.vitals.fields&&d.vitals.fields.disk_pct!==undefined?d.vitals.fields.disk_pct/100:0.4);
+  el.dataset.view="floor";el.dataset.box="";
+  var rows=ROSTER.map(function(u,i){var d=dataOf(UNITID(u),u.room),st=fleetState(u),a=alertOf(u),c=vc(u.agent),pb=partyBar(u);
     var what=u.state==="working"&&d.cur?(d.kind+" "+d.cur.key+" · "+fmtDur(Math.floor(Date.now()/1000)-d.cur.start)):st;
     return '<button class="prow" data-i="'+i+'"><span class="pav" style="color:'+c+';background:'+hexA(c,0.14)+';box-shadow:inset 0 0 0 1px '+hexA(c,0.45)+'">'+esc(u.agent[0].toUpperCase())+'</span><div><b>'+esc(UNITID(u))+'</b><small>'+esc(what)+'</small>'
-      +hbar(u.state==="working"?"run":"disk",frac,"",stateDot(st))+'</div><span class="ppill" style="color:'+(a?"#ff5147":stateDot(st))+'">'+esc(a||st)+'</span></button>';}).join('');
+      +hbar(pb[0].toLowerCase(),pb[1],"",pb[2])+'</div><span class="ppill" style="color:'+(a?"#ff5147":stateDot(st))+'">'+esc(a||st)+'</span></button>';}).join('');
   el.innerHTML='<div class="pbar2"><b>◆ '+esc(LIVE?(homeFleet()||"fleet"):"demo fleet")+'</b><span class="demo-badge'+(LIVE?' live':'')+'">'+(LIVE?'◈ LIVE':'◈ DEMO')+'</span></div>'
     +'<div class="plist">'+(rows||'<div class="pnote2">No console on this floor yet.</div>')
     +'<div class="pcard quest"><div class="qh">Board</div>'+document.getElementById("opslist").innerHTML+'</div></div>'
@@ -7166,6 +7175,7 @@ function onPhoneClick(e){
   if(a==="restart")return document.getElementById("a-restart").click();
   if(a==="stop"){if(LIVE&&confirm("Stop "+BOX+"?\n\nHeld off, keeping its claims, until Start."))act("box:"+BOX,"power-off",{box:BOX});return;}
   if(a==="logs"&&LIVE)return openLogs(BOX,"");
+  if(a==="send")return sendMsg(document.getElementById("pc-in"));
 }
 window.addEventListener("resize",function(){paintPhone();});
 /* ---- the room's props are shortcuts into its tabs (#930) ----
@@ -7577,7 +7587,7 @@ var POOL={entries:[],members:[]};
    A tab that is a page renders into #pagebody; Live and Logs are the console's
    own widgets, moved into the panel's panes and painted where they sit. */
 var CALL_TABS=[["members","Crew","1"],["repositories","Repositories","2"],["credentials","Vault","3"],["host","Host","4"],["jobs","Jobs","5"]];
-var CELL_TABS=[["live","Live","1"],["health","Health","2"],["size","Size","3"],["logins","Logins","4"],["scope","Scope","5"],["settings","Settings","6"],["logs","Logs","7"]];
+var CELL_TABS=[["live","Live","1"],["health","Health","2"],["size","Size","3"],["logins","Logins","4"],["scope","Scope","5"],["settings","Settings","6"],["logs","Logs","7"],["messages","Messages","M"]];
 function pageEl(){
   var el=document.getElementById("page");
   if(el)return el;
@@ -7604,7 +7614,7 @@ function parseRoute(h){
   if(m)return {route:m[1],box:"",tab:m[1]};
   m=h.match(/^#\/member\/([A-Za-z0-9][A-Za-z0-9._%-]*)\/?$/);
   if(m)return {route:"member",box:decodeURIComponent(m[1]),tab:"settings",cell:true};
-  m=h.match(/^#\/m\/([A-Za-z0-9][A-Za-z0-9._%-]*)(?:\/(live|health|size|logins|scope|settings|logs))?\/?$/);
+  m=h.match(/^#\/m\/([A-Za-z0-9][A-Za-z0-9._%-]*)(?:\/(live|health|size|logins|scope|settings|logs|messages))?\/?$/);
   if(m)return {route:m[2]?"member":"",box:decodeURIComponent(m[1]),tab:m[2]||"",cell:true};
   return {route:"",box:"",tab:""};
 }
@@ -7628,7 +7638,7 @@ function pageRoute(){
     if(ci<0){
       /* Not on the grid (yet): a live page waits for its first poll; after
          that, a member with no console is reached from Crew. */
-      if(!LIVE||!(LIVEMETA&&LIVEMETA.generated)){PAGE.waiting=true;}
+      if(!LIVE||!(LIVEMETA&&LIVEMETA.generated)){PAGE.waiting=true;PAGE.route="";document.body.classList.remove("paged");return;}
       else{PAGE.waiting=false;setStatus(r.box+" has no console on this floor — Crew lists every member",true);try{history.replaceState(null,"","#/members");}catch(e){}return pageRoute();}
     }else if(VIEW!=="room"||BOX!==r.box){focusUnitRaw(ci);}
   }else if(VIEW==="room")toFloorRaw();
@@ -7648,10 +7658,11 @@ function pageRoute(){
   var body=document.getElementById("pagebody");
   body.removeAttribute("data-tab");
   /* Live and Logs: the console's own widgets. */
-  if(r.cell&&(r.tab==="live"||r.tab==="logs")){
+  if(r.cell&&(r.tab==="live"||r.tab==="logs"||r.tab==="messages")){
     parkPanes();el.dataset.src="panes";
     var pane=document.querySelector('#cellhold .pane[data-pane="'+r.tab+'"]');
     if(pane)panes.appendChild(pane);
+    if(r.tab==="messages"){paintThread();var ci=document.getElementById("c-in");if(ci&&!ci.disabled&&window.innerWidth>700)setTimeout(function(){ci.focus();},0);}
     PAGE.waiting=false;return;
   }
   parkPanes();el.dataset.src="body";
@@ -7878,6 +7889,7 @@ function loadHealth(){
   });
 }
 function pageOnPoll(){
+  msgPoll();
   if(PAGE.waiting&&LIVE)return pageRoute();
   if(!PAGE.route)return;
   [].forEach.call(document.querySelectorAll("#pagebody [data-live]"),function(el){
@@ -8554,25 +8566,94 @@ document.getElementById("a-restart").addEventListener("click",function(){
 /* A message starts a real one-shot session of the box's own vendor CLI, fired
    from the host. It is refused for an unreachable box — there is nothing to
    run it. */
-function sendMsg(){
-  if(!LIVE)return;
-  var inp=document.getElementById("c-in"),v=inp.value.trim();if(!v)return;
+/* A message (#930): a one-shot session of the box's own vendor CLI, fired from
+   the host, and its REPLY read back. The action answers with the session's
+   log; the thread shows the prompt, "working" until the fleet poll reports
+   that session ended, then the reply from its log (/api/logs). The prompts
+   are kept in this browser only — duty.log records the reply, not the ask.
+   Refused for a box that is not running: there is nothing to run it. */
+function sendMsg(src){
+  if(!LIVE||VIEW!=="room")return;
+  var inp=src||document.getElementById("c-in"),v=inp.value.trim();if(!v)return;
   var box=BOX;
   if(STATE==="offline"){setStatus("cannot message "+box+" — it is not running",true);return;}
   /* Busy keeps the prompt where it was typed: refused here, nothing is lost. */
   if(boxBusy(box))return act("box:"+box,"message",{});
   inp.value="";
-  var f=document.getElementById("dfeed"),el=null;
-  if(f){el=document.createElement("div");el.className="fev";el.innerHTML='<span class="ago">now</span><span style="color:#5fd6ff">📨 prompt</span><span style="color:#c7d4e4">'+esc(v.slice(0,42))+'</span>';f.insertBefore(el,f.firstChild);}
+  var e={prompt:v,at:Date.now(),log:"",state:"sending"};
+  msgList(box).push(e);msgSave(box);paintThread();
   act("box:"+box,"message",{box:box,prompt:v}).then(function(r){
     /* Refused busy by the collector before this page knew (round 11): the
-       prompt goes back where it was typed and the feed row comes off — nothing
-       was sent. A prompt typed meanwhile is not overwritten. */
-    if(r&&r.busy){if(!inp.value)inp.value=v;if(el&&el.parentNode)el.parentNode.removeChild(el);}
+       prompt goes back where it was typed and the thread entry comes off —
+       nothing was sent. A prompt typed meanwhile is not overwritten. */
+    if(r&&r.busy){if(!inp.value)inp.value=v;msgDrop(box,e);return;}
+    var row=(r&&r.results||[])[0]||{},m=String(row.out||"").match(/log (\S+\.log)/);
+    if(r&&r.ok&&m){e.log=m[1].split("/").pop();e.state="working";}
+    else{e.state="failed";e.reply=replyWhy(r);}
+    msgSave(box);paintThread();
   });
 }
-document.getElementById("c-send").addEventListener("click",sendMsg);
-document.getElementById("c-in").addEventListener("keydown",function(e){if(e.key==="Enter")sendMsg();e.stopPropagation();});
+var MSGS={};
+function msgKey(box){return "floor.msg."+(homeFleet()||"home")+"."+box;}
+function msgList(box){
+  if(!MSGS[box]){MSGS[box]=[];try{MSGS[box]=JSON.parse(localStorage.getItem(msgKey(box))||"[]")||[];}catch(x){}}
+  return MSGS[box];
+}
+function msgSave(box){try{localStorage.setItem(msgKey(box),JSON.stringify(msgList(box).slice(-40).map(function(e){return {prompt:e.prompt,at:e.at,log:e.log,state:e.state==="sending"?"failed":e.state,reply:e.state==="failed"?e.reply:undefined};})));}catch(x){}}
+function msgDrop(box,e){var l=msgList(box),i=l.indexOf(e);if(i>=0)l.splice(i,1);msgSave(box);paintThread();}
+/* The thread: this browser's prompts, matched by log to the operator sessions
+   the poll carries, oldest first, then any still waiting for their session. */
+function threadHTML(box){
+  var d=dataOf(box),ses=(d.sessions||[]).filter(function(x){return x.kind==="operator";}).slice().reverse();
+  var mine=msgList(box),byLog={},h="";
+  mine.forEach(function(e){if(e.log)byLog[e.log]=e;});
+  var seen={};
+  var bubble=function(prompt,e,s){
+    var o=prompt?'<div class="msg me"><span>'+esc(prompt)+'</span></div>':'';
+    if(s){
+      var full=(MSGFULL[box]||{})[s.log],ok=s.out==="ok";
+      var txt=full!==undefined?full:(s.reply||(s.acted==="no"?"(no reply)":""));
+      o+='<div class="msg them'+(ok?'':' bad')+'"><small>'+esc(UNIT())+' · '+esc(ok?"replied":s.out)+' · '+fmtDur(s.dur)+'</small><span>'+esc(txt||"(empty)")+'</span>'
+        +(full===undefined&&s.log?'<button class="msgmore" data-msglog="'+esc(s.log)+'">read the whole reply</button>':'')+'</div>';
+    }else if(e){
+      if(e.state==="failed")o+='<div class="msg them bad"><small>not sent</small><span>'+esc(e.reply||"refused")+'</span></div>';
+      else o+='<div class="msg them wait"><small>'+esc(UNIT())+' · working <b class="msgel" data-at="'+e.at+'">'+fmtElapsed((Date.now()-e.at)/1000)+'</b></small><span class="dots"><i></i><i></i><i></i></span></div>';
+    }
+    return o;
+  };
+  ses.forEach(function(s){var e=s.log&&byLog[s.log];if(e)seen[s.log]=1;h+=bubble(e?e.prompt:"",e,s);});
+  mine.forEach(function(e){if(e.log&&seen[e.log])return;if(e.state==="done")return;h+=bubble(e.prompt,e,null);});
+  return h||'<div class="msgempty">No messages yet. A message runs one session of '+esc(UNIT())+'\'s own CLI on its box; its reply shows here when the session ends.</div>';
+}
+var MSGFULL={};
+function paintThread(){
+  var t=document.getElementById("msgthread");
+  if(t&&VIEW==="room"){var atEnd=t.scrollHeight-t.scrollTop-t.clientHeight<40;t.innerHTML=threadHTML(BOX);if(atEnd)t.scrollTop=t.scrollHeight;}
+  var pt=document.getElementById("pthread");if(pt&&VIEW==="room"){pt.innerHTML=threadHTML(BOX);pt.scrollTop=pt.scrollHeight;}
+}
+/* On each poll: a waiting message whose session the poll now reports ended
+   has its whole reply read from its log, once. */
+function msgPoll(){
+  if(!LIVE)return;
+  Object.keys(MSGS).forEach(function(box){
+    var d=dataOf(box),ses=(d.sessions||[]).filter(function(x){return x.kind==="operator";});
+    msgList(box).forEach(function(e){
+      if(e.state!=="working"||!e.log)return;
+      var s=ses.filter(function(x){return x.log===e.log;})[0];
+      if(s){e.state="done";msgSave(box);msgFetch(box,e.log);}
+    });
+  });
+  paintThread();
+}
+function msgFetch(box,log){
+  fetch(apiURL("/api/logs?box="+encodeURIComponent(box)+"&file="+encodeURIComponent(log))).then(function(r){return r.text();}).then(function(t){
+    (MSGFULL[box]=MSGFULL[box]||{})[log]=String(t||"").replace(/\s+$/,"").slice(-6000);paintThread();
+  }).catch(function(){});
+}
+document.getElementById("stage").addEventListener("click",function(e){var b=e.target.closest("[data-msglog]");if(b&&VIEW==="room")msgFetch(BOX,b.dataset.msglog);});
+setInterval(function(){[].forEach.call(document.querySelectorAll(".msgel"),function(x){x.textContent=fmtElapsed((Date.now()-(+x.dataset.at))/1000);});},1000);
+document.getElementById("c-send").addEventListener("click",function(){sendMsg();});
+document.getElementById("c-in").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMsg();}else if(e.key==="Escape"){return;}e.stopPropagation();});
 setInterval(function(){var c=document.getElementById("clock");if(c)c.textContent=clockStr();},1000);
 setInterval(tickerEvent,1500);
 refreshChrome();

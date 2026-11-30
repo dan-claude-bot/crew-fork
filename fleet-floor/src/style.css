@@ -465,9 +465,24 @@ body.room .cellframe{display:flex}
 body.room .cellquest{display:flex}
 body.floor .hud,body.room .hud{display:none}
 .rail,.opsbar{display:none!important}
-/* message: a popover above the Cell's hotbar */
-.console2{display:none!important;left:50%;right:auto;transform:translateX(-50%);bottom:90px;width:min(620px,60vw);z-index:13}
-body.room.msgopen .console2{display:flex!important}
+/* Messages (M): the thread and its composer, in the panel (#930) */
+#page .pane[data-pane="messages"]{flex:1;min-height:100%;padding-bottom:0}
+.msgthread{flex:1;display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:120px}
+.msg{max-width:88%;display:flex;flex-direction:column;gap:3px;padding:8px 11px;border-radius:12px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word}
+.msg.me{align-self:flex-end;background:#0e2c3f;border:1px solid #1d5772;color:#dbe6f2;border-bottom-right-radius:3px}
+.msg.them{align-self:flex-start;background:#0b1522;border:1px solid var(--hline2);color:#c7d4e4;border-bottom-left-radius:3px}
+.msg.them.bad{border-color:#5a2230}
+.msg.them.wait{color:var(--muted)}
+.msg small{font-size:9px;color:var(--muted);letter-spacing:.06em;white-space:normal}
+.msg small b{color:var(--amber);font-weight:500}
+.msgmore{align-self:flex-start;background:none;border:none;color:var(--cyan);font:10px var(--mono);padding:0;cursor:pointer;text-decoration:underline}
+.msgempty{color:var(--muted);font-size:11px;line-height:1.6;padding:8px 2px}
+.dots{display:inline-flex;gap:4px;padding:2px 0}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:qpulse 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+.console2{position:static!important;display:flex!important;transform:none;width:auto;flex-direction:column;gap:6px;background:none;border:none;border-top:1px solid var(--hline);border-radius:0;padding:10px 0 12px;box-shadow:none;backdrop-filter:none;margin-top:8px;position:sticky!important;bottom:0;background:var(--glass-hi)}
+.console2 textarea{flex:1;resize:none;min-height:38px;max-height:140px;background:#05080e;border:1px solid #16202c;border-radius:7px;color:#c7d4e4;font:12px/1.45 var(--mono);padding:8px 11px}
+.console2 textarea:focus{outline:none;border-color:var(--cyan)}
 /* the job bar sits above the hotbar */
 .jobbar{top:auto;bottom:88px}
 body.paged .jobbar{left:auto;right:calc(var(--panelw) + 32px);transform:none;max-width:40vw}
@@ -540,3 +555,9 @@ body.solo #scene,body.solo .hudf,body.solo .feedtop,body.solo .hotbar,body.solo 
 body.solo #page{display:flex;inset:0;top:0;bottom:0;right:0;left:0;width:auto;border-radius:0;border:none}
 body.solo #page .pgpop{display:none}
 body.solo #page .pghd .pgx{margin-left:auto}
+.pthread{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;margin:8px 0}
+.pthread .msg{font-size:12.5px}
+.pcompose{display:flex;gap:8px;align-items:flex-end}
+.pcompose textarea{flex:1;resize:none;min-height:44px;background:#05080e;border:1px solid var(--hline2);border-radius:10px;color:#dbe6f2;font:13px/1.45 var(--mono);padding:10px 12px}
+.pcompose button{font:600 12px var(--mono);color:#062033;background:var(--cyan);border:none;border-radius:10px;padding:13px 16px}
+.pcompose button:disabled{opacity:.45}
