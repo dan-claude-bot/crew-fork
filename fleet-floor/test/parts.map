@@ -55,6 +55,12 @@ cli/crew	all
 shared/lib/host/*	all
 .github/workflows/ci-floor.yml	all
 
+# A cut (#926): the collector (boxside.sh, floor/store.sh) and cli.sh read
+# VERSION; the walks run against a fixture version and do not. A drill record
+# is prose.
+VERSION	collector,cli
+drills/*	none
+
 # Outside the code. floor/fleet.sh greps dev/whiteboard.html and cli.sh's
 # docs check reads the README; nothing reads the rest of dev/.
 fleet-floor/dev/whiteboard.html	collector

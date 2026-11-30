@@ -10,6 +10,56 @@
 # had nothing to do, and the two races that put one operator's prompt in
 # another's session.
 
+# The restart cases below read the ping tier, and its verdicts have a bounded
+# lifetime (set up here, ahead of the force-stop cases, since #926). Both wedged
+# preconditions in the mode block have one too. Wait for a fresh
+# publication before issuing each request, otherwise a loaded runner can let
+# the heartbeat become unmeasured before the command handler reads it.
+read -r FS_PING_INTERVAL FS_PING_STALE_AFTER <<EOF
+$(
+  CREW_FLOOR_PING_INTERVAL="$FLOOR_TEST_PING_INTERVAL" \
+  CREW_FLOOR_PING_TIMEOUT="$FLOOR_TEST_PING_TIMEOUT" \
+  CREW_FLOOR_PING_FAILS="$FLOOR_TEST_PING_FAILS" \
+  FF_SERVER="$FLOOR/server" python3 - <<'PY'
+import os
+import sys
+sys.path.insert(0, os.environ["FF_SERVER"])
+from floor.ping import PING_INTERVAL_S, PING_STALE_AFTER_S
+print(PING_INTERVAL_S, PING_STALE_AFTER_S)
+PY
+)
+EOF
+# A local POST normally takes milliseconds. Leave at least one complete ping
+# scheduler interval plus one second, so an observation near an integer-second
+# boundary cannot become stale before the command handler reads it.
+FS_PING_REQUEST_MARGIN=$(( (FS_PING_INTERVAL > 2 ? FS_PING_INTERVAL : 2) + 1 ))
+FS_PING_FRESH_MAX=$(( FS_PING_STALE_AFTER - FS_PING_REQUEST_MARGIN ))
+if [ "$(( FS_PING_STALE_AFTER - FS_PING_FRESH_MAX ))" -ge 3 ] && \
+   [ "$FS_PING_FRESH_MAX" -ge 1 ]; then
+  ok "mode: the freshness guard leaves time for the request"
+else
+  fail "mode: the freshness guard leaves time for the request" \
+       "margin=$(( FS_PING_STALE_AFTER - FS_PING_FRESH_MAX ))"
+fi
+
+# The reachable half has the same bounded-lifetime problem the other way. The
+# collector decides force-or-graceful on the ping map when the POST lands, and
+# every case that restarts ff-idle, here and in the mode block,
+# takes it down and up: a ping round that met it stopped records a failure,
+# and until a later round sees it answer, the collector reads it wedged and
+# authorises force over the graceful confirmation. On a loaded runner that
+# window outlived the next POST (#916's CI: 5 rows; #926's: the force block's
+# reachable restart). So each ff-idle case first waits for a fresh ping that
+# saw the box answer.
+fs_wait_answering() { # BOX — 0 once a fresh ping saw BOX answer, 1 at 60s
+  local dl=$(( $(date +%s) + 60 ))
+  while [ "$(date +%s)" -lt "$dl" ]; do
+    [ "$(uf "$1" "u[\"ping\"][\"ok\"] and not u[\"ping\"][\"wedged\"] and u[\"ping\"][\"age\"] <= $FS_PING_FRESH_MAX")" = True ] && return 0
+    sleep 0.25
+  done
+  return 1
+}
+
 echo "== control"
 # A member's lifecycle is the CLI's own verbs (#898, floor/member.py): the
 # assertions are the EFFECT — the box's state under the stub, and the intent
@@ -61,6 +111,7 @@ t "cmd: power-off with force ok" 200 "$(status POST /api/command '{"action":"pow
 t "cmd: ...force stops it now" stopped "$(cat "$FLOOR_STATE/ff-idle.state" 2>/dev/null)"
 rm -f "$FLOOR_STATE/ff-idle.busy"
 status POST /api/command '{"action":"power-on","box":"ff-idle"}' >/dev/null
+t "cmd: the reachable fixture answers a fresh ping first" 0 "$(fs_wait_answering ff-idle; echo $?)"
 t "cmd: restart ok"   200 "$(status POST /api/command '{"action":"restart","box":"ff-idle"}')"
 t "cmd: restart ends running" running "$(cat "$FLOOR_STATE/ff-idle.state" 2>/dev/null)"
 
@@ -198,6 +249,7 @@ t "force: the reply records which path it took" force-stop \
 # MUST FAIL: force firing on a reachable box. Asserted on argv for the same
 # reason as above — both paths end with the box running, so an outcome check
 # cannot tell them apart.
+t "force: the reachable fixture answers a fresh ping first" 0 "$(fs_wait_answering ff-idle; echo $?)"
 FS_M=$(fs_mark)
 t "force: restart on a reachable box succeeds" 200 \
   "$(status POST /api/command '{"action":"restart","box":"ff-idle"}')"
@@ -238,53 +290,6 @@ else fail "force: a reachable box is started again afterwards" "$FS_SEEN"; fi
 # empty: the refusal asks for a fleet refresh on purpose, so the poller's own
 # calls land in this window and an emptiness check would read them as fired.
 echo "== restart mode (#486 round 2)"
-
-# Both wedged preconditions below have a bounded lifetime. Wait for a fresh
-# publication before issuing each request, otherwise a loaded runner can let
-# the heartbeat become unmeasured before the command handler reads it.
-read -r FS_PING_INTERVAL FS_PING_STALE_AFTER <<EOF
-$(
-  CREW_FLOOR_PING_INTERVAL="$FLOOR_TEST_PING_INTERVAL" \
-  CREW_FLOOR_PING_TIMEOUT="$FLOOR_TEST_PING_TIMEOUT" \
-  CREW_FLOOR_PING_FAILS="$FLOOR_TEST_PING_FAILS" \
-  FF_SERVER="$FLOOR/server" python3 - <<'PY'
-import os
-import sys
-sys.path.insert(0, os.environ["FF_SERVER"])
-from floor.ping import PING_INTERVAL_S, PING_STALE_AFTER_S
-print(PING_INTERVAL_S, PING_STALE_AFTER_S)
-PY
-)
-EOF
-# A local POST normally takes milliseconds. Leave at least one complete ping
-# scheduler interval plus one second, so an observation near an integer-second
-# boundary cannot become stale before the command handler reads it.
-FS_PING_REQUEST_MARGIN=$(( (FS_PING_INTERVAL > 2 ? FS_PING_INTERVAL : 2) + 1 ))
-FS_PING_FRESH_MAX=$(( FS_PING_STALE_AFTER - FS_PING_REQUEST_MARGIN ))
-if [ "$(( FS_PING_STALE_AFTER - FS_PING_FRESH_MAX ))" -ge 3 ] && \
-   [ "$FS_PING_FRESH_MAX" -ge 1 ]; then
-  ok "mode: the freshness guard leaves time for the request"
-else
-  fail "mode: the freshness guard leaves time for the request" \
-       "margin=$(( FS_PING_STALE_AFTER - FS_PING_FRESH_MAX ))"
-fi
-
-# The reachable half has the same bounded-lifetime problem the other way. The
-# collector decides force-or-graceful on the ping map when the POST lands, and
-# every case here that restarts ff-idle (the "force:" block above included)
-# takes it down and up: a ping round that met it stopped records a failure,
-# and until a later round sees it answer, the collector reads it wedged and
-# authorises force over the graceful confirmation. On a loaded runner that
-# window outlived the next POST (#916's CI: 5 rows). So each ff-idle case
-# first waits for a fresh ping that saw the box answer.
-fs_wait_answering() { # BOX — 0 once a fresh ping saw BOX answer, 1 at 60s
-  local dl=$(( $(date +%s) + 60 ))
-  while [ "$(date +%s)" -lt "$dl" ]; do
-    [ "$(uf "$1" "u[\"ping\"][\"ok\"] and not u[\"ping\"][\"wedged\"] and u[\"ping\"][\"age\"] <= $FS_PING_FRESH_MAX")" = True ] && return 0
-    sleep 0.25
-  done
-  return 1
-}
 
 # 1. A GENTLE confirmation over a box that has gone wedged. The destructive
 #    direction: this is the one that must never authorise a kill.
