@@ -1,0 +1,11 @@
+host: 16 cpu · memory 64GiB (35GiB available) · pool default 500GiB (212GiB used)
+
+  box                        state     cpu   memory     disk  its line asks
+  la-familia-triage          running     2     4GiB    30GiB  the same (role default)
+  la-familia-builder         running     8    16GiB   120GiB  the same (size=l)
+  la-familia-reviewer        stopped     6    12GiB    80GiB  the same (size=6/12GiB/80GiB)
+  dan-claude                 running     8    16GiB   120GiB  (not on this fleet's roster)
+
+allotted, every box:  cpu 24 of 16 · memory 48GiB of 64GiB · disk 350GiB of a 500GiB pool
+allotted, running:    cpu 18 · memory 36GiB of 64GiB
+(allotted is not used: incus reserves neither a VM's memory nor its disk up front, so the sums can pass the host; memory is the one that kills — a host out of it OOM-kills qemu)
