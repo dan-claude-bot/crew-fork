@@ -67,6 +67,9 @@ source "$CREW_ROOT/shared/lib/host/claims.sh"
 # A member's box size and the host's room (#922).
 # shellcheck source=shared/lib/host/size.sh
 source "$CREW_ROOT/shared/lib/host/size.sh"
+# The floor's operator logins, one per person (#923).
+# shellcheck source=shared/lib/host/operators.sh
+source "$CREW_ROOT/shared/lib/host/operators.sh"
 # The credentials shell (#765): set from the host, never read back.
 # shellcheck source=shared/lib/host/credentials.sh
 source "$CREW_ROOT/shared/lib/host/credentials.sh"
@@ -732,6 +735,7 @@ CMDS=(
   "restart^<box>... | --all [--force-after <hours>]^Drain and cycle selected boxes; busy boxes are skipped^cmd_restart"
   "resize^<box> [--size s|m|l|xl|default] [--cpu <n>] [--memory <size>] [--disk <size>] [--restart [--force-after <hours>]] [--force] [--dry-run]^Change a member's box size: its roster line, applied stopped or at a graceful restart^cmd_resize"
   "host^[--json]^The host's CPUs, memory and pool beside what every box is allotted^cmd_host"
+  "operator^list | add <name> [--generate] | rm <name>^The floor's logins, one per person: the password on stdin, stored hashed, never read back^cmd_operator"
   "down^[--force]^Drain and stop every roster box; --force skips the drain^cmd_down"
   "reset^[--cut] <box>... | --all [--force-after <hours>]^Restore boxes to their 'armed' checkpoint; --cut takes that checkpoint^cmd_reset"
   "status^[<box>]^Engine version and duty evidence, per box^cmd_status"
@@ -1054,6 +1058,23 @@ local storage driver shrinks a root: for a smaller box, mint a smaller box),
 more CPUs than the host has, more memory for the running boxes than the host
 has, or a disk past the whole pool. --force applies past the host anyway.
 --dry-run says what it would do and writes nothing. 'crew host' shows the room.
+EOF
+      ;;
+    operator) cat <<'EOF'
+
+The floor's logins, one per person. 'add' takes the password on stdin, or at a
+hidden prompt (typed twice) when run at a terminal; --generate makes one and
+shows it once. At least 12 characters, no ':'. 'add' on an existing name
+replaces its password. 'rm' removes it: that person's next request is refused.
+
+The file is <data dir>/floor-operators (CREW_FLOOR_OPERATORS overrides), mode
+0600, one scrypt hash per login and never a password. Under the service the CLI
+runs as its account, so any member of its group manages the logins.
+
+Once the file names a login the floor answers to those logins only, and the
+shared CREW_FLOOR_USER/CREW_FLOOR_PASS stops opening it; with none left, it
+opens with the shared login again. The floor re-reads the file when it changes.
+Its journals name the login that acted.
 EOF
       ;;
     host) cat <<'EOF'
@@ -7104,7 +7125,11 @@ cmd_floor() {
   # exactly like a dead host.
   [ "$empty" -eq 1 ] || [ -f "$roster" ] || die "no roster at '$roster' (--roster / CREW_FLOOR_ROSTER)"
 
-  if [ -z "$pass" ]; then
+  # Operator logins (#923): with one in the file, the floor answers to those
+  # and no shared password is generated or printed.
+  local nlogins
+  nlogins="$(operators_names | grep -c . || true)"
+  if [ -z "$pass" ] && [ "$nlogins" -eq 0 ]; then
     pass="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | cut -c1-20)"
     gen=1
   fi
@@ -7121,11 +7146,16 @@ cmd_floor() {
   else
     while read -r ip; do [ -n "$ip" ] && echo "  url       http://$ip:$port/"; done <<<"$ips"
   fi
-  echo "  user      $user"
-  if [ "$gen" -eq 1 ]; then
-    echo "  password  $pass   (generated — pass --pass or CREW_FLOOR_PASS to fix it)"
+  if [ "$nlogins" -gt 0 ]; then
+    echo "  logins    $nlogins operator login(s): $(operators_names | paste -sd' ' - | sed 's/ /, /g') — each signs in as themselves (crew operator list)"
   else
-    echo "  password  (from --pass/CREW_FLOOR_PASS)"
+    echo "  user      $user"
+    if [ "$gen" -eq 1 ]; then
+      echo "  password  $pass   (generated — pass --pass or CREW_FLOOR_PASS to fix it)"
+    else
+      echo "  password  (from --pass/CREW_FLOOR_PASS)"
+    fi
+    echo "  logins    none: one shared login. Give each person their own: crew operator add <name>"
   fi
   if [ "$empty" -eq 1 ]; then
     echo "  fleets    none yet — the page's one action is New fleet; then add its members in its Roster"

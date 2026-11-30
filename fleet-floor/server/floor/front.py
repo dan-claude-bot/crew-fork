@@ -160,7 +160,7 @@ def proxy(handler, kid, method, path, body):
     """Forward one request to a child and copy its answer back."""
     conn = http.client.HTTPConnection("127.0.0.1", kid["port"], timeout=PROXY_TIMEOUT_S)
     headers = {"Authorization": "Basic " + kid["auth"],
-               "X-Crew-Floor-Actor": handler.auth_user or ""}
+               "X-Crew-Floor-Actor": handler.actor() or ""}
     ctype = handler.headers.get("Content-Type")
     if ctype:
         headers["Content-Type"] = ctype

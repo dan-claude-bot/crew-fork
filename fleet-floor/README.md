@@ -57,6 +57,19 @@ agreement check still see every roster member.
 Because the page can power-cycle boxes and start sessions, HTTP Basic auth is
 mandatory — without `--pass` one is generated and printed once at startup.
 
+**One login per person (#923).** `crew operator add <name>` (the password on
+stdin, or a hidden prompt) gives each operator a login of their own, stored as
+an scrypt hash in `<data dir>/floor-operators`, mode 0600. Once that file names
+a login, the floor answers to those logins and **not** to the shared password,
+and every journal (jobs, registries, roster, credentials) names the login that
+acted. `crew operator rm <name>` takes effect on that person's next request; the
+file is re-read when it changes, with no restart. With no login left, the shared
+password opens it again. A fleet's child floor never reads the file: it answers
+the front, which passes it the login. Five failed sign-ins from one address in a
+minute hold that address off for the rest of it. Basic auth crosses the network
+in the clear, so the floor belongs on a network that encrypts (the tailnet),
+never on a public port.
+
 For the same reason the console refuses under the shipped `examples/` fallback
 (#244): those buttons resume cron and start model sessions, so a definition
 nobody wrote does not get one. `crew init` scaffolds one, `CREW_CONFIG_DIR`

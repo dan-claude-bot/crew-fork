@@ -21,6 +21,7 @@ from floor.roster import CONFIG_DIR, read_roster, require_operator_config, roste
 from floor.credentials import credentials_snapshot
 from floor.pool import pool_snapshot
 from floor import panel as floor_panel
+from floor import operators as floor_operators
 from floor.inflight import INFLIGHT
 from floor import front
 from floor.fleets import valid_id
@@ -60,20 +61,47 @@ class Handler(BaseHTTPRequestHandler):
         pass                                    # the poller's log() is the log
 
     # -- auth ---------------------------------------------------------------
+    # The login this request authenticated as, for the journals (#923).
+    auth_name = ""
+
     def authed(self):
+        """Basic auth. Once the operator logins file names a login (#923,
+        floor/operators.py), the front and a single floor answer to those
+        logins and to nothing else; with none, to the shared
+        CREW_FLOOR_USER/CREW_FLOOR_PASS as before. A fleet's child answers only
+        the front's token, never the logins."""
         got = self.headers.get("Authorization", "")
         if not got.startswith("Basic "):
             return False
-        return hmac.compare_digest(got[6:].strip(), self.auth_token)
+        token = got[6:].strip()
+        child = self.children is None and os.environ.get("CREW_FLOOR_CHILD")
+        if not child and floor_operators.active():
+            addr = self.client_address[0] if self.client_address else "?"
+            if floor_operators.throttled(addr):
+                return False
+            try:
+                user, _, password = base64.b64decode(token).decode("utf-8").partition(":")
+            except (ValueError, UnicodeDecodeError):
+                user, password = "", ""
+            name = floor_operators.verify(user, password)
+            if not name:
+                floor_operators.note_failure(addr)
+                return False
+            self.auth_name = name
+            return True
+        if not self.auth_token or not hmac.compare_digest(token, self.auth_token):
+            return False
+        self.auth_name = self.auth_user
+        return True
 
     def actor(self):
-        """Who is acting, for every journal. A fleet's child is reached only
-        through the front, with a password only the front holds, so the
-        operator identity the FRONT authenticated rides in a header; anywhere
-        else it is this process's own."""
+        """Who is acting, for every journal: the login this request
+        authenticated as. A fleet's child is reached only through the front,
+        with a password only the front holds, so the operator identity the
+        FRONT authenticated rides in a header."""
         if self.children is None and os.environ.get("CREW_FLOOR_CHILD"):
             return self.headers.get("X-Crew-Floor-Actor", "") or self.auth_user
-        return self.auth_user
+        return self.auth_name or self.auth_user
 
     # -- the engine's GitHub App (#864) ---------------------------------------
     # Host-level, like the fleets list: served by whichever process the
@@ -520,7 +548,9 @@ def serve(bind, port, user, password, interval):
                  "carries the built page, not the builder)" % INDEX)
 
     empty = floor_is_empty()
-    Handler.auth_token = base64.b64encode(("%s:%s" % (user, password)).encode()).decode()
+    # No shared password is allowed only when operator logins exist (#923).
+    Handler.auth_token = (base64.b64encode(("%s:%s" % (user, password)).encode()).decode()
+                          if password else None)
     Handler.auth_user = user
     fleet = None
     if empty:
@@ -607,7 +637,11 @@ def main():
     ap_user = os.environ.get("CREW_FLOOR_USER", "operator")
     ap_pass = os.environ.get("CREW_FLOOR_PASS", "")
     ap_int = int(os.environ.get("CREW_FLOOR_INTERVAL", "60"))
-    if not ap_pass:
-        sys.exit("crew floor: CREW_FLOOR_PASS is unset — refusing to serve "
-                 "operator controls without auth")
+    if not ap_pass and not floor_operators.active():
+        sys.exit("crew floor: CREW_FLOOR_PASS is unset and no operator login exists "
+                 "— refusing to serve operator controls without auth (add one: "
+                 "crew operator add <name>)")
+    if floor_operators.active():
+        log("logins: %d operator login(s) in %s — the shared password does not open this floor"
+            % (len(floor_operators.names()), floor_operators.operators_path()))
     serve(ap_bind, ap_port, ap_user, ap_pass, ap_int)

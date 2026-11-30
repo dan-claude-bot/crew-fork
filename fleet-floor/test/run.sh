@@ -319,6 +319,9 @@ export FLOOR_TEST_ENGINE_VERSION="9.9.9-rc1"
 # suite's own definition and not anything ambient: the unset above still keeps
 # the operator's real config out, and this puts a known one in its place.
 export CREW_CONFIG_DIR="$TMP/opconfig"
+# The floor's operator logins (#923): a scratch file, absent until a case
+# writes one, so every other case meets the shared login it always has.
+export CREW_FLOOR_OPERATORS="$TMP/floor-operators"
 mkdir -p "$CREW_CONFIG_DIR"
 cp "$HERE/fixtures/roster.txt" "$CREW_CONFIG_DIR/fleet.roster"
 printf 'FLEET_HUMAN=fixture\n' >"$CREW_CONFIG_DIR/fleet.conf"

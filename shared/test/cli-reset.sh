@@ -2078,4 +2078,45 @@ t w922-host-json-off-roster-has-no-want "false|null" \
 cp "$TMP/roster.w922" "$CONF/fleet.roster"
 reset_case
 
+# ── #923 — the floor's operator logins: crew operator add|rm|list ───────────
+# One login per person; a password arrives on stdin and is stored as an scrypt
+# hash only, in a 0600 file; the floor's own verifier reads what the CLI wrote.
+W923_OPS="$TMP/floor-operators"
+w923_op() { CREW_FLOOR_OPERATORS="$W923_OPS" capture operator "$@"; }
+w923_verify() { # USER PASSWORD → the name the floor's verifier answers, or none
+  CREW_FLOOR_OPERATORS="$W923_OPS" python3 -c '
+import sys; sys.path.insert(0, sys.argv[1])
+from floor import operators
+print(operators.verify(sys.argv[2], sys.argv[3]) or "none")' "$ROOT/fleet-floor/server" "$1" "$2"
+}
+rm -f "$W923_OPS"
+w923_op list
+t w923-ops-none-names-the-shared-login "0|1" "$RC|$(grep -c '^no operator logins' <<<"$OUT")"
+OUT="$(printf 'correct horse battery\n' | CREW_FLOOR_OPERATORS="$W923_OPS" run_crew operator add alice 2>&1)"; RC=$?
+t w923-ops-add-from-stdin "0|1|1" "$RC|$(grep -c '^alice: added$' <<<"$OUT")|$(grep -c 'the shared password no longer opens it' <<<"$OUT")"
+t w923-ops-file-is-0600-and-holds-no-password "600|0|1" \
+  "$(stat -c %a "$W923_OPS")|$(grep -c 'correct horse battery' "$W923_OPS")|$(grep -cE '^alice:scrypt:16384:8:1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$' "$W923_OPS")"
+t w923-ops-the-floor-verifies-what-the-cli-wrote "alice|none|none" \
+  "$(w923_verify alice 'correct horse battery')|$(w923_verify alice 'wrong horse battery')|$(w923_verify bob 'correct horse battery')"
+OUT="$(printf 'another long secret\n' | CREW_FLOOR_OPERATORS="$W923_OPS" run_crew operator add alice 2>&1)"; RC=$?
+t w923-ops-add-again-replaces-the-password "0|1|1|alice|none" \
+  "$RC|$(grep -c '^alice: password replaced$' <<<"$OUT")|$(grep -c '^alice:' "$W923_OPS")|$(w923_verify alice 'another long secret')|$(w923_verify alice 'correct horse battery')"
+w923_op add bob --generate
+t w923-ops-generate-shows-it-once "0|1" "$RC|$(grep -cE '^  password  [A-Za-z0-9]{24}   \(shown once' <<<"$OUT")"
+w923_op list
+t w923-ops-list-names-every-login "0|1|1|1" "$RC|$(grep -c '^2 operator login' <<<"$OUT")|$(grep -cx '  alice' <<<"$OUT")|$(grep -cx '  bob' <<<"$OUT")"
+OUT="$(printf 'short\n' | CREW_FLOOR_OPERATORS="$W923_OPS" run_crew operator add carol 2>&1)"; RC=$?
+t w923-ops-a-short-password-is-refused "1|1|0" "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'at least 12 characters' <<<"$OUT")|$(grep -c '^carol:' "$W923_OPS")"
+OUT="$(printf 'has:a:colon:inside\n' | CREW_FLOOR_OPERATORS="$W923_OPS" run_crew operator add carol 2>&1)"; RC=$?
+t w923-ops-a-colon-is-refused "1|1" "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c "cannot contain ':'" <<<"$OUT")"
+OUT="$(printf 'correct horse battery\n' | CREW_FLOOR_OPERATORS="$W923_OPS" run_crew operator add 'Bad Name' 2>&1)"; RC=$?
+t w923-ops-a-bad-name-is-refused "1|1" "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c 'a login name is lower case' <<<"$OUT")"
+w923_op rm alice
+t w923-ops-rm-removes-the-line "0|0|1|none" "$RC|$(grep -c '^alice:' "$W923_OPS")|$(grep -c '^bob:' "$W923_OPS")|$(w923_verify alice 'another long secret')"
+w923_op rm alice
+t w923-ops-rm-of-no-login-is-refused "1|1" "$([ "$RC" -ne 0 ] && echo 1)|$(grep -c "no operator login 'alice'" <<<"$OUT")"
+w923_op rm bob
+t w923-ops-rm-the-last-says-the-shared-login-is-back "0|1" "$RC|$(grep -c 'the floor opens with its shared login again' <<<"$OUT")"
+rm -f "$W923_OPS"
+
 suite_finish
