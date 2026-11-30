@@ -1254,7 +1254,7 @@ HB_REQUESTED="$(printf '%s' "$HB_GQL" \
   | jq -c --arg h "$CJ_HUMAN" '.data.repository.pullRequest.reviewRequests.nodes
              = [{requestedReviewer:{login:$h}}]')"
 t round-siblings-human-block-requested-not-owed - \
-  "$(hc "$HB_PANEL" "$(mk_prc "$CHK_OK" "$HB_REVIEWS" '[{"login":"'$CJ_HUMAN'"}]')" | cut -f5)"
+  "$(hc "$HB_PANEL" "$(mk_prc "$CHK_OK" "$HB_REVIEWS" '[{"login":"'"$CJ_HUMAN"'"}]')" | cut -f5)"
 t round-siblings-human-block-requested-still-not-converged false \
   "$(printf '%s' "$HB_REQUESTED" | cj '' "$HB_PANEL")"
 # And the answered round, at the same unchanged head: converged again, so the
