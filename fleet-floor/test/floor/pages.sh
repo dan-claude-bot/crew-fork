@@ -7,10 +7,10 @@ APP="$FLOOR/src/app.js"
 
 if command -v node >/dev/null 2>&1; then
   PG_ROUTES="$(node -e "$(sed -n '/^function parseRoute(/,/^}/p' "$APP")
-var cases=['','#/','#/members','#/members/','#/member/ff-idle','#/member/a%2Fb','#/repositories','#/credentials','#/nope','#/member/','#/host','#/jobs','#/m/ff-idle','#/m/ff-idle/size','#/m/ff-idle/nope'];
+var cases=['','#/','#/members','#/members/','#/member/ff-idle','#/member/a%2Fb','#/repositories','#/credentials','#/nope','#/member/','#/host','#/jobs','#/m/ff-idle','#/m/ff-idle/size','#/m/ff-idle/nope','#/m/ff-idle/messages'];
 console.log(cases.map(function(h){var r=parseRoute(h);return (r.route||'-')+(r.box?':'+r.box:'')+(r.cell&&r.tab?'/'+r.tab:'');}).join(' '));")"
   # #870's addresses keep working: #/member/<box> is its Cell's Settings tab (#930).
-  t "pages: the routes (#870, #930)" "- - members members member:ff-idle/settings member:a/b/settings repositories credentials - - host jobs -:ff-idle member:ff-idle/size -" "$PG_ROUTES"
+  t "pages: the routes (#870, #930)" "- - members members member:ff-idle/settings member:a/b/settings repositories credentials - - host jobs -:ff-idle member:ff-idle/size - member:ff-idle/messages" "$PG_ROUTES"
 else
   skip "pages: the routes (#870)" "node is not installed"
 fi
