@@ -51,16 +51,6 @@ operators_write() {
   mv -f "$tmp" "$f"
 }
 
-cmd_operator() {
-  local sub="${1:-list}"; shift || true
-  case "$sub" in
-    list) operator_list "$@" ;;
-    add) operator_add "$@" ;;
-    rm|remove) operator_rm "$@" ;;
-    *) usage_error "usage: $(synopsis_of operator)" ;;
-  esac
-}
-
 operator_list() {
   [ "$#" -eq 0 ] || usage_error "usage: $(synopsis_of operator)"
   local names n

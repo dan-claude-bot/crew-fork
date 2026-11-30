@@ -3826,6 +3826,17 @@ cmd_host() {
   echo "(allotted is not used: incus reserves neither a VM's memory nor its disk up front, so the sums can pass the host; memory is the one that kills — a host out of it OOM-kills qemu)"
 }
 
+# crew operator — the floor's logins (#923); the work is shared/lib/host/operators.sh.
+cmd_operator() {
+  local sub="${1:-list}"; shift || true
+  case "$sub" in
+    list) operator_list "$@" ;;
+    add) operator_add "$@" ;;
+    rm|remove) operator_rm "$@" ;;
+    *) usage_error "usage: $(synopsis_of operator)" ;;
+  esac
+}
+
 cmd_resize() {
   local box="" size="" cpu="" mem="" disk="" restart=0 dry=0 force=0 force_hours="$RESTART_FORCE_AFTER_HOURS"
   while [ "$#" -gt 0 ]; do
