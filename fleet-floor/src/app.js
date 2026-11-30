@@ -1231,19 +1231,23 @@ function floorGrid(){
      200px, is vertical. */
   var mX=26, mT=floorHeaderY()+18, gap=18;
   var right=document.body.classList.contains("paged")?panelPx()+32:mX;
-  var availW=Math.max(240,VW-mX-right), availH=Math.max(180,VH-mT-104);
-  var n=Math.max(1,ROSTER.length+(seatShown()?1:0)), cols=1;
+  var availW=Math.max(240,VW-mX-right), availH=Math.max(180,VH-mT-104-(FOCUS?54:0));
+  var n=Math.max(1,seatOrder().length+(seatShown()?1:0)), cols=1, tw=0, last=0;
+  /* The largest tile that fits every seat on screen, at most 640px wide; if
+     none fits at 300px, the most columns that keep 300px, and the rows scroll. */
   for(var c=1;c<=8;c++){
     var w=Math.floor((availW-(c-1)*gap)/c);
-    if(c>1&&w<200)break;
-    cols=c;
-    if(w>560&&c<n)continue;
-    var r=Math.ceil(n/c);
-    if(r*Math.round(w*0.6)+(r-1)*gap<=availH)break;
+    if(c>1&&w<300)break;
+    last=c;
+    var r=Math.ceil(n/c),fit=Math.min(w,640,Math.floor((availH-(r-1)*gap)/r/0.6));
+    if(fit>tw){tw=fit;cols=c;}
   }
-  var tw=Math.floor((availW-(cols-1)*gap)/cols);
+  if(tw<300){cols=last;tw=Math.floor((availW-(cols-1)*gap)/cols);}
+  if(n<cols)cols=n;
   var th=Math.round(tw*0.60);
   var rows=Math.ceil(n/cols);
+  /* centred in the room the HUD leaves */
+  mX=Math.max(mX,Math.floor(mX+(availW-(cols*tw+(cols-1)*gap))/2));
   return {mX:mX,mT:mT,gap:gap,cols:cols,tw:tw,th:th,rows:rows,n:n,
           totalH:mT+rows*th+(rows-1)*gap+120};
 }
@@ -1259,8 +1263,9 @@ function drawFloor(t){
   floorCam=Math.max(0,Math.min(floorCam,camMax));floorCamTarget=Math.max(0,Math.min(floorCamTarget,camMax));
   floorHits.length=0;
   var vis=0;
-  var squadded=ROSTER.length>SQUAD_AT;
-  for(var i=0;i<(squadded?0:Gd.n);i++){var col=i%Gd.cols,row=Math.floor(i/Gd.cols);
+  var squadded=squadMode();
+  var order=seatOrder();
+  for(var k=0;k<(squadded?0:Gd.n);k++){var col=k%Gd.cols,row=Math.floor(k/Gd.cols),i=k<order.length?order[k]:ROSTER.length;
     if(i===ROSTER.length){var sx=Gd.mX+col*(Gd.tw+Gd.gap),sy=Gd.mT+row*(Gd.th+Gd.gap)-floorCam;
       if(sy>-Gd.th-40&&sy<VH+40){drawEmptySeat(sx,sy,Gd.tw,Gd.th);floorHits.push({x:sx,y:sy,w:Gd.tw,h:Gd.th,i:-1,match:true});}
       continue;}
@@ -1453,7 +1458,7 @@ function floorHeaderLabels(){
    badge or counter row. */
 function floorHeaderY(){
   var bar=document.querySelector(".fleetbar"),bottom=70;
-  ["boardlog"].forEach(function(id){var e=document.getElementById(id);if(e&&getComputedStyle(e).display!=="none")bottom=Math.max(bottom,e.getBoundingClientRect().bottom);});
+  ["boardlog","roomframe"].forEach(function(id){var e=document.getElementById(id);if(e&&getComputedStyle(e).display!=="none")bottom=Math.max(bottom,e.getBoundingClientRect().bottom+4);});
   if(bar){[].forEach.call(bar.querySelectorAll("*"),function(el){
     var r=el.getBoundingClientRect(),s=getComputedStyle(el);
     if(r.width>0&&r.height>0&&s.display!=="none"&&s.visibility!=="hidden")bottom=Math.max(bottom,r.bottom);
@@ -2125,7 +2130,7 @@ function applyBusy(){
   var ci=document.getElementById("c-in");if(ci)ci.disabled=!!bb;
   setBusy(document.getElementById("ac-restart"),!!bb,a==="restart");
   setBusy(document.getElementById("ac-force"),!!bb,a==="force-stop");
-  [].forEach.call(document.querySelectorAll(".rail-l .pw"),function(b){
+  [].forEach.call(document.querySelectorAll("#w-queue .pw"),function(b){
     setBusy(b,!!bb,(a==="power-on"&&b.dataset.pw==="on")||(a==="power-off"&&b.dataset.pw==="off"));
   });
   /* The overlays: each credentials row by its box, the two editors by theirs. */
@@ -6849,11 +6854,35 @@ var SQUAD_AT=16, SEL=-1, HOSTSNAP=null, HOSTSNAP_AT=0, HUDTOP="";
 function sceneClass(){
   var b=document.body.classList;
   b.toggle("floor",VIEW==="floor");b.toggle("room",VIEW==="room");
-  b.toggle("squadded",VIEW==="floor"&&ROSTER.length>SQUAD_AT);
+  b.toggle("squadded",squadMode());
+  var gt=document.getElementById("gridtog");if(gt){gt.style.display=ROSTER.length>SQUAD_AT?"":"none";gt.textContent=GRIDFORCE?"squads":"grid";gt.setAttribute("aria-pressed",String(GRIDFORCE));}
   if(VIEW!=="room")b.remove("msgopen");
 }
 function panelPx(){return Math.min(560,Math.round(VW*0.41));}
-function seatShown(){return VIEW==="floor"&&ROSTER.length<=SQUAD_AT&&(LIVE||ROSTER.length>0);}
+/* Past sixteen seats the Call shows squads by role; the room frame's toggle
+   (G) asks for the grid of seats instead, remembered in this browser. */
+var GRIDFORCE=false;try{GRIDFORCE=localStorage.getItem("floor.grid")==="1";}catch(e){}
+function squadMode(){return VIEW==="floor"&&ROSTER.length>SQUAD_AT&&!GRIDFORCE;}
+function setGrid(on){GRIDFORCE=on;try{localStorage.setItem("floor.grid",on?"1":"0");}catch(e){}paintCallHUD();}
+function seatShown(){return VIEW==="floor"&&!FOCUS&&!squadMode()&&(LIVE||ROSTER.length>0);}
+/* FOCUS (F): up to three working members on stage, the rest in a strip below,
+   the most urgent first. Otherwise every seat, in roster order. */
+var FOCUS=false;
+function seatOrder(){
+  var all=ROSTER.map(function(u,i){return i;});
+  if(!FOCUS)return all;
+  var on=all.filter(function(i){return ROSTER[i].state==="working";}).slice(0,3);
+  return on.length?on:all.slice(0,1);
+}
+function paintStrip(){
+  var el=document.getElementById("focusstrip");if(!el)return;
+  if(!FOCUS||VIEW!=="floor"||squadMode()){el.innerHTML="";return;}
+  var on=seatOrder(),rank={silent:0,limited:1,suppressed:2,disarmed:3,working:4,held:5,idle:6,asleep:7};
+  var rest=ROSTER.map(function(u,i){return i;}).filter(function(i){return on.indexOf(i)<0;});
+  rest.sort(function(a,b){var x=ROSTER[a],y=ROSTER[b];return (alertOf(x)?-1:rank[fleetState(x)])-(alertOf(y)?-1:rank[fleetState(y)]);});
+  el.innerHTML=rest.map(function(i){var u=ROSTER[i],st=fleetState(u),c=VENDORCOL(u.agent);
+    return '<button class="chipu" data-i="'+i+'" style="--sc:'+stateDot(st)+'"><span class="cav" style="color:'+c+';box-shadow:inset 0 0 0 1px '+hexA(c,0.5)+'">'+esc(u.agent[0].toUpperCase())+'</span>'+esc(UNITID(u))+'<i></i></button>';}).join('');
+}
 /* hbar LABEL FRAC TEXT COLOUR [CLS] — one segmented bar. FRAC null draws an
    empty track: a bar for a reading the box did not give is not a zero. */
 function hbar(label,frac,text,col,cls){
@@ -6902,7 +6931,8 @@ function paintCallHUD(){
   document.getElementById("roomruns").textContent=runs+" runs today";
   var rp=document.querySelector("#roomframe .rp");if(rp)rp.textContent=(LIVE?(homeFleet()||"fleet"):"demo fleet")+" · "+(LIVE?DECLARED:ROSTER.length)+" seats";
   var host=document.getElementById("g-host");if(host)host.classList.toggle("alert",pend>0);
-  sceneClass();paintSquads();paintPhone();
+  sceneClass();paintSquads();paintStrip();paintPhone();
+  pollHost(false);
 }
 /* ---- the Cell's frame, effects and quest log ---- */
 function paintCellHUD(){
@@ -6977,12 +7007,16 @@ document.getElementById("a-msg").addEventListener("click",function(){
 document.getElementById("ftog").addEventListener("click",function(){
   var f=document.getElementById("roomframe"),on=!f.classList.contains("filtering");f.classList.toggle("filtering",on);this.setAttribute("aria-expanded",String(on));
 });
+function setFocus(on){FOCUS=on;SEL=-1;var b=document.getElementById("focustog");if(b){b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));}paintStrip();}
+document.getElementById("focustog").addEventListener("click",function(){setFocus(!FOCUS);});
+document.getElementById("gridtog").addEventListener("click",function(){setGrid(!GRIDFORCE);});
+document.getElementById("focusstrip").addEventListener("click",function(e){var b=e.target.closest("[data-i]");if(b)focusUnit(+b.dataset.i);});
 document.getElementById("opslist").addEventListener("click",function(e){var q=e.target.closest("[data-box]");if(q){var i=cellIndex(q.dataset.box);if(i>=0)focusUnit(i);}});
 /* ---- keys: the scene in front answers ---- */
 document.addEventListener("keydown",function(e){
   if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey)return;
   var ae=document.activeElement,typing=ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)||ae.isContentEditable);
-  var ov=document.getElementById("logov"),jo=document.getElementById("jobov"),ask=document.querySelector(".askov");
+  var ov=document.getElementById("logov"),jo=document.getElementById("jobov"),ask=document.querySelector(".askbg");
   if(e.key==="Escape"){
     /* Esc peels one layer: the log overlay, the job's output, the message
        box, the panel, then the Cell back to the Call. */
@@ -7004,8 +7038,10 @@ document.addEventListener("keydown",function(e){
     var t=PAGE.tab&&document.body.classList.contains("paged")?"/"+PAGE.tab:"";
     nav("#/m/"+encodeURIComponent(UNITID(ROSTER[i]))+t);return;
   }
-  if(VIEW==="floor"&&ROSTER.length&&ROSTER.length<=SQUAD_AT){
-    if(k==="arrowright"||k==="arrowleft"){e.preventDefault();SEL=SEL<0?0:(SEL+(k==="arrowright"?1:-1)+ROSTER.length)%ROSTER.length;return;}
+  if(VIEW==="floor"&&k==="g"&&ROSTER.length>SQUAD_AT){e.preventDefault();setGrid(!GRIDFORCE);return;}
+  if(VIEW==="floor"&&k==="f"&&!squadMode()){e.preventDefault();setFocus(!FOCUS);return;}
+  if(VIEW==="floor"&&ROSTER.length&&!squadMode()){
+    if(k==="arrowright"||k==="arrowleft"){e.preventDefault();var od=seatOrder(),at=od.indexOf(SEL);at=at<0?0:(at+(k==="arrowright"?1:-1)+od.length)%od.length;SEL=od[at];return;}
     if(k==="enter"&&SEL>=0){e.preventDefault();focusUnit(SEL);return;}
   }
 });
@@ -7049,7 +7085,7 @@ var SQUAD_COL={triage:"var(--violet)",builder:"var(--amber)",reviewer:"var(--cya
 function stateDot(st){return {working:"#f7bd4e",idle:"#5fce9b",asleep:"#7f97b0",held:"#f7bd4e",suppressed:"#f28b54",limited:"#ff5147",disarmed:"#8aa0b8",silent:"#ff5147"}[st]||"#8aa0b8";}
 function paintSquads(){
   var el=document.getElementById("squads");if(!el)return;
-  if(ROSTER.length<=SQUAD_AT){if(el.innerHTML)el.innerHTML="";return;}
+  if(!squadMode()){if(el.innerHTML)el.innerHTML="";return;}
   var rank={silent:0,limited:1,suppressed:2,disarmed:3,working:4,held:5,idle:6,asleep:7};
   var roles={};ROSTER.forEach(function(u,i){(roles[u.room]=roles[u.room]||[]).push(i);});
   el.innerHTML=Object.keys(roles).sort().map(function(r){
@@ -7391,8 +7427,9 @@ document.getElementById("g-down").addEventListener("click",function(){onJobButto
 document.getElementById("fleetsel").addEventListener("change",onFleetSelect);
 setInterval(tickOps,1000);setInterval(updateCurrent,1000);
 /* The access panel is re-rendered on every poll, so its buttons are handled by
-   delegation on the rail rather than bound per render. */
-var _railL=document.querySelector(".rail-l");
+   delegation on their widget rather than bound per render. The widget moves
+   between its hold and the panel's Live tab (#930); the listener moves with it. */
+var _railL=document.getElementById("w-queue");
 if(_railL)_railL.addEventListener("click",function(e){
   if(!LIVE)return;
   var box=BOX,d=dataOf(BOX,ROOM);
@@ -7546,13 +7583,19 @@ function pageEl(){
   if(el)return el;
   el=document.createElement("div");el.id="page";el.setAttribute("role","region");el.setAttribute("aria-label","panel");
   el.innerHTML='<div class="pghd"><kbd id="pgkey"></kbd><b class="pgt" id="pgtitle"></b><span class="pgsub" id="pgfleet"></span>'
+    +'<button class="pgpop" id="pgpop" title="Pop out: this tab in its own window, beside the floor">↗ pop out</button>'
     +'<button class="pgx" id="pgx" title="Close (Esc)">✕ esc</button></div>'
     +'<div class="pgscroll"><div id="pagebody"></div><div class="pgpanes" id="pgpanes"></div></div>';
   document.getElementById("stage").appendChild(el);
   var body=el.querySelector("#pagebody");
   body.addEventListener("click",onPageClick);
   body.addEventListener("change",onPageChange);
-  el.querySelector("#pgx").addEventListener("click",closePanel);
+  el.querySelector("#pgx").addEventListener("click",function(){if(SOLO)window.close();else closePanel();});
+  /* Pop out (#930): the tab in a window of its own, the panel alone — two tabs
+     side by side, or a tab beside the floor. */
+  el.querySelector("#pgpop").addEventListener("click",function(){
+    window.open(location.pathname+"?solo=1"+location.hash,"floor"+location.hash.replace(/[^a-z0-9]/gi,"-"),"popup,width=680,height=860");
+  });
   return el;
 }
 function parseRoute(h){
@@ -7571,6 +7614,8 @@ function nav(h){
   if(location.hash!==h&&!(h==="#/"&&!location.hash)){try{history.pushState(null,"",h);}catch(e){location.hash=h;return;}}
   pageRoute();
 }
+var SOLO=false;try{SOLO=new URLSearchParams(location.search).get("solo")==="1";}catch(e){}
+if(SOLO)document.body.classList.add("solo");
 function closePanel(){
   if(VIEW==="room"&&BOX)nav("#/m/"+encodeURIComponent(BOX));else nav("#/");
 }
@@ -8689,9 +8734,12 @@ window.FLOORDEV={W:DW,H:DH,AGENTS:["claude","codex","grok","kimi"],
   grid:function(){
     var g=floorGrid();g.camMax=Math.max(0,g.totalH-VH);g.cam=floorCam;g.n=ROSTER.length;
     g.cell=[];
-    for(var i=0;i<ROSTER.length;i++){
-      g.cell.push({i:i,box:UNITID(ROSTER[i]),x:g.mX+(i%g.cols)*(g.tw+g.gap),
-                   y:g.mT+Math.floor(i/g.cols)*(g.th+g.gap)-floorCam});
+    /* In the order the seats are drawn (Focus puts the working ones first,
+       and squads draw no cells at all). */
+    var order=squadMode()?[]:seatOrder();
+    for(var k=0;k<order.length;k++){var i=order[k];
+      g.cell.push({i:i,box:UNITID(ROSTER[i]),x:g.mX+(k%g.cols)*(g.tw+g.gap),
+                   y:g.mT+Math.floor(k/g.cols)*(g.th+g.gap)-floorCam});
     }
     return g;
   },

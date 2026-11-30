@@ -525,3 +525,18 @@ body.room #props{display:block}
 .unit .tr{height:6px;border-radius:2px;background:#0b1522;overflow:hidden;box-shadow:inset 0 0 0 1px #1c2b3f;position:relative;display:block}
 .unit .tr i{display:block;height:100%;box-shadow:0 0 6px currentColor}
 .unit .tr::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8.6%,rgba(3,6,11,.6) 8.6% 10%)}
+.focusstrip{position:fixed;z-index:7;left:16px;right:16px;bottom:90px;display:none;flex-wrap:wrap;gap:5px;justify-content:center;pointer-events:none}
+body.floor .focusstrip{display:flex}
+body.floor.paged .focusstrip{right:calc(var(--panelw) + 32px)}
+.chipu{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;font:10px var(--mono);color:#b5c5d8;border:1px solid var(--hline);border-radius:999px;padding:3px 9px 3px 3px;background:rgba(8,14,24,.85);cursor:pointer}
+.chipu:hover{border-color:#3d6a8f;color:#fff}
+.chipu .cav{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:9px}
+.chipu i{width:6px;height:6px;border-radius:50%;background:var(--sc);box-shadow:0 0 5px var(--sc)}
+#page .pghd .pgpop{margin-left:auto;background:none;border:1px solid var(--hline);border-radius:4px;color:var(--muted);font:9px var(--mono);padding:2px 7px;cursor:pointer}
+#page .pghd .pgpop:hover{color:#fff;border-color:#3d6a8f}
+#page .pghd .pgpop+.pgx{margin-left:6px}
+/* a popped-out tab: the panel alone, the whole window */
+body.solo #scene,body.solo .hudf,body.solo .feedtop,body.solo .hotbar,body.solo .squads,body.solo .focusstrip,body.solo #props,body.solo .jobbar,body.solo .emptyfloor,body.solo .console2{display:none!important}
+body.solo #page{display:flex;inset:0;top:0;bottom:0;right:0;left:0;width:auto;border-radius:0;border:none}
+body.solo #page .pgpop{display:none}
+body.solo #page .pghd .pgx{margin-left:auto}

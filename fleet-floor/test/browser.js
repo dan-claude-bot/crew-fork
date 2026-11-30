@@ -102,7 +102,10 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
     window.__camHeadroomPaint = [];
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
-      if (this.canvas && this.canvas.id === 'scene' && y <= 130) {
+      /* The byline sits below the HUD's top frames (#930), so it is recorded
+         by what it says, wherever it lands, as well as anything in the top band. */
+      if (this.canvas && this.canvas.id === 'scene'
+          && (y <= 130 || /^crew |^version unavailable$|^scroll · click a unit to zoom in$/.test(String(text)))) {
         const metrics = this.measureText(String(text));
         window.__floorHeaderPaint.push({
           text: String(text), x, y, align: this.textAlign,
@@ -141,6 +144,19 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
   // There are two badges (floor bar + room HUD); goLive() marks both.
   const LIVE = (await page.locator('.demo-badge.live').count()) > 0;
   console.log(`  mode: ${LIVE ? 'LIVE' : 'DEMO'}${READONLY ? ' (read-only: controls not exercised)' : ''}`);
+  /* Past sixteen seats the Call shows squads by role (#930); every check below
+     reads the seats as canvas cells, so the walk asks for the grid, the way an
+     operator does (the room frame's toggle, G). */
+  if (LIVE) {
+    for (let w = 0; w < 8000; w += 200) {
+      if ((await page.locator('#gridtog').isVisible().catch(() => false))
+          || (await page.evaluate(() => window.FLOORDEV.grid().n)) <= 16) break;
+      await page.waitForTimeout(200);
+    }
+    if (await page.locator('#gridtog').isVisible().catch(() => false)) {
+      if ((await page.locator('#gridtog').getAttribute('aria-pressed')) !== 'true') await page.click('#gridtog');
+    }
+  }
 
   // Record every command the page posts, so an assertion can name the box a
   // control actually addressed.
@@ -356,7 +372,11 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
      set left undimmed by the shipped predicate. The adjacent tiles consume
      that same predicate, and comparing their totals makes a second copy on
      either side fail this walk as soon as the split changes. */
+  const openFilters = async () => {
+    if (!(await page.locator('.fchip[data-f="state"]').first().isVisible())) await page.click('#ftog');
+  };
   const stateMatches = async (state) => {
+    await openFilters();
     await page.locator(`.fchip[data-f="state"][data-v="${state}"]`).click();
     return await page.evaluate(() => window.FLOORDEV.matched().slice().sort());
   };
@@ -365,6 +385,7 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
   eq('filter: state chips mirror the tile vocabulary',
      JSON.stringify(['All', 'Working', 'Idle', 'Asleep', 'Held', 'Suppressed', 'Limited', 'Disarmed', 'Silent']),
      JSON.stringify(stateChipWords));
+  await openFilters();
   const stateChipBounds = await page.locator('.fchip[data-f="state"]').evaluateAll((chips) =>
     chips.map((chip) => {
       const rect = chip.getBoundingClientRect();
@@ -548,8 +569,9 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
   const vh = await page.evaluate(() => window.innerHeight);
   const camMax = g0.camMax;
   /* A slot is clickable when its centre is clear of the fixed chrome: the
-     fleet bar (top) and the ops bar (bottom 152px) both overlay the canvas. */
-  const CHROME_TOP = 80, CHROME_BOT = 170;
+     HUD's top frames (the grid starts below them, at mT) and its hotbar
+     (the bottom ~90px) overlay the canvas (#930). */
+  const CHROME_TOP = g0.mT, CHROME_BOT = 110;
   const slotsOnScreen = async () => {
     const g = await gridAt();
     return g.cell
@@ -612,8 +634,18 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
   // this, including the ones inside the search below: leaving a console open
   // makes the next click land inside it instead of on a cell.
   const leave = async () => {
-    await page.keyboard.press('Escape');
-    await settle(async () => (await page.locator('body.floor').count()) === 1, 4000);
+    // Esc peels one layer (#930): an open tab's panel, then the Cell.
+    for (let k = 0; k < 3 && (await page.locator('body.floor').count()) !== 1; k++) {
+      await page.keyboard.press('Escape');
+      await settle(async () => (await page.locator('body.floor').count()) === 1, k === 2 ? 4000 : 1500);
+    }
+  };
+  /* A Cell tab by its key (#930): Live (1) holds the console's widgets and its
+     access buttons, Logs (7) its session history. */
+  const cellTab = async (key, pane) => {
+    if (await page.locator(`#pgpanes .pane[data-pane="${pane}"]`).isVisible().catch(() => false)) return;
+    await page.keyboard.press(key);
+    await settle(async () => await page.locator(`#pgpanes .pane[data-pane="${pane}"]`).isVisible().catch(() => false), 4000);
   };
   /* NEVER click while a console is open.
      `leave()` ran only after a SUCCESSFUL read, so a click whose room opened
@@ -1261,8 +1293,8 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
       ok('xss: hostile console re-opened', false, `could not re-open ${hostile.got}`);
     } else {
     const injected = await page.evaluate(() => ({
-      imgs: document.querySelectorAll('.rail-l img, .rail-r img').length,
-      scripts: document.querySelectorAll('.rail-l script, .rail-r script').length,
+      imgs: document.querySelectorAll('#cellframe img, #cellquest img, #cellhold img, #pgpanes img').length,
+      scripts: document.querySelectorAll('#cellframe script, #cellquest script, #cellhold script, #pgpanes script').length,
       queueText: document.getElementById('w-queue').textContent,
       curText: document.getElementById('w-current').textContent,
     }));
@@ -1320,6 +1352,7 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
       // repo name into the next button's icon and produced "…crew◱".
       const repo = (await page.locator('#ac-repo').textContent()).match(/Open repo · (.+)$/);
       if (repo && repo[1].trim() !== '—') {
+        await cellTab('1', 'live');
         await page.click('#ac-repo');
         await page.waitForTimeout(250);
         withRepo.push({ box: v.got, repo: repo[1].trim(), url: (await page.evaluate(() => window.__opened)).slice(-1)[0] });
@@ -1366,6 +1399,7 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
     }
     if (LIVE && l0 === logTarget.got) {
       if (FIXTURE) {
+        await cellTab('7', 'logs');
         const row = page.locator('#dfeed .session-log').first();
         eq('transcript: the paired session is the one offered', 1, await row.count());
         ok('transcript: the row visibly names its affordance',
@@ -1392,6 +1426,7 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
       }
 
       const rawBefore = (await fetched()).length;
+      await cellTab('1', 'live');
       await page.click('#ac-logs');
       await settle(async () => await page.locator('#logov').isVisible().catch(() => false), 8000);
       const shown = await page.locator('#logov').isVisible().catch(() => false);
@@ -1418,6 +1453,7 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
           ok('transcript: an aged-out START says why the row is inert',
              (await aged.count()) === 1, await page.locator('#dfeed').textContent());
           const inertBefore = (await fetched()).length;
+          await cellTab('7', 'logs');
           await aged.click();
           await page.waitForTimeout(250);
           const inertCalls = (await fetched()).slice(inertBefore).filter((u) => /\/api\/logs\?/.test(u));
@@ -1428,11 +1464,11 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
       }
     } else {
       const woff = await page.evaluate(() =>
-        ['g-start', 'g-stop', 'g-wake', 'g-reg', 'g-roster', 'a-pause', 'a-restart', 'c-send']
+        ['g-start', 'g-stop', 'g-wake', 'g-up', 'g-down', 'a-pause', 'a-restart', 'c-send']
           .filter((id) => document.getElementById(id).classList.contains('woff')).length);
-      // Seven since #488: the registry editor writes host files, so it belongs
-      // in the lockout with every other control that does something. Eight
-      // with the roster editor, for the same reason.
+      // Every control that does something. The pages' tabs (Crew, Repositories,
+      // Vault) open in DEMO too since #930, saying they are live-only; their
+      // writes need a collector either way.
       eq('demo: all 8 controls disabled', 8, woff);
       eq('demo: message box disabled', true, await page.locator('#c-in').isDisabled());
       await shot('05-demo-disabled');
@@ -1459,7 +1495,7 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
        #/repositories, a box's selection on its own #/member/<box>. */
     const pageOpen = async () => await page.locator('#page').isVisible().catch(() => false);
     const toFloor = async () => {
-      await page.click('#page .pgtabs a[data-tab=""]');
+      await page.click('#pgx');
       await settle(async () => !(await pageOpen()), 4000);
     };
     await page.click('#g-reg');
@@ -1518,9 +1554,10 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
       // The always-visible summary first: an override must be legible without
       // opening anything, or a box quietly pinned to a stale registry is
       // invisible until somebody goes looking for it.
-      const vit = await page.locator('.rail-l #w-vitals').textContent();
+      const vit = await page.locator('#w-vitals').textContent();
       ok('registry: the box vitals name what it watches', /Registry/.test(vit),
          vit.replace(/\s+/g, ' ').slice(-90));
+      await cellTab('1', 'live');
       await page.click('#ac-reg');
       await settle(async () => (await pageOpen()) && (await page.locator('#pagebody [data-pg="scope-save"]').count()) > 0, 8000);
       const boxOpen = await pageOpen();

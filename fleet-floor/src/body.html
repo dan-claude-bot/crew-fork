@@ -23,6 +23,8 @@
     <div class="framefoot">
       <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). States, active ops, metrics &amp; activity are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
       <button class="ftog" id="ftog" aria-expanded="false" title="Filter the seats by state or role">filter ▾</button>
+      <button class="ftog" id="gridtog" aria-pressed="false" style="display:none" title="Past sixteen seats: squads by role, or every seat as a tile (G)">grid</button>
+      <button class="ftog" id="focustog" aria-pressed="false" title="Focus — the working members on stage, the rest in a strip (F)">focus</button>
       <!-- Result of the last operator action, and the reason a live page stopped
            being live. Empty in DEMO mode. -->
       <span class="livestat" id="livestat"></span>
@@ -59,6 +61,9 @@
     <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
     <div class="olist" id="opslist"></div>
   </div>
+
+  <!-- Focus (F): the members not on stage, most urgent first. -->
+  <div class="focusstrip" id="focusstrip"></div>
 
   <!-- Past sixteen seats, the roster as squads by role (#930). -->
   <div class="squads" id="squads"></div>
