@@ -838,8 +838,18 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
       // The pause is still in flight when this lands (a member's pause is the
       // CLI's verb, #898), and the box is claimed until it ends: a resume sent
       // into the claim is refused 409 busy and would leave the box frozen for
-      // every later test. Retry until the claim is gone.
+      // every later test. Wait for the claim to go, as the collector reports
+      // it, THEN resume: a resume sent into it is answered 409, and the browser
+      // logs every 409 response as a console error, which the "no console
+      // errors" row reads much later. On a slow runner that was the walk's
+      // one intermittent red (#926). The retry stays, for a claim that comes
+      // back between the read and the resume.
       await page.evaluate(async (b) => {
+        for (let i = 0; i < 40; i++) {
+          const a = await (await fetch(location.origin + '/api/actions')).json().catch(() => ({}));
+          if (!(a.boxes && a.boxes[b])) break;
+          await new Promise((res) => setTimeout(res, 250));
+        }
         for (let i = 0; i < 40; i++) {
           const r = await fetch(location.origin + '/api/command', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
