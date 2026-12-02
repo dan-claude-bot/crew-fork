@@ -8067,9 +8067,18 @@ function paintStrip(){
 }
 /* The party: one portrait per member, its state as the bar under it; the
    member on screen marked. Painted on both consoles. */
+/* partyLabel ID U — a member's short name in the party: its id less the
+   prefix every member shares, cut at a dash ("la-familia-builder" → "builder"
+   in la-familia's fleet), else less its vendor ("claude-triage" → "triage"). */
+function partyLabel(id,u){
+  var ids=ROSTER.map(UNITID),pre=ids.length>1?ids.reduce(function(a,b){var k=0;while(k<a.length&&a[k]===b[k])k++;return a.slice(0,k);}):"";
+  pre=pre.slice(0,pre.lastIndexOf("-")+1);
+  if(pre&&id.length>pre.length)return id.slice(pre.length);
+  return id.indexOf(u.agent+"-")===0?id.slice(u.agent.length+1):id;
+}
 function paintParty(){
   var cur=VIEW==="room"?BOX:"",h=ROSTER.map(function(u,i){var st=fleetState(u),id=UNITID(u);
-    return '<button class="pm'+(id===cur?' on':'')+(SEL===i&&!cur?' sel':'')+'" data-i="'+i+'" title="'+esc(id)+' · '+esc(st)+'" style="--sc:'+stateDot(st)+';--vc:'+VENDORCOL(u.agent)+'"><b>'+esc(u.agent[0].toUpperCase())+'</b><s>'+esc(id.indexOf(u.agent+"-")===0?id.slice(u.agent.length+1):id)+'</s><i></i></button>';}).join('');
+    return '<button class="pm'+(id===cur?' on':'')+(SEL===i&&!cur?' sel':'')+'" data-i="'+i+'" title="'+esc(id)+' · '+esc(st)+'" style="--sc:'+stateDot(st)+';--vc:'+VENDORCOL(u.agent)+'"><b>'+esc(u.agent[0].toUpperCase())+'</b><s>'+esc(partyLabel(id,u))+'</s><i></i></button>';}).join('');
   ["callparty","cellparty"].forEach(function(id){var el=document.getElementById(id);if(el&&el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;el.classList.toggle("dense",ROSTER.length>16);el.classList.toggle("named",ROSTER.length<=8);}});
 }
 /* hbar LABEL FRAC TEXT COLOUR [CLS] — one segmented bar. FRAC null draws an
