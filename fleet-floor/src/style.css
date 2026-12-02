@@ -345,7 +345,7 @@ input.woff{color:#5a6a80}
 /* segmented bars */
 .bars{display:grid;gap:5px;margin-top:9px}
 .bars:empty{display:none}
-.hb{display:grid;grid-template-columns:3.7em 1fr auto;gap:7px;align-items:center;font-size:9px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.hb{display:grid;grid-template-columns:4.4em 1fr auto;gap:7px;align-items:center;font-size:9px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
 .hb .tr{height:8px;border-radius:2px;background:#0b1522;overflow:hidden;box-shadow:inset 0 0 0 1px #1c2b3f;position:relative;display:block}
 .hb .tr i{display:block;height:100%;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 55%,white));box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent);position:relative;transition:width .6s}
 .hb .tr i::after{content:"";position:absolute;right:0;top:0;bottom:0;width:2px;background:#fff;opacity:.7}
@@ -629,3 +629,304 @@ body.floor.paged .jobbar{left:16px}
 .rossel .regopt input:not(:checked)+span{text-decoration:none;color:var(--muted)}
 .rossel .regopt:has(input:checked){border-color:#1d5772;background:#0b1e2b}
 .rossel .regopt{flex:0 0 auto}
+/* ===== loop 7 (#930): the console along the bottom, the dock on the right =====
+   Both scenes: health in a console that spans the bottom (RTS-style: who and
+   how they are on the left, the hotbar on the right), always in view; the
+   dock on the right holds the Call's board and activity, or the Cell's quest
+   log and recent sessions, and a tab opens in the dock's place. */
+:root{--dock:clamp(300px,25vw,380px);--con:104px;--rside:var(--dock)}
+body.paged{--rside:var(--panelw)}
+.console.hudf{position:fixed;left:16px;right:16px;bottom:14px;top:auto;width:auto;height:var(--con);display:none;align-items:stretch;gap:0;padding:8px 8px 8px 4px;z-index:12;border-radius:12px;background:linear-gradient(180deg,rgba(9,16,27,.9),rgba(4,8,14,.94));border-color:var(--hline2);box-shadow:0 -10px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(95,214,255,.06)}
+body.floor #callcon,body.room #cellcon{display:flex}
+.console .hotbar{position:static;transform:none;display:flex;margin-left:auto;align-self:center;flex:none;background:none;border:none;border-left:1px solid var(--hline);border-radius:0;padding:0 0 0 10px;backdrop-filter:none;box-shadow:none}
+.console .hotbar .slot{width:56px;height:60px}
+.cs{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 14px;border-right:1px solid var(--hline);min-width:0}
+.cs:last-of-type{border-right:none}
+.cs .bars,.cs .fx,.cs .tiles,.cs .framefoot{margin-top:0}
+/* the Call's room frame, laid out across the console */
+.console .fleetbar{position:static;display:flex!important;flex:1;min-width:0;flex-direction:row;align-items:stretch;background:none;border:none;padding:0;box-shadow:none;backdrop-filter:none;width:auto}
+.console .cs-who{flex:0 1 250px;min-width:200px}
+.console .cs-who .who{gap:9px}
+.console .cs-who .av.rav{width:28px;height:28px;font-size:13px;border-radius:7px}
+.console .fleetbar .brand .bn{font-size:12.5px;letter-spacing:.2em}
+.console .hudf .lvl,.console .lvl{margin-left:auto;text-align:right;font-size:9px;color:var(--muted);white-space:nowrap}
+.console .lvl b{display:block;font:600 11px var(--display);color:#dbe6f2;letter-spacing:.04em}
+.console .cs-bars{flex:1 1 300px;max-width:340px;min-width:170px}
+.console .cs-bars .bars{gap:7px}
+.console .hb .tr{height:9px}
+.console .cs-tiles{flex:0 1 auto}
+.console .fleetbar .tiles{display:grid;grid-template-columns:repeat(4,minmax(54px,64px));gap:4px}
+.console .fleetbar .tile{padding:4px 7px 4px;gap:1px}
+.console .fleetbar .tile .n{font-size:15px}
+.console .fleetbar .tile .l{font-size:7.5px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.console .framefoot{gap:5px;flex-wrap:nowrap;min-width:0}
+.console .framefoot .livestat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.console .fx{flex-wrap:nowrap;overflow:hidden}
+.console .actprog{position:absolute;left:14px;right:14px;top:-1px;width:auto;height:2px;margin:0;border-radius:0}
+.console .actprog.on{display:block}
+/* the filters open upward, over the seats */
+.console .fleetbar .filters{display:none;position:absolute;left:0;bottom:calc(100% + 8px);max-width:min(720px,calc(100vw - 32px));flex-wrap:wrap;gap:4px;padding:9px 11px;background:var(--glass-hi);border:1px solid var(--hline2);border-radius:10px;backdrop-filter:blur(10px);box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.console .fleetbar.filtering .filters{display:flex}
+/* the dock: the Call's board and activity, the Cell's quest log */
+.dock,.sidebar.dock{position:fixed;left:auto;right:16px;top:16px;bottom:calc(var(--con) + 26px);width:var(--dock);display:none;flex-direction:column;gap:10px;z-index:9;pointer-events:none}
+body.floor #callside,body.room #celldock{display:flex}
+body.paged .dock,body.floor.paged .sidebar{display:none!important}
+.dock .hudf{position:relative;left:auto;right:auto;top:auto;width:auto;max-height:none;pointer-events:auto}
+.celldock .cellquest{display:flex;flex:0 1 auto;min-height:0;overflow:auto}
+.celldock .cellrecent{display:flex;flex:1 1 auto;min-height:90px;overflow:hidden}
+.cellrecent .qi .qt{white-space:nowrap}
+.cellrecent .qi .ago{font:9px var(--mono);color:var(--muted);align-self:center;white-space:nowrap}
+.cellrecent .qi.bad>i{color:var(--bad)}
+.cellrecent .qi.noop{color:var(--muted)}
+.cellrecent .qi.noop>i{color:var(--muted)}
+/* the panel takes the dock's place */
+#page{top:16px;bottom:calc(var(--con) + 26px);right:16px}
+/* the Cell's console: back, who, vitals, conditions, hotbar */
+.console .cellframe{position:static;display:flex!important;flex:1;min-width:0;flex-direction:row;align-items:stretch;width:auto;background:none;border:none;padding:0;box-shadow:none}
+.console #back{align-self:center;flex:none;position:relative;width:52px;height:60px;margin:0 4px 0 6px;border-radius:9px;border:1px solid #2b4560;background:linear-gradient(#122236,#08101a);color:#dbe6f2;display:grid;place-items:center;align-content:center;gap:2px;font:600 8.5px var(--body);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;padding:0}
+.console #back .ic{font-size:15px;color:var(--cyan);line-height:1}
+.console #back kbd{position:absolute;left:4px;top:2px;color:var(--muted);font:600 8px var(--mono);text-transform:none}
+.console #back:hover{border-color:#3d6a8f;color:#fff}
+.console .cs-id{flex:0 1 250px;min-width:190px;border-left:1px solid var(--hline)}
+.console .cs-id #w-id{background:none;border:none;box-shadow:none;padding:0;backdrop-filter:none;position:static}
+.console .cs-id #w-id .idc{gap:10px}
+.console .cs-id #w-id .spark{height:14px;margin-top:6px}
+.console .cellframe .cs-bars .bars{gap:6px}
+.console .cs-fx{flex:1 1 220px;min-width:150px}
+.console .cellhd{margin:0;gap:6px}
+.console .cellhd .title{flex-direction:row;gap:8px;min-width:0}
+.console .cs-fx .fx{flex-wrap:wrap;overflow:hidden;max-height:44px}
+/* everything placed on the stage keeps clear of the console and the dock */
+body.floor .squads,body.floor.paged .squads{left:16px;right:calc(var(--rside) + 32px);top:44px;bottom:calc(var(--con) + 26px)}
+body.floor .focusstrip,body.floor.paged .focusstrip{left:16px;right:calc(var(--rside) + 32px);bottom:calc(var(--con) + 24px)}
+.jobbar,body.floor .jobbar,body.paged .jobbar,body.floor.paged .jobbar{top:auto;bottom:calc(var(--con) + 24px);left:calc((100% - var(--rside) - 32px) / 2);right:auto;transform:translateX(-50%);max-width:min(760px,calc(100vw - var(--rside) - 64px))}
+body.floor .emptyfloor.on{left:calc((100% - var(--rside) - 32px) / 2)}
+@media (max-width:700px){.console,.dock{display:none!important}}
+body.solo .console,body.solo .dock{display:none!important}
+@media (max-width:1240px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .fleetbar .tiles{grid-template-columns:repeat(4,minmax(46px,54px))}
+  .console .cs-who{flex-basis:210px;min-width:180px}
+}
+/* Messages: the thread scrolls, the composer stays at the bottom, as in every chat */
+#page[data-tab="messages"] .pgscroll{overflow:hidden;display:flex;flex-direction:column}
+#page[data-tab="messages"] .pgpanes{flex:1;min-height:0;display:flex;flex-direction:column}
+#page[data-tab="messages"] .pane[data-pane="messages"]{flex:1;min-height:0;padding:0;gap:0}
+#page[data-tab="messages"] .msgthread{flex:1;min-height:0;overflow:auto;padding:14px 14px 10px;scroll-behavior:smooth}
+#page[data-tab="messages"] .console2{position:static!important;margin:0;padding:10px 14px 12px;background:rgba(5,9,15,.92)}
+.console2 .crow{display:flex;gap:8px;align-items:flex-end}
+.console2 .abtn{height:38px;padding:0 16px}
+.console2.busy textarea{opacity:.55;cursor:not-allowed}
+.console2 .cnote{font:10px var(--body);color:var(--muted);min-height:13px}
+.console2.busy .cnote{color:var(--amber)}
+.msgthread .msg:last-child{margin-bottom:2px}
+.console .fleetbar{flex-wrap:nowrap}
+.console .cellhd .title{flex-direction:column;gap:1px}
+.console .cellhd .title .sub{font-size:9px}
+.console .cellhd .title .version{color:#46566a}
+.console2 .abtn:disabled{opacity:.4;cursor:not-allowed;filter:saturate(.3)}
+/* loop 8: the party strip, the who column's fit */
+.console .cs-party{flex:1 1 0;min-width:0;padding-right:10px}
+.party{display:flex;flex-wrap:wrap;gap:5px;align-content:center;max-height:80px;overflow:hidden}
+.party::before{content:"party";flex:0 0 100%;font:600 8.5px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.pm{position:relative;width:32px;height:32px;flex:none;border-radius:7px;border:1px solid var(--hline);background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--vc) 18%,#08101a),#060b13);color:var(--vc);font:700 13px var(--display);display:grid;place-items:center;cursor:pointer;padding:0}
+.pm b{line-height:1;margin-top:-3px}
+.pm i{position:absolute;left:4px;right:4px;bottom:3px;height:3px;border-radius:2px;background:var(--sc);box-shadow:0 0 6px var(--sc)}
+.pm:hover{border-color:#3d6a8f}
+.pm.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber),0 0 12px rgba(247,189,78,.3)}
+.pm.sel{border-color:var(--amber)}
+.party.dense .pm{width:22px;height:22px;font-size:10px;border-radius:5px}
+.party.dense .pm i{height:2px;bottom:2px;left:3px;right:3px}
+.party.dense{gap:3px}
+.console .who .brand{flex:1;min-width:0}
+.console .fleetbar .brand .bn{font-size:12px;letter-spacing:.16em;white-space:nowrap;overflow:hidden}
+.console .who .lvl{flex:none}
+.console .cellhd{justify-content:flex-start}
+.console .cellhd .demo-badge{margin-left:0}
+.console .cs-fx{flex:0 1 300px}
+.console .cellframe .cs-bars{flex:1 1 280px;max-width:380px}
+@media (max-width:1400px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .hotbar{gap:4px}
+  .console .fleetbar .tiles{grid-template-columns:repeat(4,minmax(44px,52px))}
+  .console .fleetbar .tile .n{font-size:13px}
+  .console .cs-who{flex-basis:220px;min-width:180px}
+  .console .cs-bars{min-width:150px}
+  .console .cs-id{flex-basis:210px;min-width:170px}
+  .console .cs-fx{flex-basis:200px;min-width:120px}
+}
+/* loop 9: the counts as a resource panel, the who column's fit, the party in the Cell only */
+.console .cs-who .av.rav{display:none}
+.console .who .lvl b{font:500 9px var(--mono);color:var(--muted);letter-spacing:.02em}
+.console .who .lvl .clock{font:600 11px var(--mono);color:#dbe6f2}
+.console .fleetbar .tiles{grid-template-columns:repeat(2,minmax(0,auto));gap:1px 16px;align-content:center}
+.console .fleetbar .tile{flex-direction:row;align-items:baseline;gap:6px;padding:1px 0;background:none;border:none;border-radius:0;border-bottom:1px solid rgba(23,41,58,.6)}
+.console .fleetbar .tile .n{font:600 13px/1.25 var(--mono);min-width:2.2ch;text-align:right}
+.console .fleetbar .tile .l{font:600 8.5px var(--body);letter-spacing:.1em;overflow:visible}
+.console .fleetbar .tile.alert{border-bottom-color:var(--bad);box-shadow:none}
+.console .cs-bars{max-width:460px}
+.console .cs-party{border-right:none}
+.console .cs-fx{flex:0 1 260px}
+@media (max-width:1500px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .hotbar{gap:4px}
+  .console .cs-who{flex-basis:200px;min-width:170px}
+  .console .cs-bars{min-width:150px}
+  .console .cs-id{flex-basis:200px;min-width:170px}
+  .console .cs-fx{flex-basis:190px;min-width:120px}
+  .console #back{width:46px}
+}
+/* loop 10: the party in the Cell's dock; the console's labels at full width */
+.celldock .partybox{flex:none;padding:8px 10px}
+.partybox .party{max-height:none}
+.partybox .party::before{content:"party  ·  [ ] to step";white-space:pre;margin-bottom:2px}
+.console .cs-who{flex:0 1 250px;min-width:210px}
+.console .ftog{white-space:nowrap}
+.console .cellhd .title{display:none}
+.console .cs-fx .fx{max-height:none}
+.console .cs-fx{justify-content:center}
+@media (max-width:1500px){.console .cs-who{flex-basis:230px;min-width:205px}}
+.console .fleetbar .brand .bn{letter-spacing:.12em}
+.console .who .lvl .clock{font-size:10px}
+.dock .boardlog{flex:0 0 auto;max-height:55%}
+.dock .boardlog .olist{min-height:0;overflow:auto}
+/* loop 11: the composer's words; the phone's composer pinned too */
+.cnote{font:10.5px/1.4 var(--body);color:var(--muted);margin-top:6px}
+.busy+.cnote,.console2.busy .cnote{color:var(--amber)}
+#page[data-tab="messages"] .console2 .cl{display:none}
+.pcompose{position:sticky;bottom:0;z-index:1;background:#0a121d;padding:8px 0 2px}
+.pcompose.busy textarea{opacity:.55}
+#phone .cnote{font-size:11px;padding-bottom:2px}
+/* loop 12: a short tab is a short panel; Live, Logs and Messages keep the full height */
+#page[data-src="body"]{bottom:auto;max-height:calc(100vh - var(--con) - 42px)}
+#page[data-src="body"] .pgscroll{flex:0 1 auto}
+/* loop 13: narrow windows — icon-only slots, so the health keeps its room */
+@media (max-width:1180px){
+  .console .hotbar .slot{width:40px;height:46px;font-size:0;gap:0}
+  .console .hotbar .slot .ic{font-size:15px}
+  .console .hotbar .slot .lb{display:none}
+  .console #back{width:40px;height:46px;font-size:0}
+  .console .cs{padding:0 10px}
+  .console .cs-who{flex-basis:190px;min-width:180px}
+  .console .cs-bars{min-width:130px}
+  .console .cs-id{flex-basis:170px;min-width:150px}
+  .console .cs-id #w-id .spark{display:none}
+  .console .cs-fx{min-width:110px}
+  .console .fleetbar .tiles{gap:1px 10px}
+}
+.celldock .cellquest{max-height:46%}
+.console .cs-tiles{flex:none}
+.console .cs-bars{flex-shrink:1;min-width:120px}
+.console .cs-id .pill{white-space:nowrap}
+@media (max-width:1180px){
+  .console .cs-who{flex-basis:172px;min-width:165px}
+  .console .fleetbar .brand .bn{letter-spacing:.08em}
+  .console .fleetbar .tile .l{font-size:7.5px;letter-spacing:.04em}
+  .console .hb{grid-template-columns:4.1em minmax(30px,1fr) auto;gap:5px}
+  .console .hb b{min-width:0;font-size:9px}
+}
+/* ===== loop 14 (#930): the console as an RTS HUD — map, info, command card =====
+   Three plates docked along the bottom, the side plates standing taller than
+   the middle one, as in the classic real-time strategy consoles. */
+:root{--con:164px;--conmid:120px;--plate:linear-gradient(180deg,rgba(14,24,38,.96),rgba(5,9,15,.97));--plateedge:#2a4862}
+.console,.console.hudf{position:fixed;left:12px;right:12px;bottom:10px;top:auto;height:var(--con);display:none;align-items:flex-end;gap:0;padding:0;z-index:12;background:none;border:none;box-shadow:none;backdrop-filter:none;border-radius:0}
+body.floor #callcon,body.room #cellcon{display:flex}
+.plate{position:relative;background:var(--plate);border:1px solid var(--plateedge);box-shadow:0 -12px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(140,200,255,.08),inset 0 0 0 1px rgba(0,0,0,.5);backdrop-filter:blur(8px)}
+.plate::selection{background:none}
+/* the map */
+.pmap{flex:none;width:clamp(180px,15vw,236px);height:var(--con);border-radius:12px 4px 4px 12px;padding:8px 9px 9px;display:flex;flex-direction:column;gap:5px;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%)}
+.pmap .ph{font:600 8.5px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);display:flex;gap:6px}
+.pmap .ph b{font-weight:500;letter-spacing:.04em;text-transform:none;color:#46566a}
+#callmap{flex:1;width:100%;min-height:0;display:block;border-radius:5px;background:#03070d;box-shadow:inset 0 0 0 1px #14273a;cursor:crosshair}
+.pmap .party{flex:1;min-height:0;align-content:flex-start;max-height:none;overflow:auto;background:#03070d;box-shadow:inset 0 0 0 1px #14273a;border-radius:5px;padding:6px}
+.pmap .party::before{display:none}
+/* the info plate */
+.console .pinfo,.console .pinfo.fleetbar,.console .pinfo.cellframe{position:relative;flex:1;min-width:0;height:var(--conmid);display:flex!important;flex-direction:row;flex-wrap:nowrap;align-items:stretch;margin:0 -1px;padding:10px 6px 10px 4px;border-radius:0;border-left:none;border-right:none;width:auto;background:var(--plate)}
+.console .pinfo::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,rgba(95,214,255,.35),transparent)}
+.console .pinfo .cs:last-of-type{border-right:none}
+/* the command card */
+.pcmd{flex:none;height:var(--con);border-radius:4px 12px 12px 4px;padding:9px 10px 10px;display:flex;align-items:center;clip-path:polygon(14px 0,100% 0,100% 100%,0 100%,0 14px)}
+.console .hotbar.cmdcard{display:grid!important;grid-template-columns:repeat(5,52px);grid-auto-rows:44px;gap:4px;margin:0;padding:0;border:none;background:none;position:static;transform:none}
+.console .cmdcard .slot{width:52px;height:44px;border-radius:6px;font-size:7.5px;gap:1px;align-content:center;padding-top:5px}
+.console .cmdcard .slot .ic{font-size:14px}
+.console .cmdcard .slot kbd{font-size:8px;left:3px;top:1px}
+.console .cmdcard .slot.tog{border-color:#24384c;background:linear-gradient(#0d1827,#070d16)}
+.console .cmdcard .slot.tog .ic{color:#8fb6d4}
+.console .cmdcard .slot.tog[aria-pressed="true"],.console .cmdcard .slot.tog[aria-expanded="true"]{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
+.console .cmdcard .slot.nav .ic{color:#9fdcff}
+.console .cmdcard .lb{font:inherit}
+.console .cmdcard #back{margin:0;align-self:auto;width:52px;height:44px;border-radius:6px;padding-top:5px;font-size:7.5px;letter-spacing:.1em}
+.console .cmdcard #back .ic{font-size:14px}
+.console .cmdcard #back kbd{left:3px;top:1px;font-size:8px}
+/* the Cell's portrait */
+.console .portrait{position:relative;flex:none;width:96px;margin:0 8px 0 6px;border-radius:7px;overflow:hidden;box-shadow:0 0 0 1px var(--plateedge),0 0 18px rgba(0,0,0,.6) inset;background:#03070d}
+.console .portrait canvas{width:100%;height:100%;display:block}
+.console .portrait .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);pointer-events:none}
+.console .portrait::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 14px rgba(0,0,0,.8);pointer-events:none}
+.console .cs-id{border-left:none;flex:0 1 210px;min-width:150px}
+.console .cs-who{flex:0 1 230px;min-width:180px}
+/* the filters open upward from the info plate */
+.console .pinfo .filters{bottom:calc(100% + 52px)}
+/* the dock and the panel end above the tall plates */
+.dock,.sidebar.dock{bottom:calc(var(--con) + 22px)}
+#page{bottom:calc(var(--con) + 22px)}
+#page[data-src="body"]{max-height:calc(100vh - var(--con) - 38px)}
+body.floor .squads,body.floor.paged .squads{bottom:calc(var(--con) + 22px)}
+body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20px)}
+.jobbar,body.floor .jobbar,body.paged .jobbar,body.floor.paged .jobbar{bottom:calc(var(--con) + 20px)}
+@media (max-width:1500px){
+  .console .cmdcard .slot,.console .cmdcard #back{width:46px}
+  .console .hotbar.cmdcard{grid-template-columns:repeat(5,46px)}
+  .console .portrait{width:84px}
+}
+@media (max-width:1180px){
+  :root{--con:150px;--conmid:112px}
+  .console .cmdcard .slot,.console .cmdcard #back{width:40px;height:40px;font-size:0}
+  .console .hotbar.cmdcard{grid-template-columns:repeat(5,40px);grid-auto-rows:40px}
+  .pmap{width:150px}
+  .console .portrait{display:none}
+}
+/* loop 15: a small party reads as a roster: vendor chip, role, state rail */
+.pm s{display:none}
+.pmap .party.named{display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start}
+.pmap .party.named .pm{width:auto;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 4px;font-size:11px;min-width:0}
+.pmap .party.named .pm b{margin:0;width:16px;height:16px;flex:none;display:grid;place-items:center;border-radius:4px;background:color-mix(in srgb,var(--vc) 20%,#060b13);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--vc) 45%,transparent)}
+.pmap .party.named .pm s{display:block;text-decoration:none;font:500 9.5px var(--mono);color:#b8c7d8;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pmap .party.named .pm i{left:auto;right:5px;top:50%;bottom:auto;width:5px;height:5px;margin-top:-2.5px;border-radius:50%}
+.pmap .party.named .pm.on s{color:#fff}
+@media (max-width:1180px){
+  .pmap .party.named{display:flex;flex-wrap:wrap;gap:4px}
+  .pmap .party.named .pm{width:32px;height:32px;padding:0;justify-content:center}
+  .pmap .party.named .pm b{width:auto;height:auto;background:none;box-shadow:none;margin-top:-3px}
+  .pmap .party.named .pm s{display:none}
+  .pmap .party.named .pm i{left:4px;right:4px;top:auto;bottom:3px;width:auto;height:3px;margin:0;border-radius:2px}
+}
+/* the Call's who column: the condition chip and the demo badge share one row */
+.console .cs-who{flex-direction:row;flex-wrap:wrap;align-content:center;gap:6px 6px}
+.console .cs-who .who{flex:0 0 100%}
+.console .cs-who #roomfx{flex:none;width:auto;height:auto;margin:0;flex-wrap:nowrap}
+.console .cs-who #roomfx:empty{display:none}
+.console .cs-who .framefoot{flex:1 1 0;width:auto;min-width:0}
+/* loop 15: the Cell's production bar — what it is on now, against its usual session */
+.cellframe .now{display:grid;gap:4px;margin:0 0 7px;min-width:0}
+.cellframe .now .nl{display:flex;align-items:baseline;gap:7px;min-width:0;font:500 10px var(--mono);color:#cfe0f0}
+.cellframe .now .nl b{font:600 8.5px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);flex:none}
+.cellframe .now .nl span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cellframe .now .nl span.dim{color:var(--muted)}
+.cellframe .now .nl em{font-style:normal;color:var(--muted);flex:none;font-size:9.5px}
+.cellframe .now .nl em.long{color:var(--amber)}
+.cellframe .now .nb{height:6px;border-radius:2px;background:#0b1522;box-shadow:inset 0 0 0 1px #1c2b3f;overflow:hidden}
+.cellframe .now .nb i{display:block;height:100%;background:linear-gradient(90deg,#c98a1e,var(--amber));box-shadow:0 0 8px rgba(247,189,78,.5);transition:width .9s linear}
+.cellframe .now .nb.long i{background:repeating-linear-gradient(135deg,var(--amber) 0 6px,#c98a1e 6px 12px)}
+.cellframe .now .nb.off i{width:0}
+.cellframe .now .nl{flex-wrap:wrap;row-gap:2px}
+.cellframe .now .nl em{margin-left:auto}
+.cellframe .now .nl span{order:3;flex:0 0 100%;font-size:10.5px}
+.console .cellframe .cs-fx{flex:1 1 240px;min-width:190px;max-width:320px}
+.console .pinfo.cellframe{left:auto;top:auto;width:auto}
+/* the Cell dock's lists scroll under a soft fade instead of cutting a row in half */
+.celldock .cellquest,.celldock .cellrecent{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#1d3a52 transparent}
+.celldock .cellquest::after,.celldock .cellrecent::after{content:"";position:sticky;bottom:-12px;flex:none;height:24px;margin:-24px -12px -12px;background:linear-gradient(rgba(6,11,19,0),rgb(6,11,19) 85%);pointer-events:none}

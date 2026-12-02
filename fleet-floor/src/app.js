@@ -1230,8 +1230,8 @@ function floorGrid(){
      a few, a grid, then compact tiles — and the overflow, past what fits at
      200px, is vertical. */
   var mX=seatLeft(), mT=floorHeaderY()+16, gap=18;
-  var right=document.body.classList.contains("paged")?panelPx()+32:26;
-  var availW=Math.max(240,VW-mX-right), availH=Math.max(180,VH-mT-104-(FOCUS?54:0));
+  var right=rightPx();
+  var availW=Math.max(240,VW-mX-right), availH=Math.max(180,(CONTOP||VH-118)-14-mT-(FOCUS?40:0));
   var n=Math.max(1,seatOrder().length+(seatShown()?1:0)), cols=1, tw=0, last=0, fits=[];
   /* The largest tile that fits every seat on screen, at most 640px wide; if
      none fits at 300px, the most columns that keep 300px, and the rows scroll. */
@@ -1253,7 +1253,8 @@ function floorGrid(){
   /* centred in the room the HUD leaves */
   mX=Math.max(mX,Math.floor(mX+(availW-(cols*tw+(cols-1)*gap))/2));
   return {mX:mX,mT:mT,gap:gap,cols:cols,tw:tw,th:th,rows:rows,n:n,
-          totalH:mT+rows*th+(rows-1)*gap+120};
+          /* the bottom pad is the console's own height: the last row scrolls clear of it */
+          totalH:mT+rows*th+(rows-1)*gap+(CONTOP?VH-CONTOP:118)+14};
 }
 function drawFloor(t){
   camFills=0;   // portrait refresh budget for THIS frame
@@ -1466,11 +1467,7 @@ function floorHeaderY(){
   return 30;
 }
 /* Where the seats begin: right of the sidebar, when it is drawn. */
-function seatLeft(){
-  var sd=document.getElementById("callside");
-  if(sd&&getComputedStyle(sd).display!=="none"){var r=sd.getBoundingClientRect();if(r.width>0)return Math.ceil(r.right)+22;}
-  return 26;
-}
+function seatLeft(){return 26;}
 function drawAlertBadge(cx,cy,u,cw){
   var a=alertOf(u);if(!a)return;
   X.save();
@@ -2143,7 +2140,7 @@ function applyBusy(){
   setBusy(document.getElementById("a-pause"),!!bb,a==="pause"||a==="resume");
   setBusy(document.getElementById("a-restart"),!!bb,a==="restart");
   setBusy(document.getElementById("c-send"),!!bb,a==="message");
-  var ci=document.getElementById("c-in");if(ci)ci.disabled=!!bb;
+  composerState();
   setBusy(document.getElementById("ac-restart"),!!bb,a==="restart");
   setBusy(document.getElementById("ac-force"),!!bb,a==="force-stop");
   [].forEach.call(document.querySelectorAll("#w-queue .pw"),function(b){
@@ -6815,16 +6812,29 @@ var VW=0,VH=0,dpr=1,dstX=0,dstY=0,dstW=0,dstH=0;
 function resize(){dpr=Math.min(2,window.devicePixelRatio||1);VW=window.innerWidth;VH=window.innerHeight;cv.width=Math.floor(VW*dpr);cv.height=Math.floor(VH*dpr);X.setTransform(dpr,0,0,dpr,0,0);var s=Math.min(VW/DW,VH/DH);dstW=DW*s;dstH=DH*s;dstX=(VW-dstW)/2;dstY=(VH-dstH)/2;}
 window.addEventListener("resize",resize);
 function tintTo(dst,src,r,g,b){var c=dst.getContext("2d");c.globalCompositeOperation="source-over";c.globalAlpha=1;c.filter="none";c.clearRect(0,0,DW,DH);c.drawImage(src,0,0);c.globalCompositeOperation="multiply";c.fillStyle="rgb("+r+","+g+","+b+")";c.fillRect(0,0,DW,DH);c.globalCompositeOperation="source-over";}
-var SHIFT=0;
-function dstX0v(){return dstX+SHIFT;}
-function blit(){X.imageSmoothingEnabled=true;X.fillStyle="#000";X.fillRect(0,0,VW,VH);
-  /* The room slides left while a tab is open, so the member stays in view
-     beside the panel (#930); eased per frame, pinned under reduced motion. */
-  var want=document.body.classList.contains("paged")?-Math.round(panelPx()/2):0;
-  SHIFT=reduced?want:SHIFT+(want-SHIFT)*0.16;if(Math.abs(want-SHIFT)<0.5)SHIFT=want;
-  var dstX0=dstX;dstX=dstX0+SHIFT;
+/* The room's art on the stage (#930): as tall as the stage above the
+   console, no wider than the window, centred left of the dock or the panel
+   — the overflow runs under the dock's glass. Eased when a tab opens or
+   closes, pinned under reduced motion. */
+var ROOMSET=false;
+function roomRect(){
+  var top=(ARTTOP||CONTOP||VH-118)+10,sw=Math.max(240,VW-rightPx());
+  var s=Math.min(top/DH,VW*1.12/DW),w=DW*s,h=DH*s;
+  var x=(sw-w)/2;x=Math.min(0,Math.max(VW-w,x));if(w<=sw)x=(sw-w)/2;
+  return {x:x,y:Math.max(0,(top-h)/2),w:w,h:h};
+}
+function dstX0v(){return dstX;}
+function blit(){X.imageSmoothingEnabled=true;X.fillStyle="#02050a";X.fillRect(0,0,VW,VH);
+  var R=roomRect(),k=reduced||!ROOMSET?1:0.16;ROOMSET=true;
+  dstX+=(R.x-dstX)*k;dstY+=(R.y-dstY)*k;dstW+=(R.w-dstW)*k;dstH+=(R.h-dstH)*k;
+  if(Math.abs(R.x-dstX)<0.5&&Math.abs(R.w-dstW)<0.5){dstX=R.x;dstY=R.y;dstW=R.w;dstH=R.h;}
+  var dstX0=dstX;
   if(MODE==="target"){var dx=1.1;tintTo(tintR,comp,255,0,0);tintTo(tintG,comp,0,255,0);tintTo(tintB,comp,0,0,255);X.globalCompositeOperation="lighter";X.drawImage(tintG,dstX,dstY,dstW,dstH);X.drawImage(tintR,dstX+dx,dstY,dstW,dstH);X.drawImage(tintB,dstX-dx,dstY,dstW,dstH);X.globalCompositeOperation="source-over";}
   else{X.drawImage(comp,dstX,dstY,dstW,dstH);}
+  /* the art's edges fade into the stage, not cut against it */
+  var fe=X.createLinearGradient(0,dstY+dstH-60,0,dstY+dstH);fe.addColorStop(0,"rgba(2,5,10,0)");fe.addColorStop(1,"rgba(2,5,10,1)");X.fillStyle=fe;X.fillRect(dstX,dstY+dstH-60,dstW,61);
+  if(dstX>1){var fl=X.createLinearGradient(dstX,0,dstX+40,0);fl.addColorStop(0,"rgba(2,5,10,1)");fl.addColorStop(1,"rgba(2,5,10,0)");X.fillStyle=fl;X.fillRect(dstX-1,dstY,41,dstH);
+    var fr=X.createLinearGradient(dstX+dstW-40,0,dstX+dstW,0);fr.addColorStop(0,"rgba(2,5,10,0)");fr.addColorStop(1,"rgba(2,5,10,1)");X.fillStyle=fr;X.fillRect(dstX+dstW-40,dstY,41,dstH);}
   dstX=dstX0;}
 var lastT=0;
 /* dev/whiteboard.html boots the whole app — that is the point of it, the
@@ -6834,7 +6844,7 @@ var lastT=0;
    not once a cell renders rooms: the map's tiles would queue behind the hidden
    view's. FLOORDEV.pause stops the painting, not the page. */
 var devPaused=false;
-function frame(ms){var t=ms/1000,dt=Math.min(0.05,(ms-lastT)/1000)||0.016;lastT=ms;if(!devPaused){syncHudTop();syncProps();if(VIEW==="floor"){drawFloor(t);}else{drawTarget(t,dt);blit();if(STATE==="asleep"||STATE==="held")asleepVeil();}}requestAnimationFrame(frame);}
+function frame(ms){var t=ms/1000,dt=Math.min(0.05,(ms-lastT)/1000)||0.016;lastT=ms;if(!devPaused){syncHudTop();syncProps();if(VIEW==="floor"){ROOMSET=false;drawFloor(t);drawMiniMap();}else{drawTarget(t,dt);blit();drawPortrait(t);if(STATE==="asleep"||STATE==="held")asleepVeil();}}requestAnimationFrame(frame);}
 /* ASLEEP (#875) in the room: the art draws the unit at rest (it is neither
    working nor lost), and this dims the cell and says why — the calm reading of
    a box the host tick stopped and will wake on work. Never SIGNAL LOST. */
@@ -6879,7 +6889,7 @@ function sceneClass(){
   var b=document.body.classList;
   b.toggle("floor",VIEW==="floor");b.toggle("room",VIEW==="room");
   b.toggle("squadded",squadMode());
-  var gt=document.getElementById("gridtog");if(gt){gt.style.display=ROSTER.length>SQUAD_AT?"":"none";gt.textContent=GRIDFORCE?"squads":"grid";gt.setAttribute("aria-pressed",String(GRIDFORCE));}
+  var gt=document.getElementById("gridtog");if(gt){gt.style.display=ROSTER.length>SQUAD_AT?"":"none";var gl=gt.querySelector(".lb");if(gl)gl.textContent=GRIDFORCE?"squads":"grid";else gt.textContent=GRIDFORCE?"squads":"grid";gt.setAttribute("aria-pressed",String(GRIDFORCE));}
   if(VIEW!=="room")b.remove("msgopen");
 }
 function panelPx(){return Math.min(560,Math.round(VW*0.41));}
@@ -6906,6 +6916,13 @@ function paintStrip(){
   rest.sort(function(a,b){var x=ROSTER[a],y=ROSTER[b];return (alertOf(x)?-1:rank[fleetState(x)])-(alertOf(y)?-1:rank[fleetState(y)]);});
   el.innerHTML=rest.map(function(i){var u=ROSTER[i],st=fleetState(u),c=VENDORCOL(u.agent);
     return '<button class="chipu" data-i="'+i+'" style="--sc:'+stateDot(st)+'"><span class="cav" style="color:'+c+';box-shadow:inset 0 0 0 1px '+hexA(c,0.5)+'">'+esc(u.agent[0].toUpperCase())+'</span>'+esc(UNITID(u))+'<i></i></button>';}).join('');
+}
+/* The party: one portrait per member, its state as the bar under it; the
+   member on screen marked. Painted on both consoles. */
+function paintParty(){
+  var cur=VIEW==="room"?BOX:"",h=ROSTER.map(function(u,i){var st=fleetState(u),id=UNITID(u);
+    return '<button class="pm'+(id===cur?' on':'')+(SEL===i&&!cur?' sel':'')+'" data-i="'+i+'" title="'+esc(id)+' · '+esc(st)+'" style="--sc:'+stateDot(st)+';--vc:'+VENDORCOL(u.agent)+'"><b>'+esc(u.agent[0].toUpperCase())+'</b><s>'+esc(id.indexOf(u.agent+"-")===0?id.slice(u.agent.length+1):id)+'</s><i></i></button>';}).join('');
+  ["callparty","cellparty"].forEach(function(id){var el=document.getElementById(id);if(el&&el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;el.classList.toggle("dense",ROSTER.length>16);el.classList.toggle("named",ROSTER.length<=8);}});
 }
 /* hbar LABEL FRAC TEXT COLOUR [CLS] — one segmented bar. FRAC null draws an
    empty track: a bar for a reading the box did not give is not a zero. */
@@ -6950,10 +6967,29 @@ function paintCallHUD(){
   document.getElementById("roomruns").textContent=runs+" runs today";
   var rp=document.querySelector("#roomframe .rp");if(rp)rp.textContent=(LIVE?(homeFleet()||"fleet"):"demo fleet")+" · "+(LIVE?DECLARED:ROSTER.length)+" seats";
   var host=document.getElementById("g-host");if(host)host.classList.toggle("alert",pend>0);
-  sceneClass();paintSquads();paintStrip();paintPhone();
+  sceneClass();paintSquads();paintStrip();paintPhone();paintParty();
   pollHost(false);
 }
 /* ---- the Cell's frame, effects and quest log ---- */
+/* paintNow D — the info plate's production bar: what the member is on now,
+   how long it has run against its usual session (the median of its recent
+   ones), and the state word when nothing is claimed. */
+function sessionNorm(d){
+  var ds=(d.sessions||[]).map(function(x){return +x.dur||0;}).filter(function(n){return n>0;}).sort(function(a,b){return a-b;});
+  return ds.length?ds[Math.floor(ds.length/2)]:1800;
+}
+function paintNow(d){
+  var el=document.getElementById("w-now");if(!el)return;
+  var work=STATE==="working"&&d.cur,h;
+  if(work){
+    var run=Math.max(0,Math.floor(Date.now()/1000)-d.cur.start),norm=sessionNorm(d),f=Math.min(1,run/norm),long=run>norm*1.5;
+    h='<div class="nl"><b>now</b><span>'+esc(d.kind)+' '+esc(d.cur.key)+'</span><em id="n-el"'+(long?' class="long" title="past one and a half times its usual session"':'')+'>'+fmtDur(run)+' / ~'+fmtDur(norm)+'</em></div><div class="nb'+(long?' long':'')+'"><i style="width:'+Math.round(f*100)+'%"></i></div>';
+  }else{
+    var w=STATE==="offline"?"no signal":STATE==="held"?"held":STATE==="asleep"?"asleep":d.paused?"paused":"idle · nothing claimed";
+    h='<div class="nl"><b>now</b><span class="dim">'+esc(w)+'</span></div><div class="nb off"><i></i></div>';
+  }
+  if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;}
+}
 function paintCellHUD(){
   if(VIEW!=="room")return;
   var d=dataOf(BOX,ROOM),v=(d.vitals&&d.vitals.fields)||{},off=STATE==="offline",h="";
@@ -6987,6 +7023,8 @@ function paintCellHUD(){
     fx+=ef(off?"bad":"buff",off?"signal lost":"gh ✓")+(off?"":ef("buff",AGENT+" ✓")+ef("buff","engine current"));
   }
   document.getElementById("w-fx").innerHTML=fx;
+  paintNow(d);
+  paintParty();
   /* its quest log: what it is doing, what is next, what it just did */
   var q="",work=STATE==="working"&&d.cur;
   if(work)q+='<div class="qi active"><i>▶</i><span class="qt">'+esc(d.kind)+' '+esc(d.cur.key)+'<small>session <span id="q-el">'+fmtDur(Math.floor(Date.now()/1000)-d.cur.start)+'</span></small></span></div>';
@@ -6995,10 +7033,20 @@ function paintCellHUD(){
   else if(STATE==="asleep")q+='<div class="qi wait"><i>z</i><span class="qt">asleep<small>the host tick wakes it on work</small></span></div>';
   else q+='<div class="qi wait"><i>○</i><span class="qt">nothing claimed<small>awaiting the next tick</small></span></div>';
   msgList(BOX).filter(function(e){return e.state==="working"||e.state==="sending";}).forEach(function(e){q+='<div class="qi active"><i>✉</i><span class="qt">your message<small>'+esc(e.prompt.slice(0,60))+' · Messages (M)</small></span></div>';});
-  (d.queue||[]).slice(0,3).forEach(function(x){q+='<div class="qi"><i>◆</i><span class="qt">'+(x.repo?esc(x.repo)+' ':'')+(/^\d+$/.test(x.key)?'#':'')+esc(x.key)+'<small>queued</small></span></div>';});
-  var last=(d.sessions||[])[0];
+  (d.queue||[]).slice(0,6).forEach(function(x){q+='<div class="qi"><i>◆</i><span class="qt">'+(x.repo?esc(x.repo)+' ':'')+(/^\d+$/.test(x.key)?'#':'')+esc(x.key)+'<small>queued</small></span></div>';});
+  var last=null;
   if(last)q+='<div class="qi done"><i>✓</i><span class="qt">'+(last.kind==="operator"?'answered a message · '+esc(last.out||""):esc(last.kind)+' '+esc(last.key||"")+' · '+esc(last.acted==="no"?"no-op":last.out||""))+'</span></div>';
   document.getElementById("cellquest").innerHTML='<div class="qh">Quest log <b>· '+((work?1:0)+(d.queue||[]).length)+'</b><small>'+esc(UNIT())+'</small></div>'+q;
+  /* its recent sessions, newest first: the Cell's own activity feed */
+  var rc="",ses=(d.sessions||[]).slice(0,10);
+  ses.forEach(function(x,i){
+    var cls=sessionClass(x),bad=cls==="cr"||cls==="terminal",noop=cls==="noop";
+    var what=x.kind==="operator"?"answered a message":esc(x.kind)+(x.key?' '+esc(x.key):'');
+    var ago=x.ago>=60?Math.floor(x.ago/60)+"h ago":(x.ago||0)+"m ago";
+    rc+='<div class="qi'+(bad?' bad':noop?' noop':'')+'"'+(x.log?' data-session="'+i+'" role="button" tabindex="0" title="the transcript, in Logs (7)"':'')+'><i>'+(bad?'✕':noop?'·':'✓')+'</i><span class="qt">'+what+'<small>'+esc(noop?"no-op":(x.out||""))+(x.dur?' · '+fmtDur(x.dur):'')+'</small></span><span class="ago">'+ago+'</span></div>';
+  });
+  var rcEl=document.getElementById("cellrecent");
+  if(rcEl)rcEl.innerHTML='<div class="qh">Recent <b>· '+(d.today||0)+' today</b><small>'+(LIVE?'from its duty log':'placeholder sessions')+'</small></div>'+(rc||'<div class="qi empty">no sessions yet</div>');
   /* the hotbar's dots: what needs the operator, on the tab that fixes it */
   var bar=document.getElementById("cellbar");
   var dot={size:!!(hbx&&hbx.pending),logins:LIVE&&(d.gh==="missing"||d.vendor==="missing"||!!(d.authfail&&d.authfail.length)),settings:LIVE&&d.integrity==="modified"};
@@ -7026,7 +7074,20 @@ document.getElementById("ftog").addEventListener("click",function(){
 function setFocus(on){FOCUS=on;SEL=-1;var b=document.getElementById("focustog");if(b){b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));}paintStrip();}
 document.getElementById("focustog").addEventListener("click",function(){setFocus(!FOCUS);});
 document.getElementById("gridtog").addEventListener("click",function(){setGrid(!GRIDFORCE);});
+/* The Cell's command card steps through the roster, the tab kept. */
+function stepMember(dir){
+  if(VIEW!=="room"||ROSTER.length<2)return;
+  var i=cellIndex(BOX);i=(i+dir+ROSTER.length)%ROSTER.length;
+  var t=PAGE.tab&&document.body.classList.contains("paged")?"/"+PAGE.tab:"";
+  nav("#/m/"+encodeURIComponent(UNITID(ROSTER[i]))+t);
+}
+document.getElementById("a-prev").addEventListener("click",function(){stepMember(-1);});
+document.getElementById("a-next").addEventListener("click",function(){stepMember(1);});
+["callparty","cellparty"].forEach(function(id){var pe=document.getElementById(id);if(pe)pe.addEventListener("click",function(e){var b=e.target.closest("[data-i]");if(!b)return;var i=+b.dataset.i,u=ROSTER[i];if(!u)return;
+  if(VIEW==="room"){var t=PAGE.tab&&document.body.classList.contains("paged")?"/"+PAGE.tab:"";nav("#/m/"+encodeURIComponent(UNITID(u))+t);}else focusUnit(i);});});
 document.getElementById("focusstrip").addEventListener("click",function(e){var b=e.target.closest("[data-i]");if(b)focusUnit(+b.dataset.i);});
+document.getElementById("cellrecent").addEventListener("click",function(e){var r=e.target.closest("[data-session]");if(!r||VIEW!=="room")return;var x=(dataOf(BOX,ROOM).sessions||[])[+r.dataset.session];if(x&&x.log)openLogs(BOX,x.log,x);});
+document.getElementById("cellrecent").addEventListener("keydown",function(e){if(e.key!=="Enter"&&e.key!==" ")return;var r=e.target.closest("[data-session]");if(r){e.preventDefault();r.click();}});
 document.getElementById("opslist").addEventListener("click",function(e){var q=e.target.closest("[data-box]");if(q){var i=cellIndex(q.dataset.box);if(i>=0)focusUnit(i);}});
 /* ---- keys: the scene in front answers ---- */
 document.addEventListener("keydown",function(e){
@@ -7160,7 +7221,7 @@ function paintPhone(){
       el.innerHTML='<div class="pbar2"><button data-ph="back">◀</button><b>'+esc(UNIT())+'</b><span class="ppill" id="ppill"></span></div>'
         +'<div class="plist"><div id="ptop"></div>'
         +'<div class="pcard"><div class="qh">Messages</div><div class="pthread" id="pthread"></div>'
-        +'<div class="pcompose"><textarea id="pc-in" rows="2" placeholder="'+(LIVE?'Message '+esc(UNIT())+'…':'Messaging needs a served page')+'"'+(LIVE?'':' disabled')+'></textarea><button data-ph="send"'+(LIVE?'':' disabled')+'>Send</button></div></div>'
+        +'<div class="pcompose"><textarea id="pc-in" rows="2" placeholder="'+(LIVE?'Message '+esc(UNIT())+'…':'Messaging needs a served page')+'"'+(LIVE?'':' disabled')+'></textarea><button data-ph="send"'+(LIVE?'':' disabled')+'>Send</button></div><div class="cnote" id="pc-note"></div></div>'
         +'<div class="pcard quest" id="pquest"></div>'
         +'<p class="pnote2">Size, logins, scope and settings open on the desktop floor.</p></div>';
     }
@@ -7206,22 +7267,85 @@ var PROPS={
 var PROPS_AT="";
 function syncProps(){
   var el=document.getElementById("props");
-  if(!el){el=document.createElement("div");el.id="props";document.getElementById("stage").insertBefore(el,document.getElementById("cellframe"));
+  if(!el){el=document.createElement("div");el.id="props";document.getElementById("stage").insertBefore(el,document.getElementById("celldock"));
     el.addEventListener("click",function(e){var b=e.target.closest("[data-prop]");if(b)openTab(b.dataset.prop);});}
-  var key=VIEW+"|"+ROOM+"|"+Math.round(dstX+SHIFT)+"|"+Math.round(dstY)+"|"+Math.round(dstW);
+  var key=VIEW+"|"+ROOM+"|"+Math.round(dstX)+"|"+Math.round(dstY)+"|"+Math.round(dstW);
   if(key===PROPS_AT)return;PROPS_AT=key;
-  el.style.left=(dstX+SHIFT)+"px";el.style.top=dstY+"px";el.style.width=dstW+"px";el.style.height=dstH+"px";
+  el.style.left=dstX+"px";el.style.top=dstY+"px";el.style.width=dstW+"px";el.style.height=dstH+"px";
   el.innerHTML=VIEW!=="room"?"":(PROPS[ROOM]||[]).map(function(p){
     return '<button class="hot" data-prop="'+p[4]+'" data-label="'+esc(p[5])+'" aria-label="'+esc(p[5])+'" style="left:'+(p[0]/DW*100)+'%;top:'+(p[1]/DH*100)+'%;width:'+(p[2]/DW*100)+'%;height:'+(p[3]/DH*100)+'%"></button>';}).join('');
 }
 /* ---- the top of the scene: below whichever top frame is taller ---- */
 function syncHudTop(){
-  var ids=VIEW==="room"?["cellquest"]:[],b=0;
-  ids.forEach(function(id){var e=document.getElementById(id);if(e&&getComputedStyle(e).display!=="none")b=Math.max(b,e.getBoundingClientRect().bottom);});
-  var v=VIEW==="room"?Math.round(Math.max(120,b+12))+"px":"16px";
-  if(v!==HUDTOP){HUDTOP=v;document.documentElement.style.setProperty("--hudtop",v);}
+  /* The console's top edge, once a frame: the seats and the room's art end
+     above it (#930). */
+  var c=document.getElementById(VIEW==="room"?"cellcon":"callcon"),r=c&&c.getBoundingClientRect();
+  CONTOP=r&&r.height?r.top:VH-14;
+  var m=c&&c.querySelector(".pinfo"),q=m&&m.getBoundingClientRect();
+  ARTTOP=q&&q.height?q.top:CONTOP;
 }
-setInterval(function(){if(VIEW==="room"){var e=document.getElementById("q-el"),d=dataOf(BOX,ROOM);if(e&&d.cur)e.textContent=fmtDur(Math.floor(Date.now()/1000)-d.cur.start);}},1000);
+var CONTOP=0,ARTTOP=0;
+/* ---- the console's map (the Call) and portrait (the Cell), #930 ----
+   The map: every seat at its place on the floor, coloured by its state, and
+   the window the screen shows over them; a click opens a seat, or scrolls the
+   floor to where it lands. Past sixteen seats, squads: the roster by role. */
+var MAPGEO=null,MAP_N=0;
+function drawMiniMap(){
+  var c=document.getElementById("callmap");if(!c||VIEW!=="floor")return;
+  if((MAP_N++)%3)return;
+  var W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+  var pw=Math.round(W*dpr),ph=Math.round(H*dpr);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;}
+  var m=c.getContext("2d");m.setTransform(dpr,0,0,dpr,0,0);m.clearRect(0,0,W,H);
+  m.strokeStyle="rgba(95,214,255,0.06)";m.lineWidth=1;for(var gx=0;gx<W;gx+=12){m.beginPath();m.moveTo(gx+.5,0);m.lineTo(gx+.5,H);m.stroke();}for(var gy=0;gy<H;gy+=12){m.beginPath();m.moveTo(0,gy+.5);m.lineTo(W,gy+.5);m.stroke();}
+  var hits=[],order=seatOrder();
+  var cell=function(x,y,w,h,i){
+    if(i<0){m.setLineDash([2,2]);m.strokeStyle="rgba(95,214,255,0.4)";m.strokeRect(x+.5,y+.5,w-1,h-1);m.setLineDash([]);hits.push({x:x,y:y,w:w,h:h,i:-1});return;}
+    var u=ROSTER[i],col=stateDot(fleetState(u)),on=matchesFloorFilter(u);
+    m.globalAlpha=on?1:0.25;m.fillStyle=col;m.globalAlpha*=0.28;m.fillRect(x,y,w,h);m.globalAlpha=on?1:0.25;
+    m.fillStyle=col;m.fillRect(x,y+h-Math.max(2,h*0.12),w,Math.max(2,h*0.12));
+    m.strokeStyle=SEL===i?"#f7bd4e":hexA(col,0.7);m.lineWidth=SEL===i?1.5:1;m.strokeRect(x+.5,y+.5,w-1,h-1);
+    if(alertOf(u)){m.fillStyle="#ff5147";m.beginPath();m.arc(x+w-3,y+3,2.2,0,7);m.fill();}
+    m.globalAlpha=1;hits.push({x:x,y:y,w:w,h:h,i:i});
+  };
+  if(squadMode()){
+    var n=ROSTER.length,cols=Math.ceil(Math.sqrt(n*W/H)),rows=Math.ceil(n/cols),sz=Math.min((W-8)/cols,(H-8)/rows);
+    var ord=ROSTER.map(function(u,i){return i;}).sort(function(a,b){return String(ROSTER[a].room).localeCompare(String(ROSTER[b].room))||a-b;});
+    var ox=(W-cols*sz)/2,oy=(H-rows*sz)/2;
+    ord.forEach(function(i,k){cell(ox+(k%cols)*sz+1,oy+Math.floor(k/cols)*sz+1,sz-2,sz-2,i);});
+    MAPGEO={hits:hits};return;
+  }
+  var G=floorGrid(),ww=G.cols*(G.tw+G.gap)-G.gap,wh=G.rows*(G.th+G.gap)-G.gap,visH=Math.max(1,(CONTOP||VH)-G.mT);
+  var worldH=Math.max(wh,visH),s=Math.min((W-10)/ww,(H-10)/worldH),ox=(W-ww*s)/2,oy=(H-worldH*s)/2;
+  for(var k=0;k<G.n;k++){var col=k%G.cols,row=Math.floor(k/G.cols),i=k<order.length?order[k]:-1;
+    cell(ox+col*(G.tw+G.gap)*s,oy+row*(G.th+G.gap)*s,G.tw*s,G.th*s,i);}
+  if(wh>visH+2){m.strokeStyle="rgba(219,230,242,0.75)";m.lineWidth=1;m.strokeRect(ox-3.5,oy+floorCam*s+.5,ww*s+7,visH*s-1);}
+  MAPGEO={hits:hits,s:s,oy:oy,visH:visH};
+}
+(function(){var c=document.getElementById("callmap");if(!c)return;
+  c.addEventListener("click",function(e){if(!MAPGEO)return;var r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    for(var k=0;k<MAPGEO.hits.length;k++){var h=MAPGEO.hits[k];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){if(h.i<0)nav("#/members");else focusUnit(h.i);return;}}
+    if(MAPGEO.s)floorCamTarget=Math.max(0,(y-MAPGEO.oy)/MAPGEO.s-MAPGEO.visH/2);});
+  c.addEventListener("mousemove",function(e){if(!MAPGEO)return;var r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,t="";
+    MAPGEO.hits.forEach(function(h){if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h)t=h.i<0?"an empty seat — add a member":UNITID(ROSTER[h.i])+" · "+fleetState(ROSTER[h.i]);});
+    c.title=t;c.style.cursor=t?"pointer":"crosshair";});
+})();
+/* The portrait: the member's own camera feed, the same still its seat shows,
+   with the seat's slow bob. */
+function drawPortrait(t){
+  var c=document.getElementById("cellportrait");if(!c||VIEW!=="room")return;
+  var W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+  var pw=Math.round(W*dpr),ph=Math.round(H*dpr);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;}
+  var ci=cellIndex(BOX),u=ROSTER[ci];if(!u)return;
+  var m=c.getContext("2d");m.setTransform(1,0,0,1,0,0);
+  m.drawImage(camBG(u.room,pw,ph),0,0,pw,ph);
+  var sf=camFills;camFills=0;var st=camStill(t,u,pw,ph);camFills=sf;
+  if(st&&st.ok){var bob=Math.sin(t*1.7+strPhase(BOX)*6)*1.2*dpr;m.drawImage(st.cv,0,bob,pw,ph);}
+  if(u.state==="offline"){m.fillStyle="rgba(40,0,6,0.45)";m.fillRect(0,0,pw,ph);}
+}
+/* The dock's width and the panel's: the CSS's --dock and --panelw. */
+function dockPx(){return Math.min(380,Math.max(300,Math.round(VW*0.25)));}
+function rightPx(){return (document.body.classList.contains("paged")?panelPx():dockPx())+32;}
+setInterval(function(){if(VIEW==="room"){var e=document.getElementById("q-el"),d=dataOf(BOX,ROOM);if(e&&d.cur)e.textContent=fmtDur(Math.floor(Date.now()/1000)-d.cur.start);if(d.cur&&document.getElementById("n-el"))paintNow(d);}},1000);
 /* ---- command-center wiring ---- */
 buildTiles();buildOps();
 for(var _sd=0;_sd<6;_sd++)tickerEvent();
@@ -7662,6 +7786,7 @@ function pageRoute(){
   PAGE.route=r.route;PAGE.box=r.box;PAGE.tab=r.tab;
   paintHotbars();paintPhone();
   var panes=document.getElementById("pgpanes");
+  if(r.route)el.dataset.tab=r.tab;else el.removeAttribute("data-tab");
   if(!r.route){
     /* Leaving a page forgets what was typed into a secret field. */
     [].forEach.call(el.querySelectorAll('input[type="password"],textarea'),function(i){i.value="";});
@@ -8594,6 +8719,8 @@ function sendMsg(src){
   var inp=src||document.getElementById("c-in"),v=inp.value.trim();if(!v)return;
   var box=BOX;
   if(STATE==="offline"){setStatus("cannot message "+box+" — it is not running",true);return;}
+  /* One message at a time (#930): the next waits for this one's reply. */
+  if(msgPending(box))return;
   /* Busy keeps the prompt where it was typed: refused here, nothing is lost. */
   if(boxBusy(box))return act("box:"+box,"message",{});
   inp.value="";
@@ -8608,6 +8735,29 @@ function sendMsg(src){
     if(r&&r.ok&&m){e.log=m[1].split("/").pop();e.state="working";}
     else{e.state="failed";e.reply=replyWhy(r);}
     msgSave(box);paintThread();
+  });
+}
+/* A message still out: sending, or its session not yet reported ended. One
+   whose session the poll has not reported in MSG_LOST is given up on — its
+   reply, if any, is in Logs — so a lost session never locks the composer. */
+var MSG_LOST=30*60*1000;
+function msgPending(box){
+  return msgList(box).some(function(e){return e.state==="sending"||(e.state==="working"&&Date.now()-e.at<MSG_LOST);});
+}
+/* The composer, desktop and phone: off while a message is out, while the box
+   is busy or stopped, and on a page that is not served; the line under it
+   says which. */
+function composerState(){
+  if(VIEW!=="room")return;
+  var pend=LIVE&&msgPending(BOX),bb=LIVE&&boxBusy(BOX),off=STATE==="offline";
+  var why=!LIVE?"Messaging needs a served page — run: crew floor":pend?UNIT()+" is answering — one message at a time; the next opens when its reply lands":bb?"busy: "+(bb.action||"an action")+" — the composer opens when it finishes":off?UNIT()+" is not running — Start it to message it":"";
+  [["c-in","c-send","console2","c-note"],["pc-in",null,null,"pc-note"]].forEach(function(ids){
+    var inp=document.getElementById(ids[0]);if(!inp)return;
+    var dis=!!why;inp.disabled=dis;
+    inp.placeholder=dis&&LIVE?(pend?"waiting for the reply…":"…"):LIVE?"Message "+UNIT()+"…":"Messaging needs a served page";
+    var btn=ids[1]?document.getElementById(ids[1]):inp.parentNode.querySelector('[data-ph="send"]');if(btn)btn.disabled=dis;
+    var box=ids[2]?document.getElementById(ids[2]):inp.closest(".pcompose");if(box)box.classList.toggle("busy",pend);
+    var n=document.getElementById(ids[3]);if(n)n.textContent=why||(ids[1]?"Enter sends · Shift+Enter for a new line · one message at a time":"one message at a time");
   });
 }
 var MSGS={};
@@ -8645,7 +8795,8 @@ function threadHTML(box){
 var MSGFULL={};
 function paintThread(){
   var t=document.getElementById("msgthread");
-  if(t&&VIEW==="room"){var atEnd=t.scrollHeight-t.scrollTop-t.clientHeight<40;t.innerHTML=threadHTML(BOX);if(atEnd)t.scrollTop=t.scrollHeight;}
+  if(t&&VIEW==="room"){var atEnd=!t.dataset.box||t.dataset.box!==BOX||t.scrollHeight-t.scrollTop-t.clientHeight<60;t.dataset.box=BOX;t.innerHTML=threadHTML(BOX);if(atEnd)t.scrollTop=t.scrollHeight;}
+  composerState();
   var pt=document.getElementById("pthread");if(pt&&VIEW==="room"){pt.innerHTML=threadHTML(BOX);pt.scrollTop=pt.scrollHeight;}
 }
 /* On each poll: a waiting message whose session the poll now reports ended
@@ -8658,6 +8809,7 @@ function msgPoll(){
       if(e.state!=="working"||!e.log)return;
       var s=ses.filter(function(x){return x.log===e.log;})[0];
       if(s){e.state="done";msgSave(box);msgFetch(box,e.log);}
+      else if(Date.now()-e.at>=MSG_LOST){e.state="failed";e.reply="no reply reported in 30 minutes — its session may still be in Logs (7)";msgSave(box);}
     });
   });
   paintThread();

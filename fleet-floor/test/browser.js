@@ -569,9 +569,18 @@ const eq = (name, want, got) => ok(name, String(want) === String(got), `expected
   const vh = await page.evaluate(() => window.innerHeight);
   const camMax = g0.camMax;
   /* A slot is clickable when its centre is clear of the fixed chrome: the
-     HUD's top frames (the grid starts below them, at mT) and its hotbar
-     (the bottom ~90px) overlay the canvas (#930). */
-  const CHROME_TOP = g0.mT, CHROME_BOT = 110;
+     HUD's top frames (the grid starts below them, at mT) and the bottom
+     console overlay the canvas (#930). The console's height is the layout's,
+     so it is measured, not mirrored: a constant here went stale the day the
+     console grew from a hotbar into map, info and command plates. */
+  const CHROME_TOP = g0.mT;
+  const CHROME_BOT = await page.evaluate(() => {
+    const c = document.getElementById('callcon');
+    // The console is position:fixed, so offsetParent is always null: a
+    // hidden one (the phone) reads as a zero-height rect instead.
+    const r = c ? c.getBoundingClientRect() : null;
+    return r && r.height ? Math.ceil(window.innerHeight - r.top) + 8 : 110;
+  });
   const slotsOnScreen = async () => {
     const g = await gridAt();
     return g.cell

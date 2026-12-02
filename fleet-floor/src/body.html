@@ -6,32 +6,67 @@
        as a quest log top right, the activity feed between them, the hotbar at
        the bottom, and the panel a tab opens on the right. -->
 
-  <!-- The room frame. It keeps the class `fleetbar`: the canvas byline is laid
-       out below every visible child of it (floorHeaderY). -->
-  <!-- The Call's sidebar (#930): the room frame, the board and the feed in one
-       column, so the seats take the full height of the screen. -->
-  <aside class="sidebar" id="callside">
-  <div class="fleetbar hudf brk" id="roomframe">
-    <div class="who">
-      <div class="av rav">◆</div>
-      <div class="brand"><span class="bn">FLEET FLOOR</span><span class="rp">heavy-duty/crew</span><!--
-        The host's fleets (#814): this page's fleet, and every other one on the
-        host. Switching opens that fleet's own page (/f/<id>/). Hidden until a
-        collector answers. --><select id="fleetsel" class="fleetsel" aria-label="fleet" style="display:none"></select></div>
-      <div class="lvl"><span class="clock" id="clock">--:--:--</span><b id="roomruns">—</b></div>
+  <!-- The Call's dock (#930): the board as a quest log, then the activity
+       feed, on the right. A tab opens in its place; Esc brings it back. -->
+  <aside class="sidebar dock" id="callside">
+  <div class="hudf brk quest boardlog" id="boardlog">
+    <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
+    <div class="olist" id="opslist"></div>
+  </div>
+  <!-- The activity feed: the last events, newest first. -->
+  <div class="feedtop hudf" id="feedtop">
+    <div class="qh">Activity</div>
+    <div class="stream" id="stream"></div>
+  </div>
+  </aside>
+
+  <!-- Focus (F): the members not on stage, most urgent first. -->
+  <div class="focusstrip" id="focusstrip"></div>
+
+  <!-- Past sixteen seats, the roster as squads by role (#930). -->
+  <div class="squads" id="squads"></div>
+
+  <!-- The floor's one running job (#815), host-wide: what the CLI is doing
+       right now, in every tab on every fleet, with a spinner while it runs and
+       its exit status after. Painted by paintJobBar(). -->
+  <div class="jobbar" id="jobbar" role="status" aria-live="polite" style="display:none"></div>
+
+  <!-- The floor with no console on it (#204). Populated by syncEmptyFloor();
+       hidden in DEMO and whenever a console is drawn. -->
+  <div class="emptyfloor" id="emptyfloor"></div>
+
+  <!-- The Call's console (#930), docked along the bottom as an RTS HUD in
+       three plates: the map (every seat, the view's window over them; a click
+       opens a seat or scrolls to it), the fleet's health (the host's bars, its
+       conditions, the counts), and the command card (tabs 1–5, actions
+       S X N U D, the floor's toggles). In view whether a tab is open or not.
+       The room frame keeps the class `fleetbar`: the DOM owns the brand and
+       the counts, the canvas byline only the version (floorHeaderY). -->
+  <div class="console" id="callcon">
+  <div class="plate pmap brk">
+    <div class="ph">map <b id="mapsub"></b></div>
+    <canvas id="callmap" aria-label="the seats, as a map"></canvas>
+  </div>
+  <div class="plate pinfo fleetbar" id="roomframe">
+    <div class="cs cs-who">
+      <div class="who">
+        <div class="av rav">◆</div>
+        <div class="brand"><span class="bn">FLEET FLOOR</span><span class="rp">heavy-duty/crew</span><!--
+          The host's fleets (#814): this page's fleet, and every other one on the
+          host. Switching opens that fleet's own page (/f/<id>/). Hidden until a
+          collector answers. --><select id="fleetsel" class="fleetsel" aria-label="fleet" style="display:none"></select></div>
+        <div class="lvl"><span class="clock" id="clock">--:--:--</span><b id="roomruns">—</b></div>
+      </div>
+      <div class="fx" id="roomfx"></div>
+      <div class="framefoot">
+        <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). States, active ops, metrics &amp; activity are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
+        <!-- Result of the last operator action, and the reason a live page stopped
+             being live. Empty in DEMO mode. -->
+        <span class="livestat" id="livestat"></span>
+      </div>
     </div>
-    <div class="bars" id="hostbars"></div>
-    <div class="fx" id="roomfx"></div>
-    <div class="tiles" id="tiles"></div>
-    <div class="framefoot">
-      <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). States, active ops, metrics &amp; activity are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
-      <button class="ftog" id="ftog" aria-expanded="false" title="Filter the seats by state or role">filter ▾</button>
-      <button class="ftog" id="gridtog" aria-pressed="false" style="display:none" title="Past sixteen seats: squads by role, or every seat as a tile (G)">grid</button>
-      <button class="ftog" id="focustog" aria-pressed="false" title="Focus — the working members on stage, the rest in a strip (F)">focus</button>
-      <!-- Result of the last operator action, and the reason a live page stopped
-           being live. Empty in DEMO mode. -->
-      <span class="livestat" id="livestat"></span>
-    </div>
+    <div class="cs cs-bars"><div class="bars" id="hostbars"></div></div>
+    <div class="cs cs-tiles"><div class="tiles" id="tiles"></div></div>
     <!-- A fleet-wide action's progress (#766): boxes done of boxes asked. -->
     <span class="actprog" id="actprog" role="progressbar" aria-label="fleet action progress"><i></i></span>
     <div class="filters" id="filters">
@@ -52,51 +87,25 @@
       <button class="fchip" data-f="role" data-v="triage">Triage</button>
     </div>
   </div>
-
-  <!-- The board, as a quest log: who is doing what right now (the active
-       operations), then what is queued. -->
-  <div class="hudf brk quest boardlog" id="boardlog">
-    <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
-    <div class="olist" id="opslist"></div>
-  </div>
-  <!-- The activity feed: the last few events, newest first, fading. -->
-  <div class="feedtop hudf" id="feedtop">
-    <div class="qh">Activity</div>
-    <div class="stream" id="stream"></div>
-  </div>
-
-  </aside>
-
-  <!-- Focus (F): the members not on stage, most urgent first. -->
-  <div class="focusstrip" id="focusstrip"></div>
-
-  <!-- Past sixteen seats, the roster as squads by role (#930). -->
-  <div class="squads" id="squads"></div>
-
-  <!-- The floor's one running job (#815), host-wide: what the CLI is doing
-       right now, in every tab on every fleet, with a spinner while it runs and
-       its exit status after. Painted by paintJobBar(). -->
-  <div class="jobbar" id="jobbar" role="status" aria-live="polite" style="display:none"></div>
-
-  <!-- The floor with no console on it (#204). Populated by syncEmptyFloor();
-       hidden in DEMO and whenever a console is drawn. -->
-  <div class="emptyfloor" id="emptyfloor"></div>
-
-  <!-- The Call's hotbar: the fleet's tabs on the left, keyed by number, and its
-       global actions on the right, keyed by letter. -->
-  <div class="hotbar" id="callbar" role="toolbar" aria-label="fleet">
+  <!-- The command card: tabs by number, actions by letter, toggles below. -->
+  <div class="plate pcmd brk">
+  <div class="hotbar cmdcard" id="callbar" role="toolbar" aria-label="fleet">
     <button class="slot" id="g-roster" data-tab="members" data-key="1" title="Crew — the seats, add a member (1)"><kbd>1</kbd><span class="ic">☰</span>Crew</button>
     <button class="slot" id="g-reg" data-tab="repositories" data-key="2" title="Repositories — work, notify, the review panel (2)"><kbd>2</kbd><span class="ic">⛁</span>Repos</button>
     <button class="slot" id="g-creds" data-tab="credentials" data-key="3" title="Vault — the engine's App, the pool, the radio (3)"><kbd>3</kbd><span class="ic">◇</span>Vault</button>
     <button class="slot" id="g-host" data-tab="host" data-key="4" title="Host — the machine's room, every box against it (4)"><kbd>4</kbd><span class="ic">▣</span>Host</button>
     <button class="slot" id="g-jobs" data-tab="jobs" data-key="5" title="Jobs — the running one, its plan, the recent ones (5)"><kbd>5</kbd><span class="ic">↻</span>Jobs</button>
-    <span class="gap"></span>
     <button class="slot act gbtn" id="g-start" data-key="s" title="Start all — every roster box (S)"><kbd>S</kbd><span class="ic">▶</span>Start</button>
     <button class="slot act gbtn danger" id="g-stop" data-key="x" title="Stop all (X)"><kbd>X</kbd><span class="ic">■</span>Stop</button>
     <button class="slot act gbtn" id="g-wake" data-key="n" title="Wake silent — the boxes that should be ticking and are not (N)"><kbd>N</kbd><span class="ic">◈</span>Wake</button><!--
       The CLI's own verbs as jobs (#815): Up shows `crew up --dry-run`'s plan
       and runs it when confirmed; Down is `crew down`. One job at a time on
       the host. --><button class="slot act gbtn" id="g-up" data-key="u" data-job="up" data-tip="crew up — its plan is shown first"><kbd>U</kbd><span class="ic">▲</span>Up</button><button class="slot act gbtn danger" id="g-down" data-key="d" data-job="down" data-tip="crew down — drains and stops this fleet's boxes"><kbd>D</kbd><span class="ic">▼</span>Down</button>
+    <button class="slot tog" id="ftog" aria-expanded="false" title="Filter the seats by state or role"><span class="ic">⧩</span><span class="lb">Filter</span></button>
+    <button class="slot tog" id="focustog" aria-pressed="false" title="Focus — the working members on stage, the rest in a strip (F)"><kbd>F</kbd><span class="ic">◎</span><span class="lb">Focus</span></button>
+    <button class="slot tog" id="gridtog" aria-pressed="false" style="display:none" title="Past sixteen seats: squads by role, or every seat as a tile (G)"><kbd>G</kbd><span class="ic">▦</span><span class="lb">grid</span></button>
+  </div>
+  </div>
   </div>
 
   <!-- The fleet's time metrics: shown on the Jobs tab. -->
@@ -107,18 +116,15 @@
     </div>
   </div>
 
-  <!-- ===================== THE CELL (one member's HUD, #930) ===================== -->
-  <div class="hudf brk cellframe" id="cellframe">
-    <div class="cellhd">
-      <button id="back" title="Back to the Call (Esc)">◀ Call</button>
-      <span class="title"><span class="sub" id="sub">claude · builder quarters</span><span class="sub version" id="room-version">version unavailable</span></span>
-      <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). Vitals, queue, sessions &amp; metrics are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
-    </div>
-    <div class="wpanel" id="w-id"></div>
-    <div class="bars" id="w-bars"></div>
-    <div class="fx" id="w-fx"></div>
-  </div>
-  <div class="hudf brk quest cellquest" id="cellquest"></div>
+  <!-- ===================== THE CELL (one member's HUD, #930) =====================
+       The room's art fills the stage; its console along the bottom carries the
+       member's health (its frame, vitals as bars, status effects) beside the
+       hotbar, always in view; the dock on the right is its quest log and its
+       recent sessions, and a tab opens in its place. -->
+  <aside class="dock celldock" id="celldock">
+    <div class="hudf brk quest cellquest" id="cellquest"></div>
+    <div class="hudf quest cellrecent" id="cellrecent"></div>
+  </aside>
   <div class="foot">
     <span id="fl">claude-builder · sector-7</span>
     <span class="r" id="modelabel">WORKING</span>
@@ -143,12 +149,34 @@
       <div class="console2" id="console2">
         <div class="cl" id="c-target">▸ MESSAGE UNIT</div>
         <div class="crow"><textarea id="c-in" rows="2" placeholder="Send a prompt to the agent…" autocomplete="off"></textarea><button class="abtn" id="c-send">Send</button></div>
+        <div class="cnote" id="c-note"></div>
       </div>
     </div>
   </div>
 
 
-  <div class="hotbar" id="cellbar" role="toolbar" aria-label="member">
+  <!-- The Cell's console: the party as its map, the member (a live portrait,
+       its frame, vitals as bars, status effects), and its command card. -->
+  <div class="console cellcon" id="cellcon">
+  <div class="plate pmap brk">
+    <div class="ph">party <b>[ ] to step</b></div>
+    <div class="party" id="cellparty"></div>
+  </div>
+  <div class="plate pinfo cellframe" id="cellframe">
+    <div class="portrait"><canvas id="cellportrait" aria-hidden="true"></canvas><i class="scan"></i></div>
+    <div class="cs cs-id"><div class="wpanel" id="w-id"></div></div>
+    <div class="cs cs-bars"><div class="bars" id="w-bars"></div></div>
+    <div class="cs cs-fx">
+      <div class="cellhd">
+        <span class="title"><span class="sub" id="sub">claude · builder quarters</span><span class="sub version" id="room-version">version unavailable</span></span>
+        <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). Vitals, queue, sessions &amp; metrics are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
+      </div>
+      <div class="now" id="w-now"></div>
+      <div class="fx" id="w-fx"></div>
+    </div>
+  </div>
+  <div class="plate pcmd brk">
+  <div class="hotbar cmdcard" id="cellbar" role="toolbar" aria-label="member">
     <button class="slot" data-tab="live" data-key="1" title="Live — the session, its metrics and vitals (1)"><kbd>1</kbd><span class="ic">◉</span>Live</button>
     <button class="slot" data-tab="health" data-key="2" title="Health — the last 24 hours (2)"><kbd>2</kbd><span class="ic">♥</span>Health</button>
     <button class="slot" data-tab="size" data-key="3" title="Size — its box's cpu, memory and disk (3)"><kbd>3</kbd><span class="ic">▣</span>Size</button>
@@ -156,9 +184,13 @@
     <button class="slot" data-tab="scope" data-key="5" title="Scope — the repositories it watches (5)"><kbd>5</kbd><span class="ic">◎</span>Scope</button>
     <button class="slot" data-tab="settings" data-key="6" title="Settings — lifecycle, roles, model (6)"><kbd>6</kbd><span class="ic">⚙</span>Settings</button>
     <button class="slot" id="a-logs" data-tab="logs" data-key="7" title="Logs — its sessions and their transcripts (7)"><kbd>7</kbd><span class="ic">▤</span>Logs</button>
-    <span class="gap"></span>
     <button class="slot act act2" id="a-pause" data-key="p" title="Pause or resume (P)"><kbd>P</kbd><span class="ic">❚❚</span><span class="lb">Pause</span></button>
     <button class="slot act act2" id="a-restart" data-key="r" title="Restart (R)"><kbd>R</kbd><span class="ic">↻</span>Restart</button>
     <button class="slot act" id="a-msg" data-tab="messages" data-key="m" title="Messages — send one, read its reply (M)"><kbd>M</kbd><span class="ic">✉</span>Msg</button>
+    <button class="slot nav" id="back" title="Back to the Call (Esc)"><kbd>esc</kbd><span class="ic">◀</span><span class="lb">Call</span></button>
+    <button class="slot nav" id="a-prev" data-key="[" title="The previous member ([)"><kbd>[</kbd><span class="ic">‹</span><span class="lb">Prev</span></button>
+    <button class="slot nav" id="a-next" data-key="]" title="The next member (])"><kbd>]</kbd><span class="ic">›</span><span class="lb">Next</span></button>
+  </div>
+  </div>
   </div>
 </div>

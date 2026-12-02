@@ -360,7 +360,7 @@ input.woff{color:#5a6a80}
 /* segmented bars */
 .bars{display:grid;gap:5px;margin-top:9px}
 .bars:empty{display:none}
-.hb{display:grid;grid-template-columns:3.7em 1fr auto;gap:7px;align-items:center;font-size:9px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.hb{display:grid;grid-template-columns:4.4em 1fr auto;gap:7px;align-items:center;font-size:9px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
 .hb .tr{height:8px;border-radius:2px;background:#0b1522;overflow:hidden;box-shadow:inset 0 0 0 1px #1c2b3f;position:relative;display:block}
 .hb .tr i{display:block;height:100%;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 55%,white));box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent);position:relative;transition:width .6s}
 .hb .tr i::after{content:"";position:absolute;right:0;top:0;bottom:0;width:2px;background:#fff;opacity:.7}
@@ -644,6 +644,307 @@ body.floor.paged .jobbar{left:16px}
 .rossel .regopt input:not(:checked)+span{text-decoration:none;color:var(--muted)}
 .rossel .regopt:has(input:checked){border-color:#1d5772;background:#0b1e2b}
 .rossel .regopt{flex:0 0 auto}
+/* ===== loop 7 (#930): the console along the bottom, the dock on the right =====
+   Both scenes: health in a console that spans the bottom (RTS-style: who and
+   how they are on the left, the hotbar on the right), always in view; the
+   dock on the right holds the Call's board and activity, or the Cell's quest
+   log and recent sessions, and a tab opens in the dock's place. */
+:root{--dock:clamp(300px,25vw,380px);--con:104px;--rside:var(--dock)}
+body.paged{--rside:var(--panelw)}
+.console.hudf{position:fixed;left:16px;right:16px;bottom:14px;top:auto;width:auto;height:var(--con);display:none;align-items:stretch;gap:0;padding:8px 8px 8px 4px;z-index:12;border-radius:12px;background:linear-gradient(180deg,rgba(9,16,27,.9),rgba(4,8,14,.94));border-color:var(--hline2);box-shadow:0 -10px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(95,214,255,.06)}
+body.floor #callcon,body.room #cellcon{display:flex}
+.console .hotbar{position:static;transform:none;display:flex;margin-left:auto;align-self:center;flex:none;background:none;border:none;border-left:1px solid var(--hline);border-radius:0;padding:0 0 0 10px;backdrop-filter:none;box-shadow:none}
+.console .hotbar .slot{width:56px;height:60px}
+.cs{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 14px;border-right:1px solid var(--hline);min-width:0}
+.cs:last-of-type{border-right:none}
+.cs .bars,.cs .fx,.cs .tiles,.cs .framefoot{margin-top:0}
+/* the Call's room frame, laid out across the console */
+.console .fleetbar{position:static;display:flex!important;flex:1;min-width:0;flex-direction:row;align-items:stretch;background:none;border:none;padding:0;box-shadow:none;backdrop-filter:none;width:auto}
+.console .cs-who{flex:0 1 250px;min-width:200px}
+.console .cs-who .who{gap:9px}
+.console .cs-who .av.rav{width:28px;height:28px;font-size:13px;border-radius:7px}
+.console .fleetbar .brand .bn{font-size:12.5px;letter-spacing:.2em}
+.console .hudf .lvl,.console .lvl{margin-left:auto;text-align:right;font-size:9px;color:var(--muted);white-space:nowrap}
+.console .lvl b{display:block;font:600 11px var(--display);color:#dbe6f2;letter-spacing:.04em}
+.console .cs-bars{flex:1 1 300px;max-width:340px;min-width:170px}
+.console .cs-bars .bars{gap:7px}
+.console .hb .tr{height:9px}
+.console .cs-tiles{flex:0 1 auto}
+.console .fleetbar .tiles{display:grid;grid-template-columns:repeat(4,minmax(54px,64px));gap:4px}
+.console .fleetbar .tile{padding:4px 7px 4px;gap:1px}
+.console .fleetbar .tile .n{font-size:15px}
+.console .fleetbar .tile .l{font-size:7.5px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.console .framefoot{gap:5px;flex-wrap:nowrap;min-width:0}
+.console .framefoot .livestat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.console .fx{flex-wrap:nowrap;overflow:hidden}
+.console .actprog{position:absolute;left:14px;right:14px;top:-1px;width:auto;height:2px;margin:0;border-radius:0}
+.console .actprog.on{display:block}
+/* the filters open upward, over the seats */
+.console .fleetbar .filters{display:none;position:absolute;left:0;bottom:calc(100% + 8px);max-width:min(720px,calc(100vw - 32px));flex-wrap:wrap;gap:4px;padding:9px 11px;background:var(--glass-hi);border:1px solid var(--hline2);border-radius:10px;backdrop-filter:blur(10px);box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.console .fleetbar.filtering .filters{display:flex}
+/* the dock: the Call's board and activity, the Cell's quest log */
+.dock,.sidebar.dock{position:fixed;left:auto;right:16px;top:16px;bottom:calc(var(--con) + 26px);width:var(--dock);display:none;flex-direction:column;gap:10px;z-index:9;pointer-events:none}
+body.floor #callside,body.room #celldock{display:flex}
+body.paged .dock,body.floor.paged .sidebar{display:none!important}
+.dock .hudf{position:relative;left:auto;right:auto;top:auto;width:auto;max-height:none;pointer-events:auto}
+.celldock .cellquest{display:flex;flex:0 1 auto;min-height:0;overflow:auto}
+.celldock .cellrecent{display:flex;flex:1 1 auto;min-height:90px;overflow:hidden}
+.cellrecent .qi .qt{white-space:nowrap}
+.cellrecent .qi .ago{font:9px var(--mono);color:var(--muted);align-self:center;white-space:nowrap}
+.cellrecent .qi.bad>i{color:var(--bad)}
+.cellrecent .qi.noop{color:var(--muted)}
+.cellrecent .qi.noop>i{color:var(--muted)}
+/* the panel takes the dock's place */
+#page{top:16px;bottom:calc(var(--con) + 26px);right:16px}
+/* the Cell's console: back, who, vitals, conditions, hotbar */
+.console .cellframe{position:static;display:flex!important;flex:1;min-width:0;flex-direction:row;align-items:stretch;width:auto;background:none;border:none;padding:0;box-shadow:none}
+.console #back{align-self:center;flex:none;position:relative;width:52px;height:60px;margin:0 4px 0 6px;border-radius:9px;border:1px solid #2b4560;background:linear-gradient(#122236,#08101a);color:#dbe6f2;display:grid;place-items:center;align-content:center;gap:2px;font:600 8.5px var(--body);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;padding:0}
+.console #back .ic{font-size:15px;color:var(--cyan);line-height:1}
+.console #back kbd{position:absolute;left:4px;top:2px;color:var(--muted);font:600 8px var(--mono);text-transform:none}
+.console #back:hover{border-color:#3d6a8f;color:#fff}
+.console .cs-id{flex:0 1 250px;min-width:190px;border-left:1px solid var(--hline)}
+.console .cs-id #w-id{background:none;border:none;box-shadow:none;padding:0;backdrop-filter:none;position:static}
+.console .cs-id #w-id .idc{gap:10px}
+.console .cs-id #w-id .spark{height:14px;margin-top:6px}
+.console .cellframe .cs-bars .bars{gap:6px}
+.console .cs-fx{flex:1 1 220px;min-width:150px}
+.console .cellhd{margin:0;gap:6px}
+.console .cellhd .title{flex-direction:row;gap:8px;min-width:0}
+.console .cs-fx .fx{flex-wrap:wrap;overflow:hidden;max-height:44px}
+/* everything placed on the stage keeps clear of the console and the dock */
+body.floor .squads,body.floor.paged .squads{left:16px;right:calc(var(--rside) + 32px);top:44px;bottom:calc(var(--con) + 26px)}
+body.floor .focusstrip,body.floor.paged .focusstrip{left:16px;right:calc(var(--rside) + 32px);bottom:calc(var(--con) + 24px)}
+.jobbar,body.floor .jobbar,body.paged .jobbar,body.floor.paged .jobbar{top:auto;bottom:calc(var(--con) + 24px);left:calc((100% - var(--rside) - 32px) / 2);right:auto;transform:translateX(-50%);max-width:min(760px,calc(100vw - var(--rside) - 64px))}
+body.floor .emptyfloor.on{left:calc((100% - var(--rside) - 32px) / 2)}
+@media (max-width:700px){.console,.dock{display:none!important}}
+body.solo .console,body.solo .dock{display:none!important}
+@media (max-width:1240px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .fleetbar .tiles{grid-template-columns:repeat(4,minmax(46px,54px))}
+  .console .cs-who{flex-basis:210px;min-width:180px}
+}
+/* Messages: the thread scrolls, the composer stays at the bottom, as in every chat */
+#page[data-tab="messages"] .pgscroll{overflow:hidden;display:flex;flex-direction:column}
+#page[data-tab="messages"] .pgpanes{flex:1;min-height:0;display:flex;flex-direction:column}
+#page[data-tab="messages"] .pane[data-pane="messages"]{flex:1;min-height:0;padding:0;gap:0}
+#page[data-tab="messages"] .msgthread{flex:1;min-height:0;overflow:auto;padding:14px 14px 10px;scroll-behavior:smooth}
+#page[data-tab="messages"] .console2{position:static!important;margin:0;padding:10px 14px 12px;background:rgba(5,9,15,.92)}
+.console2 .crow{display:flex;gap:8px;align-items:flex-end}
+.console2 .abtn{height:38px;padding:0 16px}
+.console2.busy textarea{opacity:.55;cursor:not-allowed}
+.console2 .cnote{font:10px var(--body);color:var(--muted);min-height:13px}
+.console2.busy .cnote{color:var(--amber)}
+.msgthread .msg:last-child{margin-bottom:2px}
+.console .fleetbar{flex-wrap:nowrap}
+.console .cellhd .title{flex-direction:column;gap:1px}
+.console .cellhd .title .sub{font-size:9px}
+.console .cellhd .title .version{color:#46566a}
+.console2 .abtn:disabled{opacity:.4;cursor:not-allowed;filter:saturate(.3)}
+/* loop 8: the party strip, the who column's fit */
+.console .cs-party{flex:1 1 0;min-width:0;padding-right:10px}
+.party{display:flex;flex-wrap:wrap;gap:5px;align-content:center;max-height:80px;overflow:hidden}
+.party::before{content:"party";flex:0 0 100%;font:600 8.5px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.pm{position:relative;width:32px;height:32px;flex:none;border-radius:7px;border:1px solid var(--hline);background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--vc) 18%,#08101a),#060b13);color:var(--vc);font:700 13px var(--display);display:grid;place-items:center;cursor:pointer;padding:0}
+.pm b{line-height:1;margin-top:-3px}
+.pm i{position:absolute;left:4px;right:4px;bottom:3px;height:3px;border-radius:2px;background:var(--sc);box-shadow:0 0 6px var(--sc)}
+.pm:hover{border-color:#3d6a8f}
+.pm.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber),0 0 12px rgba(247,189,78,.3)}
+.pm.sel{border-color:var(--amber)}
+.party.dense .pm{width:22px;height:22px;font-size:10px;border-radius:5px}
+.party.dense .pm i{height:2px;bottom:2px;left:3px;right:3px}
+.party.dense{gap:3px}
+.console .who .brand{flex:1;min-width:0}
+.console .fleetbar .brand .bn{font-size:12px;letter-spacing:.16em;white-space:nowrap;overflow:hidden}
+.console .who .lvl{flex:none}
+.console .cellhd{justify-content:flex-start}
+.console .cellhd .demo-badge{margin-left:0}
+.console .cs-fx{flex:0 1 300px}
+.console .cellframe .cs-bars{flex:1 1 280px;max-width:380px}
+@media (max-width:1400px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .hotbar{gap:4px}
+  .console .fleetbar .tiles{grid-template-columns:repeat(4,minmax(44px,52px))}
+  .console .fleetbar .tile .n{font-size:13px}
+  .console .cs-who{flex-basis:220px;min-width:180px}
+  .console .cs-bars{min-width:150px}
+  .console .cs-id{flex-basis:210px;min-width:170px}
+  .console .cs-fx{flex-basis:200px;min-width:120px}
+}
+/* loop 9: the counts as a resource panel, the who column's fit, the party in the Cell only */
+.console .cs-who .av.rav{display:none}
+.console .who .lvl b{font:500 9px var(--mono);color:var(--muted);letter-spacing:.02em}
+.console .who .lvl .clock{font:600 11px var(--mono);color:#dbe6f2}
+.console .fleetbar .tiles{grid-template-columns:repeat(2,minmax(0,auto));gap:1px 16px;align-content:center}
+.console .fleetbar .tile{flex-direction:row;align-items:baseline;gap:6px;padding:1px 0;background:none;border:none;border-radius:0;border-bottom:1px solid rgba(23,41,58,.6)}
+.console .fleetbar .tile .n{font:600 13px/1.25 var(--mono);min-width:2.2ch;text-align:right}
+.console .fleetbar .tile .l{font:600 8.5px var(--body);letter-spacing:.1em;overflow:visible}
+.console .fleetbar .tile.alert{border-bottom-color:var(--bad);box-shadow:none}
+.console .cs-bars{max-width:460px}
+.console .cs-party{border-right:none}
+.console .cs-fx{flex:0 1 260px}
+@media (max-width:1500px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .hotbar{gap:4px}
+  .console .cs-who{flex-basis:200px;min-width:170px}
+  .console .cs-bars{min-width:150px}
+  .console .cs-id{flex-basis:200px;min-width:170px}
+  .console .cs-fx{flex-basis:190px;min-width:120px}
+  .console #back{width:46px}
+}
+/* loop 10: the party in the Cell's dock; the console's labels at full width */
+.celldock .partybox{flex:none;padding:8px 10px}
+.partybox .party{max-height:none}
+.partybox .party::before{content:"party  ·  [ ] to step";white-space:pre;margin-bottom:2px}
+.console .cs-who{flex:0 1 250px;min-width:210px}
+.console .ftog{white-space:nowrap}
+.console .cellhd .title{display:none}
+.console .cs-fx .fx{max-height:none}
+.console .cs-fx{justify-content:center}
+@media (max-width:1500px){.console .cs-who{flex-basis:230px;min-width:205px}}
+.console .fleetbar .brand .bn{letter-spacing:.12em}
+.console .who .lvl .clock{font-size:10px}
+.dock .boardlog{flex:0 0 auto;max-height:55%}
+.dock .boardlog .olist{min-height:0;overflow:auto}
+/* loop 11: the composer's words; the phone's composer pinned too */
+.cnote{font:10.5px/1.4 var(--body);color:var(--muted);margin-top:6px}
+.busy+.cnote,.console2.busy .cnote{color:var(--amber)}
+#page[data-tab="messages"] .console2 .cl{display:none}
+.pcompose{position:sticky;bottom:0;z-index:1;background:#0a121d;padding:8px 0 2px}
+.pcompose.busy textarea{opacity:.55}
+#phone .cnote{font-size:11px;padding-bottom:2px}
+/* loop 12: a short tab is a short panel; Live, Logs and Messages keep the full height */
+#page[data-src="body"]{bottom:auto;max-height:calc(100vh - var(--con) - 42px)}
+#page[data-src="body"] .pgscroll{flex:0 1 auto}
+/* loop 13: narrow windows — icon-only slots, so the health keeps its room */
+@media (max-width:1180px){
+  .console .hotbar .slot{width:40px;height:46px;font-size:0;gap:0}
+  .console .hotbar .slot .ic{font-size:15px}
+  .console .hotbar .slot .lb{display:none}
+  .console #back{width:40px;height:46px;font-size:0}
+  .console .cs{padding:0 10px}
+  .console .cs-who{flex-basis:190px;min-width:180px}
+  .console .cs-bars{min-width:130px}
+  .console .cs-id{flex-basis:170px;min-width:150px}
+  .console .cs-id #w-id .spark{display:none}
+  .console .cs-fx{min-width:110px}
+  .console .fleetbar .tiles{gap:1px 10px}
+}
+.celldock .cellquest{max-height:46%}
+.console .cs-tiles{flex:none}
+.console .cs-bars{flex-shrink:1;min-width:120px}
+.console .cs-id .pill{white-space:nowrap}
+@media (max-width:1180px){
+  .console .cs-who{flex-basis:172px;min-width:165px}
+  .console .fleetbar .brand .bn{letter-spacing:.08em}
+  .console .fleetbar .tile .l{font-size:7.5px;letter-spacing:.04em}
+  .console .hb{grid-template-columns:4.1em minmax(30px,1fr) auto;gap:5px}
+  .console .hb b{min-width:0;font-size:9px}
+}
+/* ===== loop 14 (#930): the console as an RTS HUD — map, info, command card =====
+   Three plates docked along the bottom, the side plates standing taller than
+   the middle one, as in the classic real-time strategy consoles. */
+:root{--con:164px;--conmid:120px;--plate:linear-gradient(180deg,rgba(14,24,38,.96),rgba(5,9,15,.97));--plateedge:#2a4862}
+.console,.console.hudf{position:fixed;left:12px;right:12px;bottom:10px;top:auto;height:var(--con);display:none;align-items:flex-end;gap:0;padding:0;z-index:12;background:none;border:none;box-shadow:none;backdrop-filter:none;border-radius:0}
+body.floor #callcon,body.room #cellcon{display:flex}
+.plate{position:relative;background:var(--plate);border:1px solid var(--plateedge);box-shadow:0 -12px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(140,200,255,.08),inset 0 0 0 1px rgba(0,0,0,.5);backdrop-filter:blur(8px)}
+.plate::selection{background:none}
+/* the map */
+.pmap{flex:none;width:clamp(180px,15vw,236px);height:var(--con);border-radius:12px 4px 4px 12px;padding:8px 9px 9px;display:flex;flex-direction:column;gap:5px;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%)}
+.pmap .ph{font:600 8.5px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);display:flex;gap:6px}
+.pmap .ph b{font-weight:500;letter-spacing:.04em;text-transform:none;color:#46566a}
+#callmap{flex:1;width:100%;min-height:0;display:block;border-radius:5px;background:#03070d;box-shadow:inset 0 0 0 1px #14273a;cursor:crosshair}
+.pmap .party{flex:1;min-height:0;align-content:flex-start;max-height:none;overflow:auto;background:#03070d;box-shadow:inset 0 0 0 1px #14273a;border-radius:5px;padding:6px}
+.pmap .party::before{display:none}
+/* the info plate */
+.console .pinfo,.console .pinfo.fleetbar,.console .pinfo.cellframe{position:relative;flex:1;min-width:0;height:var(--conmid);display:flex!important;flex-direction:row;flex-wrap:nowrap;align-items:stretch;margin:0 -1px;padding:10px 6px 10px 4px;border-radius:0;border-left:none;border-right:none;width:auto;background:var(--plate)}
+.console .pinfo::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,rgba(95,214,255,.35),transparent)}
+.console .pinfo .cs:last-of-type{border-right:none}
+/* the command card */
+.pcmd{flex:none;height:var(--con);border-radius:4px 12px 12px 4px;padding:9px 10px 10px;display:flex;align-items:center;clip-path:polygon(14px 0,100% 0,100% 100%,0 100%,0 14px)}
+.console .hotbar.cmdcard{display:grid!important;grid-template-columns:repeat(5,52px);grid-auto-rows:44px;gap:4px;margin:0;padding:0;border:none;background:none;position:static;transform:none}
+.console .cmdcard .slot{width:52px;height:44px;border-radius:6px;font-size:7.5px;gap:1px;align-content:center;padding-top:5px}
+.console .cmdcard .slot .ic{font-size:14px}
+.console .cmdcard .slot kbd{font-size:8px;left:3px;top:1px}
+.console .cmdcard .slot.tog{border-color:#24384c;background:linear-gradient(#0d1827,#070d16)}
+.console .cmdcard .slot.tog .ic{color:#8fb6d4}
+.console .cmdcard .slot.tog[aria-pressed="true"],.console .cmdcard .slot.tog[aria-expanded="true"]{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
+.console .cmdcard .slot.nav .ic{color:#9fdcff}
+.console .cmdcard .lb{font:inherit}
+.console .cmdcard #back{margin:0;align-self:auto;width:52px;height:44px;border-radius:6px;padding-top:5px;font-size:7.5px;letter-spacing:.1em}
+.console .cmdcard #back .ic{font-size:14px}
+.console .cmdcard #back kbd{left:3px;top:1px;font-size:8px}
+/* the Cell's portrait */
+.console .portrait{position:relative;flex:none;width:96px;margin:0 8px 0 6px;border-radius:7px;overflow:hidden;box-shadow:0 0 0 1px var(--plateedge),0 0 18px rgba(0,0,0,.6) inset;background:#03070d}
+.console .portrait canvas{width:100%;height:100%;display:block}
+.console .portrait .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);pointer-events:none}
+.console .portrait::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 14px rgba(0,0,0,.8);pointer-events:none}
+.console .cs-id{border-left:none;flex:0 1 210px;min-width:150px}
+.console .cs-who{flex:0 1 230px;min-width:180px}
+/* the filters open upward from the info plate */
+.console .pinfo .filters{bottom:calc(100% + 52px)}
+/* the dock and the panel end above the tall plates */
+.dock,.sidebar.dock{bottom:calc(var(--con) + 22px)}
+#page{bottom:calc(var(--con) + 22px)}
+#page[data-src="body"]{max-height:calc(100vh - var(--con) - 38px)}
+body.floor .squads,body.floor.paged .squads{bottom:calc(var(--con) + 22px)}
+body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20px)}
+.jobbar,body.floor .jobbar,body.paged .jobbar,body.floor.paged .jobbar{bottom:calc(var(--con) + 20px)}
+@media (max-width:1500px){
+  .console .cmdcard .slot,.console .cmdcard #back{width:46px}
+  .console .hotbar.cmdcard{grid-template-columns:repeat(5,46px)}
+  .console .portrait{width:84px}
+}
+@media (max-width:1180px){
+  :root{--con:150px;--conmid:112px}
+  .console .cmdcard .slot,.console .cmdcard #back{width:40px;height:40px;font-size:0}
+  .console .hotbar.cmdcard{grid-template-columns:repeat(5,40px);grid-auto-rows:40px}
+  .pmap{width:150px}
+  .console .portrait{display:none}
+}
+/* loop 15: a small party reads as a roster: vendor chip, role, state rail */
+.pm s{display:none}
+.pmap .party.named{display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start}
+.pmap .party.named .pm{width:auto;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 4px;font-size:11px;min-width:0}
+.pmap .party.named .pm b{margin:0;width:16px;height:16px;flex:none;display:grid;place-items:center;border-radius:4px;background:color-mix(in srgb,var(--vc) 20%,#060b13);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--vc) 45%,transparent)}
+.pmap .party.named .pm s{display:block;text-decoration:none;font:500 9.5px var(--mono);color:#b8c7d8;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pmap .party.named .pm i{left:auto;right:5px;top:50%;bottom:auto;width:5px;height:5px;margin-top:-2.5px;border-radius:50%}
+.pmap .party.named .pm.on s{color:#fff}
+@media (max-width:1180px){
+  .pmap .party.named{display:flex;flex-wrap:wrap;gap:4px}
+  .pmap .party.named .pm{width:32px;height:32px;padding:0;justify-content:center}
+  .pmap .party.named .pm b{width:auto;height:auto;background:none;box-shadow:none;margin-top:-3px}
+  .pmap .party.named .pm s{display:none}
+  .pmap .party.named .pm i{left:4px;right:4px;top:auto;bottom:3px;width:auto;height:3px;margin:0;border-radius:2px}
+}
+/* the Call's who column: the condition chip and the demo badge share one row */
+.console .cs-who{flex-direction:row;flex-wrap:wrap;align-content:center;gap:6px 6px}
+.console .cs-who .who{flex:0 0 100%}
+.console .cs-who #roomfx{flex:none;width:auto;height:auto;margin:0;flex-wrap:nowrap}
+.console .cs-who #roomfx:empty{display:none}
+.console .cs-who .framefoot{flex:1 1 0;width:auto;min-width:0}
+/* loop 15: the Cell's production bar — what it is on now, against its usual session */
+.cellframe .now{display:grid;gap:4px;margin:0 0 7px;min-width:0}
+.cellframe .now .nl{display:flex;align-items:baseline;gap:7px;min-width:0;font:500 10px var(--mono);color:#cfe0f0}
+.cellframe .now .nl b{font:600 8.5px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);flex:none}
+.cellframe .now .nl span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cellframe .now .nl span.dim{color:var(--muted)}
+.cellframe .now .nl em{font-style:normal;color:var(--muted);flex:none;font-size:9.5px}
+.cellframe .now .nl em.long{color:var(--amber)}
+.cellframe .now .nb{height:6px;border-radius:2px;background:#0b1522;box-shadow:inset 0 0 0 1px #1c2b3f;overflow:hidden}
+.cellframe .now .nb i{display:block;height:100%;background:linear-gradient(90deg,#c98a1e,var(--amber));box-shadow:0 0 8px rgba(247,189,78,.5);transition:width .9s linear}
+.cellframe .now .nb.long i{background:repeating-linear-gradient(135deg,var(--amber) 0 6px,#c98a1e 6px 12px)}
+.cellframe .now .nb.off i{width:0}
+.cellframe .now .nl{flex-wrap:wrap;row-gap:2px}
+.cellframe .now .nl em{margin-left:auto}
+.cellframe .now .nl span{order:3;flex:0 0 100%;font-size:10.5px}
+.console .cellframe .cs-fx{flex:1 1 240px;min-width:190px;max-width:320px}
+.console .pinfo.cellframe{left:auto;top:auto;width:auto}
+/* the Cell dock's lists scroll under a soft fade instead of cutting a row in half */
+.celldock .cellquest,.celldock .cellrecent{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#1d3a52 transparent}
+.celldock .cellquest::after,.celldock .cellrecent::after{content:"";position:sticky;bottom:-12px;flex:none;height:24px;margin:-24px -12px -12px;background:linear-gradient(rgba(6,11,19,0),rgb(6,11,19) 85%);pointer-events:none}
 
 </style>
 </head>
@@ -656,32 +957,67 @@ body.floor.paged .jobbar{left:16px}
        as a quest log top right, the activity feed between them, the hotbar at
        the bottom, and the panel a tab opens on the right. -->
 
-  <!-- The room frame. It keeps the class `fleetbar`: the canvas byline is laid
-       out below every visible child of it (floorHeaderY). -->
-  <!-- The Call's sidebar (#930): the room frame, the board and the feed in one
-       column, so the seats take the full height of the screen. -->
-  <aside class="sidebar" id="callside">
-  <div class="fleetbar hudf brk" id="roomframe">
-    <div class="who">
-      <div class="av rav">◆</div>
-      <div class="brand"><span class="bn">FLEET FLOOR</span><span class="rp">heavy-duty/crew</span><!--
-        The host's fleets (#814): this page's fleet, and every other one on the
-        host. Switching opens that fleet's own page (/f/<id>/). Hidden until a
-        collector answers. --><select id="fleetsel" class="fleetsel" aria-label="fleet" style="display:none"></select></div>
-      <div class="lvl"><span class="clock" id="clock">--:--:--</span><b id="roomruns">—</b></div>
+  <!-- The Call's dock (#930): the board as a quest log, then the activity
+       feed, on the right. A tab opens in its place; Esc brings it back. -->
+  <aside class="sidebar dock" id="callside">
+  <div class="hudf brk quest boardlog" id="boardlog">
+    <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
+    <div class="olist" id="opslist"></div>
+  </div>
+  <!-- The activity feed: the last events, newest first. -->
+  <div class="feedtop hudf" id="feedtop">
+    <div class="qh">Activity</div>
+    <div class="stream" id="stream"></div>
+  </div>
+  </aside>
+
+  <!-- Focus (F): the members not on stage, most urgent first. -->
+  <div class="focusstrip" id="focusstrip"></div>
+
+  <!-- Past sixteen seats, the roster as squads by role (#930). -->
+  <div class="squads" id="squads"></div>
+
+  <!-- The floor's one running job (#815), host-wide: what the CLI is doing
+       right now, in every tab on every fleet, with a spinner while it runs and
+       its exit status after. Painted by paintJobBar(). -->
+  <div class="jobbar" id="jobbar" role="status" aria-live="polite" style="display:none"></div>
+
+  <!-- The floor with no console on it (#204). Populated by syncEmptyFloor();
+       hidden in DEMO and whenever a console is drawn. -->
+  <div class="emptyfloor" id="emptyfloor"></div>
+
+  <!-- The Call's console (#930), docked along the bottom as an RTS HUD in
+       three plates: the map (every seat, the view's window over them; a click
+       opens a seat or scrolls to it), the fleet's health (the host's bars, its
+       conditions, the counts), and the command card (tabs 1–5, actions
+       S X N U D, the floor's toggles). In view whether a tab is open or not.
+       The room frame keeps the class `fleetbar`: the DOM owns the brand and
+       the counts, the canvas byline only the version (floorHeaderY). -->
+  <div class="console" id="callcon">
+  <div class="plate pmap brk">
+    <div class="ph">map <b id="mapsub"></b></div>
+    <canvas id="callmap" aria-label="the seats, as a map"></canvas>
+  </div>
+  <div class="plate pinfo fleetbar" id="roomframe">
+    <div class="cs cs-who">
+      <div class="who">
+        <div class="av rav">◆</div>
+        <div class="brand"><span class="bn">FLEET FLOOR</span><span class="rp">heavy-duty/crew</span><!--
+          The host's fleets (#814): this page's fleet, and every other one on the
+          host. Switching opens that fleet's own page (/f/<id>/). Hidden until a
+          collector answers. --><select id="fleetsel" class="fleetsel" aria-label="fleet" style="display:none"></select></div>
+        <div class="lvl"><span class="clock" id="clock">--:--:--</span><b id="roomruns">—</b></div>
+      </div>
+      <div class="fx" id="roomfx"></div>
+      <div class="framefoot">
+        <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). States, active ops, metrics &amp; activity are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
+        <!-- Result of the last operator action, and the reason a live page stopped
+             being live. Empty in DEMO mode. -->
+        <span class="livestat" id="livestat"></span>
+      </div>
     </div>
-    <div class="bars" id="hostbars"></div>
-    <div class="fx" id="roomfx"></div>
-    <div class="tiles" id="tiles"></div>
-    <div class="framefoot">
-      <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). States, active ops, metrics &amp; activity are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
-      <button class="ftog" id="ftog" aria-expanded="false" title="Filter the seats by state or role">filter ▾</button>
-      <button class="ftog" id="gridtog" aria-pressed="false" style="display:none" title="Past sixteen seats: squads by role, or every seat as a tile (G)">grid</button>
-      <button class="ftog" id="focustog" aria-pressed="false" title="Focus — the working members on stage, the rest in a strip (F)">focus</button>
-      <!-- Result of the last operator action, and the reason a live page stopped
-           being live. Empty in DEMO mode. -->
-      <span class="livestat" id="livestat"></span>
-    </div>
+    <div class="cs cs-bars"><div class="bars" id="hostbars"></div></div>
+    <div class="cs cs-tiles"><div class="tiles" id="tiles"></div></div>
     <!-- A fleet-wide action's progress (#766): boxes done of boxes asked. -->
     <span class="actprog" id="actprog" role="progressbar" aria-label="fleet action progress"><i></i></span>
     <div class="filters" id="filters">
@@ -702,51 +1038,25 @@ body.floor.paged .jobbar{left:16px}
       <button class="fchip" data-f="role" data-v="triage">Triage</button>
     </div>
   </div>
-
-  <!-- The board, as a quest log: who is doing what right now (the active
-       operations), then what is queued. -->
-  <div class="hudf brk quest boardlog" id="boardlog">
-    <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
-    <div class="olist" id="opslist"></div>
-  </div>
-  <!-- The activity feed: the last few events, newest first, fading. -->
-  <div class="feedtop hudf" id="feedtop">
-    <div class="qh">Activity</div>
-    <div class="stream" id="stream"></div>
-  </div>
-
-  </aside>
-
-  <!-- Focus (F): the members not on stage, most urgent first. -->
-  <div class="focusstrip" id="focusstrip"></div>
-
-  <!-- Past sixteen seats, the roster as squads by role (#930). -->
-  <div class="squads" id="squads"></div>
-
-  <!-- The floor's one running job (#815), host-wide: what the CLI is doing
-       right now, in every tab on every fleet, with a spinner while it runs and
-       its exit status after. Painted by paintJobBar(). -->
-  <div class="jobbar" id="jobbar" role="status" aria-live="polite" style="display:none"></div>
-
-  <!-- The floor with no console on it (#204). Populated by syncEmptyFloor();
-       hidden in DEMO and whenever a console is drawn. -->
-  <div class="emptyfloor" id="emptyfloor"></div>
-
-  <!-- The Call's hotbar: the fleet's tabs on the left, keyed by number, and its
-       global actions on the right, keyed by letter. -->
-  <div class="hotbar" id="callbar" role="toolbar" aria-label="fleet">
+  <!-- The command card: tabs by number, actions by letter, toggles below. -->
+  <div class="plate pcmd brk">
+  <div class="hotbar cmdcard" id="callbar" role="toolbar" aria-label="fleet">
     <button class="slot" id="g-roster" data-tab="members" data-key="1" title="Crew — the seats, add a member (1)"><kbd>1</kbd><span class="ic">☰</span>Crew</button>
     <button class="slot" id="g-reg" data-tab="repositories" data-key="2" title="Repositories — work, notify, the review panel (2)"><kbd>2</kbd><span class="ic">⛁</span>Repos</button>
     <button class="slot" id="g-creds" data-tab="credentials" data-key="3" title="Vault — the engine's App, the pool, the radio (3)"><kbd>3</kbd><span class="ic">◇</span>Vault</button>
     <button class="slot" id="g-host" data-tab="host" data-key="4" title="Host — the machine's room, every box against it (4)"><kbd>4</kbd><span class="ic">▣</span>Host</button>
     <button class="slot" id="g-jobs" data-tab="jobs" data-key="5" title="Jobs — the running one, its plan, the recent ones (5)"><kbd>5</kbd><span class="ic">↻</span>Jobs</button>
-    <span class="gap"></span>
     <button class="slot act gbtn" id="g-start" data-key="s" title="Start all — every roster box (S)"><kbd>S</kbd><span class="ic">▶</span>Start</button>
     <button class="slot act gbtn danger" id="g-stop" data-key="x" title="Stop all (X)"><kbd>X</kbd><span class="ic">■</span>Stop</button>
     <button class="slot act gbtn" id="g-wake" data-key="n" title="Wake silent — the boxes that should be ticking and are not (N)"><kbd>N</kbd><span class="ic">◈</span>Wake</button><!--
       The CLI's own verbs as jobs (#815): Up shows `crew up --dry-run`'s plan
       and runs it when confirmed; Down is `crew down`. One job at a time on
       the host. --><button class="slot act gbtn" id="g-up" data-key="u" data-job="up" data-tip="crew up — its plan is shown first"><kbd>U</kbd><span class="ic">▲</span>Up</button><button class="slot act gbtn danger" id="g-down" data-key="d" data-job="down" data-tip="crew down — drains and stops this fleet's boxes"><kbd>D</kbd><span class="ic">▼</span>Down</button>
+    <button class="slot tog" id="ftog" aria-expanded="false" title="Filter the seats by state or role"><span class="ic">⧩</span><span class="lb">Filter</span></button>
+    <button class="slot tog" id="focustog" aria-pressed="false" title="Focus — the working members on stage, the rest in a strip (F)"><kbd>F</kbd><span class="ic">◎</span><span class="lb">Focus</span></button>
+    <button class="slot tog" id="gridtog" aria-pressed="false" style="display:none" title="Past sixteen seats: squads by role, or every seat as a tile (G)"><kbd>G</kbd><span class="ic">▦</span><span class="lb">grid</span></button>
+  </div>
+  </div>
   </div>
 
   <!-- The fleet's time metrics: shown on the Jobs tab. -->
@@ -757,18 +1067,15 @@ body.floor.paged .jobbar{left:16px}
     </div>
   </div>
 
-  <!-- ===================== THE CELL (one member's HUD, #930) ===================== -->
-  <div class="hudf brk cellframe" id="cellframe">
-    <div class="cellhd">
-      <button id="back" title="Back to the Call (Esc)">◀ Call</button>
-      <span class="title"><span class="sub" id="sub">claude · builder quarters</span><span class="sub version" id="room-version">version unavailable</span></span>
-      <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). Vitals, queue, sessions &amp; metrics are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
-    </div>
-    <div class="wpanel" id="w-id"></div>
-    <div class="bars" id="w-bars"></div>
-    <div class="fx" id="w-fx"></div>
-  </div>
-  <div class="hudf brk quest cellquest" id="cellquest"></div>
+  <!-- ===================== THE CELL (one member's HUD, #930) =====================
+       The room's art fills the stage; its console along the bottom carries the
+       member's health (its frame, vitals as bars, status effects) beside the
+       hotbar, always in view; the dock on the right is its quest log and its
+       recent sessions, and a tab opens in its place. -->
+  <aside class="dock celldock" id="celldock">
+    <div class="hudf brk quest cellquest" id="cellquest"></div>
+    <div class="hudf quest cellrecent" id="cellrecent"></div>
+  </aside>
   <div class="foot">
     <span id="fl">claude-builder · sector-7</span>
     <span class="r" id="modelabel">WORKING</span>
@@ -793,12 +1100,34 @@ body.floor.paged .jobbar{left:16px}
       <div class="console2" id="console2">
         <div class="cl" id="c-target">▸ MESSAGE UNIT</div>
         <div class="crow"><textarea id="c-in" rows="2" placeholder="Send a prompt to the agent…" autocomplete="off"></textarea><button class="abtn" id="c-send">Send</button></div>
+        <div class="cnote" id="c-note"></div>
       </div>
     </div>
   </div>
 
 
-  <div class="hotbar" id="cellbar" role="toolbar" aria-label="member">
+  <!-- The Cell's console: the party as its map, the member (a live portrait,
+       its frame, vitals as bars, status effects), and its command card. -->
+  <div class="console cellcon" id="cellcon">
+  <div class="plate pmap brk">
+    <div class="ph">party <b>[ ] to step</b></div>
+    <div class="party" id="cellparty"></div>
+  </div>
+  <div class="plate pinfo cellframe" id="cellframe">
+    <div class="portrait"><canvas id="cellportrait" aria-hidden="true"></canvas><i class="scan"></i></div>
+    <div class="cs cs-id"><div class="wpanel" id="w-id"></div></div>
+    <div class="cs cs-bars"><div class="bars" id="w-bars"></div></div>
+    <div class="cs cs-fx">
+      <div class="cellhd">
+        <span class="title"><span class="sub" id="sub">claude · builder quarters</span><span class="sub version" id="room-version">version unavailable</span></span>
+        <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). Vitals, queue, sessions &amp; metrics are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
+      </div>
+      <div class="now" id="w-now"></div>
+      <div class="fx" id="w-fx"></div>
+    </div>
+  </div>
+  <div class="plate pcmd brk">
+  <div class="hotbar cmdcard" id="cellbar" role="toolbar" aria-label="member">
     <button class="slot" data-tab="live" data-key="1" title="Live — the session, its metrics and vitals (1)"><kbd>1</kbd><span class="ic">◉</span>Live</button>
     <button class="slot" data-tab="health" data-key="2" title="Health — the last 24 hours (2)"><kbd>2</kbd><span class="ic">♥</span>Health</button>
     <button class="slot" data-tab="size" data-key="3" title="Size — its box's cpu, memory and disk (3)"><kbd>3</kbd><span class="ic">▣</span>Size</button>
@@ -806,10 +1135,14 @@ body.floor.paged .jobbar{left:16px}
     <button class="slot" data-tab="scope" data-key="5" title="Scope — the repositories it watches (5)"><kbd>5</kbd><span class="ic">◎</span>Scope</button>
     <button class="slot" data-tab="settings" data-key="6" title="Settings — lifecycle, roles, model (6)"><kbd>6</kbd><span class="ic">⚙</span>Settings</button>
     <button class="slot" id="a-logs" data-tab="logs" data-key="7" title="Logs — its sessions and their transcripts (7)"><kbd>7</kbd><span class="ic">▤</span>Logs</button>
-    <span class="gap"></span>
     <button class="slot act act2" id="a-pause" data-key="p" title="Pause or resume (P)"><kbd>P</kbd><span class="ic">❚❚</span><span class="lb">Pause</span></button>
     <button class="slot act act2" id="a-restart" data-key="r" title="Restart (R)"><kbd>R</kbd><span class="ic">↻</span>Restart</button>
     <button class="slot act" id="a-msg" data-tab="messages" data-key="m" title="Messages — send one, read its reply (M)"><kbd>M</kbd><span class="ic">✉</span>Msg</button>
+    <button class="slot nav" id="back" title="Back to the Call (Esc)"><kbd>esc</kbd><span class="ic">◀</span><span class="lb">Call</span></button>
+    <button class="slot nav" id="a-prev" data-key="[" title="The previous member ([)"><kbd>[</kbd><span class="ic">‹</span><span class="lb">Prev</span></button>
+    <button class="slot nav" id="a-next" data-key="]" title="The next member (])"><kbd>]</kbd><span class="ic">›</span><span class="lb">Next</span></button>
+  </div>
+  </div>
   </div>
 </div>
 <script>
@@ -2045,8 +2378,8 @@ function floorGrid(){
      a few, a grid, then compact tiles — and the overflow, past what fits at
      200px, is vertical. */
   var mX=seatLeft(), mT=floorHeaderY()+16, gap=18;
-  var right=document.body.classList.contains("paged")?panelPx()+32:26;
-  var availW=Math.max(240,VW-mX-right), availH=Math.max(180,VH-mT-104-(FOCUS?54:0));
+  var right=rightPx();
+  var availW=Math.max(240,VW-mX-right), availH=Math.max(180,(CONTOP||VH-118)-14-mT-(FOCUS?40:0));
   var n=Math.max(1,seatOrder().length+(seatShown()?1:0)), cols=1, tw=0, last=0, fits=[];
   /* The largest tile that fits every seat on screen, at most 640px wide; if
      none fits at 300px, the most columns that keep 300px, and the rows scroll. */
@@ -2068,7 +2401,8 @@ function floorGrid(){
   /* centred in the room the HUD leaves */
   mX=Math.max(mX,Math.floor(mX+(availW-(cols*tw+(cols-1)*gap))/2));
   return {mX:mX,mT:mT,gap:gap,cols:cols,tw:tw,th:th,rows:rows,n:n,
-          totalH:mT+rows*th+(rows-1)*gap+120};
+          /* the bottom pad is the console's own height: the last row scrolls clear of it */
+          totalH:mT+rows*th+(rows-1)*gap+(CONTOP?VH-CONTOP:118)+14};
 }
 function drawFloor(t){
   camFills=0;   // portrait refresh budget for THIS frame
@@ -2281,11 +2615,7 @@ function floorHeaderY(){
   return 30;
 }
 /* Where the seats begin: right of the sidebar, when it is drawn. */
-function seatLeft(){
-  var sd=document.getElementById("callside");
-  if(sd&&getComputedStyle(sd).display!=="none"){var r=sd.getBoundingClientRect();if(r.width>0)return Math.ceil(r.right)+22;}
-  return 26;
-}
+function seatLeft(){return 26;}
 function drawAlertBadge(cx,cy,u,cw){
   var a=alertOf(u);if(!a)return;
   X.save();
@@ -2958,7 +3288,7 @@ function applyBusy(){
   setBusy(document.getElementById("a-pause"),!!bb,a==="pause"||a==="resume");
   setBusy(document.getElementById("a-restart"),!!bb,a==="restart");
   setBusy(document.getElementById("c-send"),!!bb,a==="message");
-  var ci=document.getElementById("c-in");if(ci)ci.disabled=!!bb;
+  composerState();
   setBusy(document.getElementById("ac-restart"),!!bb,a==="restart");
   setBusy(document.getElementById("ac-force"),!!bb,a==="force-stop");
   [].forEach.call(document.querySelectorAll("#w-queue .pw"),function(b){
@@ -7630,16 +7960,29 @@ var VW=0,VH=0,dpr=1,dstX=0,dstY=0,dstW=0,dstH=0;
 function resize(){dpr=Math.min(2,window.devicePixelRatio||1);VW=window.innerWidth;VH=window.innerHeight;cv.width=Math.floor(VW*dpr);cv.height=Math.floor(VH*dpr);X.setTransform(dpr,0,0,dpr,0,0);var s=Math.min(VW/DW,VH/DH);dstW=DW*s;dstH=DH*s;dstX=(VW-dstW)/2;dstY=(VH-dstH)/2;}
 window.addEventListener("resize",resize);
 function tintTo(dst,src,r,g,b){var c=dst.getContext("2d");c.globalCompositeOperation="source-over";c.globalAlpha=1;c.filter="none";c.clearRect(0,0,DW,DH);c.drawImage(src,0,0);c.globalCompositeOperation="multiply";c.fillStyle="rgb("+r+","+g+","+b+")";c.fillRect(0,0,DW,DH);c.globalCompositeOperation="source-over";}
-var SHIFT=0;
-function dstX0v(){return dstX+SHIFT;}
-function blit(){X.imageSmoothingEnabled=true;X.fillStyle="#000";X.fillRect(0,0,VW,VH);
-  /* The room slides left while a tab is open, so the member stays in view
-     beside the panel (#930); eased per frame, pinned under reduced motion. */
-  var want=document.body.classList.contains("paged")?-Math.round(panelPx()/2):0;
-  SHIFT=reduced?want:SHIFT+(want-SHIFT)*0.16;if(Math.abs(want-SHIFT)<0.5)SHIFT=want;
-  var dstX0=dstX;dstX=dstX0+SHIFT;
+/* The room's art on the stage (#930): as tall as the stage above the
+   console, no wider than the window, centred left of the dock or the panel
+   — the overflow runs under the dock's glass. Eased when a tab opens or
+   closes, pinned under reduced motion. */
+var ROOMSET=false;
+function roomRect(){
+  var top=(ARTTOP||CONTOP||VH-118)+10,sw=Math.max(240,VW-rightPx());
+  var s=Math.min(top/DH,VW*1.12/DW),w=DW*s,h=DH*s;
+  var x=(sw-w)/2;x=Math.min(0,Math.max(VW-w,x));if(w<=sw)x=(sw-w)/2;
+  return {x:x,y:Math.max(0,(top-h)/2),w:w,h:h};
+}
+function dstX0v(){return dstX;}
+function blit(){X.imageSmoothingEnabled=true;X.fillStyle="#02050a";X.fillRect(0,0,VW,VH);
+  var R=roomRect(),k=reduced||!ROOMSET?1:0.16;ROOMSET=true;
+  dstX+=(R.x-dstX)*k;dstY+=(R.y-dstY)*k;dstW+=(R.w-dstW)*k;dstH+=(R.h-dstH)*k;
+  if(Math.abs(R.x-dstX)<0.5&&Math.abs(R.w-dstW)<0.5){dstX=R.x;dstY=R.y;dstW=R.w;dstH=R.h;}
+  var dstX0=dstX;
   if(MODE==="target"){var dx=1.1;tintTo(tintR,comp,255,0,0);tintTo(tintG,comp,0,255,0);tintTo(tintB,comp,0,0,255);X.globalCompositeOperation="lighter";X.drawImage(tintG,dstX,dstY,dstW,dstH);X.drawImage(tintR,dstX+dx,dstY,dstW,dstH);X.drawImage(tintB,dstX-dx,dstY,dstW,dstH);X.globalCompositeOperation="source-over";}
   else{X.drawImage(comp,dstX,dstY,dstW,dstH);}
+  /* the art's edges fade into the stage, not cut against it */
+  var fe=X.createLinearGradient(0,dstY+dstH-60,0,dstY+dstH);fe.addColorStop(0,"rgba(2,5,10,0)");fe.addColorStop(1,"rgba(2,5,10,1)");X.fillStyle=fe;X.fillRect(dstX,dstY+dstH-60,dstW,61);
+  if(dstX>1){var fl=X.createLinearGradient(dstX,0,dstX+40,0);fl.addColorStop(0,"rgba(2,5,10,1)");fl.addColorStop(1,"rgba(2,5,10,0)");X.fillStyle=fl;X.fillRect(dstX-1,dstY,41,dstH);
+    var fr=X.createLinearGradient(dstX+dstW-40,0,dstX+dstW,0);fr.addColorStop(0,"rgba(2,5,10,0)");fr.addColorStop(1,"rgba(2,5,10,1)");X.fillStyle=fr;X.fillRect(dstX+dstW-40,dstY,41,dstH);}
   dstX=dstX0;}
 var lastT=0;
 /* dev/whiteboard.html boots the whole app — that is the point of it, the
@@ -7649,7 +7992,7 @@ var lastT=0;
    not once a cell renders rooms: the map's tiles would queue behind the hidden
    view's. FLOORDEV.pause stops the painting, not the page. */
 var devPaused=false;
-function frame(ms){var t=ms/1000,dt=Math.min(0.05,(ms-lastT)/1000)||0.016;lastT=ms;if(!devPaused){syncHudTop();syncProps();if(VIEW==="floor"){drawFloor(t);}else{drawTarget(t,dt);blit();if(STATE==="asleep"||STATE==="held")asleepVeil();}}requestAnimationFrame(frame);}
+function frame(ms){var t=ms/1000,dt=Math.min(0.05,(ms-lastT)/1000)||0.016;lastT=ms;if(!devPaused){syncHudTop();syncProps();if(VIEW==="floor"){ROOMSET=false;drawFloor(t);drawMiniMap();}else{drawTarget(t,dt);blit();drawPortrait(t);if(STATE==="asleep"||STATE==="held")asleepVeil();}}requestAnimationFrame(frame);}
 /* ASLEEP (#875) in the room: the art draws the unit at rest (it is neither
    working nor lost), and this dims the cell and says why — the calm reading of
    a box the host tick stopped and will wake on work. Never SIGNAL LOST. */
@@ -7694,7 +8037,7 @@ function sceneClass(){
   var b=document.body.classList;
   b.toggle("floor",VIEW==="floor");b.toggle("room",VIEW==="room");
   b.toggle("squadded",squadMode());
-  var gt=document.getElementById("gridtog");if(gt){gt.style.display=ROSTER.length>SQUAD_AT?"":"none";gt.textContent=GRIDFORCE?"squads":"grid";gt.setAttribute("aria-pressed",String(GRIDFORCE));}
+  var gt=document.getElementById("gridtog");if(gt){gt.style.display=ROSTER.length>SQUAD_AT?"":"none";var gl=gt.querySelector(".lb");if(gl)gl.textContent=GRIDFORCE?"squads":"grid";else gt.textContent=GRIDFORCE?"squads":"grid";gt.setAttribute("aria-pressed",String(GRIDFORCE));}
   if(VIEW!=="room")b.remove("msgopen");
 }
 function panelPx(){return Math.min(560,Math.round(VW*0.41));}
@@ -7721,6 +8064,13 @@ function paintStrip(){
   rest.sort(function(a,b){var x=ROSTER[a],y=ROSTER[b];return (alertOf(x)?-1:rank[fleetState(x)])-(alertOf(y)?-1:rank[fleetState(y)]);});
   el.innerHTML=rest.map(function(i){var u=ROSTER[i],st=fleetState(u),c=VENDORCOL(u.agent);
     return '<button class="chipu" data-i="'+i+'" style="--sc:'+stateDot(st)+'"><span class="cav" style="color:'+c+';box-shadow:inset 0 0 0 1px '+hexA(c,0.5)+'">'+esc(u.agent[0].toUpperCase())+'</span>'+esc(UNITID(u))+'<i></i></button>';}).join('');
+}
+/* The party: one portrait per member, its state as the bar under it; the
+   member on screen marked. Painted on both consoles. */
+function paintParty(){
+  var cur=VIEW==="room"?BOX:"",h=ROSTER.map(function(u,i){var st=fleetState(u),id=UNITID(u);
+    return '<button class="pm'+(id===cur?' on':'')+(SEL===i&&!cur?' sel':'')+'" data-i="'+i+'" title="'+esc(id)+' · '+esc(st)+'" style="--sc:'+stateDot(st)+';--vc:'+VENDORCOL(u.agent)+'"><b>'+esc(u.agent[0].toUpperCase())+'</b><s>'+esc(id.indexOf(u.agent+"-")===0?id.slice(u.agent.length+1):id)+'</s><i></i></button>';}).join('');
+  ["callparty","cellparty"].forEach(function(id){var el=document.getElementById(id);if(el&&el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;el.classList.toggle("dense",ROSTER.length>16);el.classList.toggle("named",ROSTER.length<=8);}});
 }
 /* hbar LABEL FRAC TEXT COLOUR [CLS] — one segmented bar. FRAC null draws an
    empty track: a bar for a reading the box did not give is not a zero. */
@@ -7765,10 +8115,29 @@ function paintCallHUD(){
   document.getElementById("roomruns").textContent=runs+" runs today";
   var rp=document.querySelector("#roomframe .rp");if(rp)rp.textContent=(LIVE?(homeFleet()||"fleet"):"demo fleet")+" · "+(LIVE?DECLARED:ROSTER.length)+" seats";
   var host=document.getElementById("g-host");if(host)host.classList.toggle("alert",pend>0);
-  sceneClass();paintSquads();paintStrip();paintPhone();
+  sceneClass();paintSquads();paintStrip();paintPhone();paintParty();
   pollHost(false);
 }
 /* ---- the Cell's frame, effects and quest log ---- */
+/* paintNow D — the info plate's production bar: what the member is on now,
+   how long it has run against its usual session (the median of its recent
+   ones), and the state word when nothing is claimed. */
+function sessionNorm(d){
+  var ds=(d.sessions||[]).map(function(x){return +x.dur||0;}).filter(function(n){return n>0;}).sort(function(a,b){return a-b;});
+  return ds.length?ds[Math.floor(ds.length/2)]:1800;
+}
+function paintNow(d){
+  var el=document.getElementById("w-now");if(!el)return;
+  var work=STATE==="working"&&d.cur,h;
+  if(work){
+    var run=Math.max(0,Math.floor(Date.now()/1000)-d.cur.start),norm=sessionNorm(d),f=Math.min(1,run/norm),long=run>norm*1.5;
+    h='<div class="nl"><b>now</b><span>'+esc(d.kind)+' '+esc(d.cur.key)+'</span><em id="n-el"'+(long?' class="long" title="past one and a half times its usual session"':'')+'>'+fmtDur(run)+' / ~'+fmtDur(norm)+'</em></div><div class="nb'+(long?' long':'')+'"><i style="width:'+Math.round(f*100)+'%"></i></div>';
+  }else{
+    var w=STATE==="offline"?"no signal":STATE==="held"?"held":STATE==="asleep"?"asleep":d.paused?"paused":"idle · nothing claimed";
+    h='<div class="nl"><b>now</b><span class="dim">'+esc(w)+'</span></div><div class="nb off"><i></i></div>';
+  }
+  if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;}
+}
 function paintCellHUD(){
   if(VIEW!=="room")return;
   var d=dataOf(BOX,ROOM),v=(d.vitals&&d.vitals.fields)||{},off=STATE==="offline",h="";
@@ -7802,6 +8171,8 @@ function paintCellHUD(){
     fx+=ef(off?"bad":"buff",off?"signal lost":"gh ✓")+(off?"":ef("buff",AGENT+" ✓")+ef("buff","engine current"));
   }
   document.getElementById("w-fx").innerHTML=fx;
+  paintNow(d);
+  paintParty();
   /* its quest log: what it is doing, what is next, what it just did */
   var q="",work=STATE==="working"&&d.cur;
   if(work)q+='<div class="qi active"><i>▶</i><span class="qt">'+esc(d.kind)+' '+esc(d.cur.key)+'<small>session <span id="q-el">'+fmtDur(Math.floor(Date.now()/1000)-d.cur.start)+'</span></small></span></div>';
@@ -7810,10 +8181,20 @@ function paintCellHUD(){
   else if(STATE==="asleep")q+='<div class="qi wait"><i>z</i><span class="qt">asleep<small>the host tick wakes it on work</small></span></div>';
   else q+='<div class="qi wait"><i>○</i><span class="qt">nothing claimed<small>awaiting the next tick</small></span></div>';
   msgList(BOX).filter(function(e){return e.state==="working"||e.state==="sending";}).forEach(function(e){q+='<div class="qi active"><i>✉</i><span class="qt">your message<small>'+esc(e.prompt.slice(0,60))+' · Messages (M)</small></span></div>';});
-  (d.queue||[]).slice(0,3).forEach(function(x){q+='<div class="qi"><i>◆</i><span class="qt">'+(x.repo?esc(x.repo)+' ':'')+(/^\d+$/.test(x.key)?'#':'')+esc(x.key)+'<small>queued</small></span></div>';});
-  var last=(d.sessions||[])[0];
+  (d.queue||[]).slice(0,6).forEach(function(x){q+='<div class="qi"><i>◆</i><span class="qt">'+(x.repo?esc(x.repo)+' ':'')+(/^\d+$/.test(x.key)?'#':'')+esc(x.key)+'<small>queued</small></span></div>';});
+  var last=null;
   if(last)q+='<div class="qi done"><i>✓</i><span class="qt">'+(last.kind==="operator"?'answered a message · '+esc(last.out||""):esc(last.kind)+' '+esc(last.key||"")+' · '+esc(last.acted==="no"?"no-op":last.out||""))+'</span></div>';
   document.getElementById("cellquest").innerHTML='<div class="qh">Quest log <b>· '+((work?1:0)+(d.queue||[]).length)+'</b><small>'+esc(UNIT())+'</small></div>'+q;
+  /* its recent sessions, newest first: the Cell's own activity feed */
+  var rc="",ses=(d.sessions||[]).slice(0,10);
+  ses.forEach(function(x,i){
+    var cls=sessionClass(x),bad=cls==="cr"||cls==="terminal",noop=cls==="noop";
+    var what=x.kind==="operator"?"answered a message":esc(x.kind)+(x.key?' '+esc(x.key):'');
+    var ago=x.ago>=60?Math.floor(x.ago/60)+"h ago":(x.ago||0)+"m ago";
+    rc+='<div class="qi'+(bad?' bad':noop?' noop':'')+'"'+(x.log?' data-session="'+i+'" role="button" tabindex="0" title="the transcript, in Logs (7)"':'')+'><i>'+(bad?'✕':noop?'·':'✓')+'</i><span class="qt">'+what+'<small>'+esc(noop?"no-op":(x.out||""))+(x.dur?' · '+fmtDur(x.dur):'')+'</small></span><span class="ago">'+ago+'</span></div>';
+  });
+  var rcEl=document.getElementById("cellrecent");
+  if(rcEl)rcEl.innerHTML='<div class="qh">Recent <b>· '+(d.today||0)+' today</b><small>'+(LIVE?'from its duty log':'placeholder sessions')+'</small></div>'+(rc||'<div class="qi empty">no sessions yet</div>');
   /* the hotbar's dots: what needs the operator, on the tab that fixes it */
   var bar=document.getElementById("cellbar");
   var dot={size:!!(hbx&&hbx.pending),logins:LIVE&&(d.gh==="missing"||d.vendor==="missing"||!!(d.authfail&&d.authfail.length)),settings:LIVE&&d.integrity==="modified"};
@@ -7841,7 +8222,20 @@ document.getElementById("ftog").addEventListener("click",function(){
 function setFocus(on){FOCUS=on;SEL=-1;var b=document.getElementById("focustog");if(b){b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));}paintStrip();}
 document.getElementById("focustog").addEventListener("click",function(){setFocus(!FOCUS);});
 document.getElementById("gridtog").addEventListener("click",function(){setGrid(!GRIDFORCE);});
+/* The Cell's command card steps through the roster, the tab kept. */
+function stepMember(dir){
+  if(VIEW!=="room"||ROSTER.length<2)return;
+  var i=cellIndex(BOX);i=(i+dir+ROSTER.length)%ROSTER.length;
+  var t=PAGE.tab&&document.body.classList.contains("paged")?"/"+PAGE.tab:"";
+  nav("#/m/"+encodeURIComponent(UNITID(ROSTER[i]))+t);
+}
+document.getElementById("a-prev").addEventListener("click",function(){stepMember(-1);});
+document.getElementById("a-next").addEventListener("click",function(){stepMember(1);});
+["callparty","cellparty"].forEach(function(id){var pe=document.getElementById(id);if(pe)pe.addEventListener("click",function(e){var b=e.target.closest("[data-i]");if(!b)return;var i=+b.dataset.i,u=ROSTER[i];if(!u)return;
+  if(VIEW==="room"){var t=PAGE.tab&&document.body.classList.contains("paged")?"/"+PAGE.tab:"";nav("#/m/"+encodeURIComponent(UNITID(u))+t);}else focusUnit(i);});});
 document.getElementById("focusstrip").addEventListener("click",function(e){var b=e.target.closest("[data-i]");if(b)focusUnit(+b.dataset.i);});
+document.getElementById("cellrecent").addEventListener("click",function(e){var r=e.target.closest("[data-session]");if(!r||VIEW!=="room")return;var x=(dataOf(BOX,ROOM).sessions||[])[+r.dataset.session];if(x&&x.log)openLogs(BOX,x.log,x);});
+document.getElementById("cellrecent").addEventListener("keydown",function(e){if(e.key!=="Enter"&&e.key!==" ")return;var r=e.target.closest("[data-session]");if(r){e.preventDefault();r.click();}});
 document.getElementById("opslist").addEventListener("click",function(e){var q=e.target.closest("[data-box]");if(q){var i=cellIndex(q.dataset.box);if(i>=0)focusUnit(i);}});
 /* ---- keys: the scene in front answers ---- */
 document.addEventListener("keydown",function(e){
@@ -7975,7 +8369,7 @@ function paintPhone(){
       el.innerHTML='<div class="pbar2"><button data-ph="back">◀</button><b>'+esc(UNIT())+'</b><span class="ppill" id="ppill"></span></div>'
         +'<div class="plist"><div id="ptop"></div>'
         +'<div class="pcard"><div class="qh">Messages</div><div class="pthread" id="pthread"></div>'
-        +'<div class="pcompose"><textarea id="pc-in" rows="2" placeholder="'+(LIVE?'Message '+esc(UNIT())+'…':'Messaging needs a served page')+'"'+(LIVE?'':' disabled')+'></textarea><button data-ph="send"'+(LIVE?'':' disabled')+'>Send</button></div></div>'
+        +'<div class="pcompose"><textarea id="pc-in" rows="2" placeholder="'+(LIVE?'Message '+esc(UNIT())+'…':'Messaging needs a served page')+'"'+(LIVE?'':' disabled')+'></textarea><button data-ph="send"'+(LIVE?'':' disabled')+'>Send</button></div><div class="cnote" id="pc-note"></div></div>'
         +'<div class="pcard quest" id="pquest"></div>'
         +'<p class="pnote2">Size, logins, scope and settings open on the desktop floor.</p></div>';
     }
@@ -8021,22 +8415,85 @@ var PROPS={
 var PROPS_AT="";
 function syncProps(){
   var el=document.getElementById("props");
-  if(!el){el=document.createElement("div");el.id="props";document.getElementById("stage").insertBefore(el,document.getElementById("cellframe"));
+  if(!el){el=document.createElement("div");el.id="props";document.getElementById("stage").insertBefore(el,document.getElementById("celldock"));
     el.addEventListener("click",function(e){var b=e.target.closest("[data-prop]");if(b)openTab(b.dataset.prop);});}
-  var key=VIEW+"|"+ROOM+"|"+Math.round(dstX+SHIFT)+"|"+Math.round(dstY)+"|"+Math.round(dstW);
+  var key=VIEW+"|"+ROOM+"|"+Math.round(dstX)+"|"+Math.round(dstY)+"|"+Math.round(dstW);
   if(key===PROPS_AT)return;PROPS_AT=key;
-  el.style.left=(dstX+SHIFT)+"px";el.style.top=dstY+"px";el.style.width=dstW+"px";el.style.height=dstH+"px";
+  el.style.left=dstX+"px";el.style.top=dstY+"px";el.style.width=dstW+"px";el.style.height=dstH+"px";
   el.innerHTML=VIEW!=="room"?"":(PROPS[ROOM]||[]).map(function(p){
     return '<button class="hot" data-prop="'+p[4]+'" data-label="'+esc(p[5])+'" aria-label="'+esc(p[5])+'" style="left:'+(p[0]/DW*100)+'%;top:'+(p[1]/DH*100)+'%;width:'+(p[2]/DW*100)+'%;height:'+(p[3]/DH*100)+'%"></button>';}).join('');
 }
 /* ---- the top of the scene: below whichever top frame is taller ---- */
 function syncHudTop(){
-  var ids=VIEW==="room"?["cellquest"]:[],b=0;
-  ids.forEach(function(id){var e=document.getElementById(id);if(e&&getComputedStyle(e).display!=="none")b=Math.max(b,e.getBoundingClientRect().bottom);});
-  var v=VIEW==="room"?Math.round(Math.max(120,b+12))+"px":"16px";
-  if(v!==HUDTOP){HUDTOP=v;document.documentElement.style.setProperty("--hudtop",v);}
+  /* The console's top edge, once a frame: the seats and the room's art end
+     above it (#930). */
+  var c=document.getElementById(VIEW==="room"?"cellcon":"callcon"),r=c&&c.getBoundingClientRect();
+  CONTOP=r&&r.height?r.top:VH-14;
+  var m=c&&c.querySelector(".pinfo"),q=m&&m.getBoundingClientRect();
+  ARTTOP=q&&q.height?q.top:CONTOP;
 }
-setInterval(function(){if(VIEW==="room"){var e=document.getElementById("q-el"),d=dataOf(BOX,ROOM);if(e&&d.cur)e.textContent=fmtDur(Math.floor(Date.now()/1000)-d.cur.start);}},1000);
+var CONTOP=0,ARTTOP=0;
+/* ---- the console's map (the Call) and portrait (the Cell), #930 ----
+   The map: every seat at its place on the floor, coloured by its state, and
+   the window the screen shows over them; a click opens a seat, or scrolls the
+   floor to where it lands. Past sixteen seats, squads: the roster by role. */
+var MAPGEO=null,MAP_N=0;
+function drawMiniMap(){
+  var c=document.getElementById("callmap");if(!c||VIEW!=="floor")return;
+  if((MAP_N++)%3)return;
+  var W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+  var pw=Math.round(W*dpr),ph=Math.round(H*dpr);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;}
+  var m=c.getContext("2d");m.setTransform(dpr,0,0,dpr,0,0);m.clearRect(0,0,W,H);
+  m.strokeStyle="rgba(95,214,255,0.06)";m.lineWidth=1;for(var gx=0;gx<W;gx+=12){m.beginPath();m.moveTo(gx+.5,0);m.lineTo(gx+.5,H);m.stroke();}for(var gy=0;gy<H;gy+=12){m.beginPath();m.moveTo(0,gy+.5);m.lineTo(W,gy+.5);m.stroke();}
+  var hits=[],order=seatOrder();
+  var cell=function(x,y,w,h,i){
+    if(i<0){m.setLineDash([2,2]);m.strokeStyle="rgba(95,214,255,0.4)";m.strokeRect(x+.5,y+.5,w-1,h-1);m.setLineDash([]);hits.push({x:x,y:y,w:w,h:h,i:-1});return;}
+    var u=ROSTER[i],col=stateDot(fleetState(u)),on=matchesFloorFilter(u);
+    m.globalAlpha=on?1:0.25;m.fillStyle=col;m.globalAlpha*=0.28;m.fillRect(x,y,w,h);m.globalAlpha=on?1:0.25;
+    m.fillStyle=col;m.fillRect(x,y+h-Math.max(2,h*0.12),w,Math.max(2,h*0.12));
+    m.strokeStyle=SEL===i?"#f7bd4e":hexA(col,0.7);m.lineWidth=SEL===i?1.5:1;m.strokeRect(x+.5,y+.5,w-1,h-1);
+    if(alertOf(u)){m.fillStyle="#ff5147";m.beginPath();m.arc(x+w-3,y+3,2.2,0,7);m.fill();}
+    m.globalAlpha=1;hits.push({x:x,y:y,w:w,h:h,i:i});
+  };
+  if(squadMode()){
+    var n=ROSTER.length,cols=Math.ceil(Math.sqrt(n*W/H)),rows=Math.ceil(n/cols),sz=Math.min((W-8)/cols,(H-8)/rows);
+    var ord=ROSTER.map(function(u,i){return i;}).sort(function(a,b){return String(ROSTER[a].room).localeCompare(String(ROSTER[b].room))||a-b;});
+    var ox=(W-cols*sz)/2,oy=(H-rows*sz)/2;
+    ord.forEach(function(i,k){cell(ox+(k%cols)*sz+1,oy+Math.floor(k/cols)*sz+1,sz-2,sz-2,i);});
+    MAPGEO={hits:hits};return;
+  }
+  var G=floorGrid(),ww=G.cols*(G.tw+G.gap)-G.gap,wh=G.rows*(G.th+G.gap)-G.gap,visH=Math.max(1,(CONTOP||VH)-G.mT);
+  var worldH=Math.max(wh,visH),s=Math.min((W-10)/ww,(H-10)/worldH),ox=(W-ww*s)/2,oy=(H-worldH*s)/2;
+  for(var k=0;k<G.n;k++){var col=k%G.cols,row=Math.floor(k/G.cols),i=k<order.length?order[k]:-1;
+    cell(ox+col*(G.tw+G.gap)*s,oy+row*(G.th+G.gap)*s,G.tw*s,G.th*s,i);}
+  if(wh>visH+2){m.strokeStyle="rgba(219,230,242,0.75)";m.lineWidth=1;m.strokeRect(ox-3.5,oy+floorCam*s+.5,ww*s+7,visH*s-1);}
+  MAPGEO={hits:hits,s:s,oy:oy,visH:visH};
+}
+(function(){var c=document.getElementById("callmap");if(!c)return;
+  c.addEventListener("click",function(e){if(!MAPGEO)return;var r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    for(var k=0;k<MAPGEO.hits.length;k++){var h=MAPGEO.hits[k];if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h){if(h.i<0)nav("#/members");else focusUnit(h.i);return;}}
+    if(MAPGEO.s)floorCamTarget=Math.max(0,(y-MAPGEO.oy)/MAPGEO.s-MAPGEO.visH/2);});
+  c.addEventListener("mousemove",function(e){if(!MAPGEO)return;var r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,t="";
+    MAPGEO.hits.forEach(function(h){if(x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h)t=h.i<0?"an empty seat — add a member":UNITID(ROSTER[h.i])+" · "+fleetState(ROSTER[h.i]);});
+    c.title=t;c.style.cursor=t?"pointer":"crosshair";});
+})();
+/* The portrait: the member's own camera feed, the same still its seat shows,
+   with the seat's slow bob. */
+function drawPortrait(t){
+  var c=document.getElementById("cellportrait");if(!c||VIEW!=="room")return;
+  var W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+  var pw=Math.round(W*dpr),ph=Math.round(H*dpr);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph;}
+  var ci=cellIndex(BOX),u=ROSTER[ci];if(!u)return;
+  var m=c.getContext("2d");m.setTransform(1,0,0,1,0,0);
+  m.drawImage(camBG(u.room,pw,ph),0,0,pw,ph);
+  var sf=camFills;camFills=0;var st=camStill(t,u,pw,ph);camFills=sf;
+  if(st&&st.ok){var bob=Math.sin(t*1.7+strPhase(BOX)*6)*1.2*dpr;m.drawImage(st.cv,0,bob,pw,ph);}
+  if(u.state==="offline"){m.fillStyle="rgba(40,0,6,0.45)";m.fillRect(0,0,pw,ph);}
+}
+/* The dock's width and the panel's: the CSS's --dock and --panelw. */
+function dockPx(){return Math.min(380,Math.max(300,Math.round(VW*0.25)));}
+function rightPx(){return (document.body.classList.contains("paged")?panelPx():dockPx())+32;}
+setInterval(function(){if(VIEW==="room"){var e=document.getElementById("q-el"),d=dataOf(BOX,ROOM);if(e&&d.cur)e.textContent=fmtDur(Math.floor(Date.now()/1000)-d.cur.start);if(d.cur&&document.getElementById("n-el"))paintNow(d);}},1000);
 /* ---- command-center wiring ---- */
 buildTiles();buildOps();
 for(var _sd=0;_sd<6;_sd++)tickerEvent();
@@ -8477,6 +8934,7 @@ function pageRoute(){
   PAGE.route=r.route;PAGE.box=r.box;PAGE.tab=r.tab;
   paintHotbars();paintPhone();
   var panes=document.getElementById("pgpanes");
+  if(r.route)el.dataset.tab=r.tab;else el.removeAttribute("data-tab");
   if(!r.route){
     /* Leaving a page forgets what was typed into a secret field. */
     [].forEach.call(el.querySelectorAll('input[type="password"],textarea'),function(i){i.value="";});
@@ -9409,6 +9867,8 @@ function sendMsg(src){
   var inp=src||document.getElementById("c-in"),v=inp.value.trim();if(!v)return;
   var box=BOX;
   if(STATE==="offline"){setStatus("cannot message "+box+" — it is not running",true);return;}
+  /* One message at a time (#930): the next waits for this one's reply. */
+  if(msgPending(box))return;
   /* Busy keeps the prompt where it was typed: refused here, nothing is lost. */
   if(boxBusy(box))return act("box:"+box,"message",{});
   inp.value="";
@@ -9423,6 +9883,29 @@ function sendMsg(src){
     if(r&&r.ok&&m){e.log=m[1].split("/").pop();e.state="working";}
     else{e.state="failed";e.reply=replyWhy(r);}
     msgSave(box);paintThread();
+  });
+}
+/* A message still out: sending, or its session not yet reported ended. One
+   whose session the poll has not reported in MSG_LOST is given up on — its
+   reply, if any, is in Logs — so a lost session never locks the composer. */
+var MSG_LOST=30*60*1000;
+function msgPending(box){
+  return msgList(box).some(function(e){return e.state==="sending"||(e.state==="working"&&Date.now()-e.at<MSG_LOST);});
+}
+/* The composer, desktop and phone: off while a message is out, while the box
+   is busy or stopped, and on a page that is not served; the line under it
+   says which. */
+function composerState(){
+  if(VIEW!=="room")return;
+  var pend=LIVE&&msgPending(BOX),bb=LIVE&&boxBusy(BOX),off=STATE==="offline";
+  var why=!LIVE?"Messaging needs a served page — run: crew floor":pend?UNIT()+" is answering — one message at a time; the next opens when its reply lands":bb?"busy: "+(bb.action||"an action")+" — the composer opens when it finishes":off?UNIT()+" is not running — Start it to message it":"";
+  [["c-in","c-send","console2","c-note"],["pc-in",null,null,"pc-note"]].forEach(function(ids){
+    var inp=document.getElementById(ids[0]);if(!inp)return;
+    var dis=!!why;inp.disabled=dis;
+    inp.placeholder=dis&&LIVE?(pend?"waiting for the reply…":"…"):LIVE?"Message "+UNIT()+"…":"Messaging needs a served page";
+    var btn=ids[1]?document.getElementById(ids[1]):inp.parentNode.querySelector('[data-ph="send"]');if(btn)btn.disabled=dis;
+    var box=ids[2]?document.getElementById(ids[2]):inp.closest(".pcompose");if(box)box.classList.toggle("busy",pend);
+    var n=document.getElementById(ids[3]);if(n)n.textContent=why||(ids[1]?"Enter sends · Shift+Enter for a new line · one message at a time":"one message at a time");
   });
 }
 var MSGS={};
@@ -9460,7 +9943,8 @@ function threadHTML(box){
 var MSGFULL={};
 function paintThread(){
   var t=document.getElementById("msgthread");
-  if(t&&VIEW==="room"){var atEnd=t.scrollHeight-t.scrollTop-t.clientHeight<40;t.innerHTML=threadHTML(BOX);if(atEnd)t.scrollTop=t.scrollHeight;}
+  if(t&&VIEW==="room"){var atEnd=!t.dataset.box||t.dataset.box!==BOX||t.scrollHeight-t.scrollTop-t.clientHeight<60;t.dataset.box=BOX;t.innerHTML=threadHTML(BOX);if(atEnd)t.scrollTop=t.scrollHeight;}
+  composerState();
   var pt=document.getElementById("pthread");if(pt&&VIEW==="room"){pt.innerHTML=threadHTML(BOX);pt.scrollTop=pt.scrollHeight;}
 }
 /* On each poll: a waiting message whose session the poll now reports ended
@@ -9473,6 +9957,7 @@ function msgPoll(){
       if(e.state!=="working"||!e.log)return;
       var s=ses.filter(function(x){return x.log===e.log;})[0];
       if(s){e.state="done";msgSave(box);msgFetch(box,e.log);}
+      else if(Date.now()-e.at>=MSG_LOST){e.state="failed";e.reply="no reply reported in 30 minutes — its session may still be in Logs (7)";msgSave(box);}
     });
   });
   paintThread();

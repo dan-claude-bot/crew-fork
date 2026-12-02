@@ -22,33 +22,34 @@ dependency-free `index.html` — no build tools, no network, no external assets 
 
 ### The HUD (#930)
 
-Both levels are a game HUD at rest over their canvas. **The Call** (the
-floor) gives the seats the full height of the screen, with a sidebar on the
-left that steps aside while a tab is open. The sidebar holds:
+Both levels are an RTS HUD over their canvas: a **console** docked along the
+bottom, and a **dock** on the right. The console is three plates, and it stays
+put whatever is open, so health is always in view:
 
-- the **room frame**: the fleet and its switcher, the machine's
-  CPU, memory and pool as segmented bars, the fleet's **status effects**
-  (silent, limited, disarmed, resize pending…), the state counters, and the
-  filter, focus and grid toggles;
-- the **board** as a quest log: who is doing what, then what is queued;
-- the **activity** feed, newest first, starting from the last sessions the fleet carries.
+- the **map** (left): on the Call, every seat as a square coloured by state,
+  with the scrolled window outlined, and a click opens a seat; on the Cell,
+  the **party**, every member by role, with `[` `]` to step;
+- the **info plate** (middle): on the Call, the fleet and its switcher, the
+  clock, the fleet's **status effects** (silent, limited, disarmed, resize
+  pending…), the machine's CPU, memory and pool as segmented bars, and the
+  state counters; on the Cell, the member's portrait, name and state, its
+  vitals as bars, what it is on **now** against its usual session length,
+  and its status effects (logins, engine integrity, model, pending resize,
+  paused, stuck…);
+- the **command card** (right): the tabs and actions by key, as below.
 
-A **hotbar** runs along the bottom.
+The dock holds, on the Call, the **board** (who is doing what, then what is
+queued) and the **activity** feed, newest first; on the Cell, the member's
+**quest log** and its **recent** sessions (a click opens the transcript).
 
 The seats lay themselves out by count: a gallery, then a grid, then smaller
 tiles that scroll; past sixteen, **squads** by role, with the grid one toggle
 away. An empty seat adds a member. **Focus** puts the working members on stage
-and the rest in a strip.
+and the rest in a strip. On the Cell, the room's **props** are shortcuts into
+their tabs.
 
-**The Cell** (the console) frames the room with:
-
-- the member's frame, top left: its vitals as bars and its status effects
-  (logins, engine integrity, model, pending resize, paused, stuck…);
-- its quest log, top right;
-- its hotbar;
-- the room's **props** as shortcuts into their tabs.
-
-A tab opens in the **panel** on the right, over the scene, which stays live.
+A tab opens in the **panel** on the right, in place of the dock, over the
+scene, which stays live.
 Every tab is an address:
 
 | Keys | The Call | The Cell |
@@ -266,7 +267,11 @@ minutes before `run_session`'s own timeout resolves it.
   A message starts a real one-shot session of that box's own vendor CLI, logged
   to `duty/logs/` and marked in `duty.log` like any other session. The prompt
   travels as **stdin bytes** and is read from a file inside the box, so it never
-  enters a shell command line.
+  enters a shell command line. The Messages tab is a chat: the thread scrolls
+  above a composer pinned to the bottom, and it takes **one message at a time**
+  — the composer locks, and says why, while a reply is pending (or the box is
+  busy, offline, or the page is not live); a reply that has not come in 30
+  minutes is marked failed and the composer frees.
 - **Nothing is installed in a box**, no box egress is needed, and a box that is
   stopped or wedged fails its probe and is reported — rather than silently
   queueing commands nobody drains.
@@ -528,7 +533,7 @@ fleet-floor/
   index.html        # built, self-contained — this is what runs
   build.sh          # sh concatenator, no deps
   src/style.css     # command-center + cinematic-room styles
-  src/body.html     # DOM: canvas, the HUD's frames, hotbars, quest logs, panes
+  src/body.html     # DOM: canvas, the consoles, docks, quest logs, panes
   src/app.js        # canvas render engine (robots/rooms/states), floor, console,
                     #   the live/demo switch, and the demo feed
   server/floor.py   # the collector: serves the page, polls the fleet, applies actions
