@@ -41,6 +41,12 @@ const ok = (name, cond, detail = '') => {
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForTimeout(3500);
     ok('churn: page starts LIVE', (await page.locator('.demo-badge.live').count()) > 0);
+    /* Past sixteen seats the Call shows squads (#930): ask for the grid of
+       seats, the way an operator does, so the cells below exist. */
+    if (await page.locator('#gridtog').isVisible().catch(() => false)
+        && (await page.locator('#gridtog').getAttribute('aria-pressed')) !== 'true') {
+      await page.click('#gridtog'); await page.waitForTimeout(400);
+    }
 
     // Stand in the first cell's console — where the first cell IS comes from
     // the floor's own layout hook, not a re-derivation of its constants.

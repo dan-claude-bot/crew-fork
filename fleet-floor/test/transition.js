@@ -74,6 +74,12 @@ const ok = (name, cond, detail = '') => {
      polling every few seconds the two can be one poll apart — the race this
      test kept losing by one cell (ff-idle for ff-working). Wait for the page's
      snapshot to hold the target, then click where the page put it. */
+  /* Past sixteen seats the Call shows squads (#930): ask for the grid of
+     seats, the way an operator does, so the cells below exist. */
+  if (await page.locator('#gridtog').isVisible().catch(() => false)
+      && (await page.locator('#gridtog').getAttribute('aria-pressed')) !== 'true') {
+    await page.click('#gridtog'); await page.waitForTimeout(400);
+  }
   let g = await page.evaluate(() => window.FLOORDEV.grid());
   for (let i = 0; i < 40 && !g.cell.some((cl) => cl.box === target); i++) {
     await page.waitForTimeout(500);

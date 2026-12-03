@@ -180,6 +180,36 @@ if want workspaces; then
   running="$(for b in $BOXES; do box info "$b" --json 2>/dev/null | grep -c '"running"\|"Running"'; done | awk '$1>0{c++} END{print c+0}')"
   t "workspaces: the second fleet's tick counts the round's running boxes" 1 \
     "$(grep -c "^  host: 0 running in this fleet, $running in the host's other fleets" <<<"$OUT")"
+  # The floor is the HUD (#930), and a member's Messages tab reads a reply back:
+  # a message from the floor runs one session of the box's own CLI, the poll
+  # reports that session ended (matched by the log the message named), and the
+  # reply reads back over /api/logs, the way the page reads it. Only a real box
+  # runs the session, which is why these rows are the drill's: the suite's stub
+  # can say the message started and nothing after.
+  PAGE_HTML="$(api GET /f/default/ | bodyof)"
+  t "workspaces: the served page is the HUD — the Call's and the Cell's hotbars (#930)" "1 1" \
+    "$(grep -c 'id="callbar"' <<<"$PAGE_HTML") $(grep -c 'id="cellbar"' <<<"$PAGE_HTML")"
+  MSG_BOX="$(api GET /f/default/api/fleet | bodyof | jf "next((u['box'] for u in d['units'] if u.get('hired')=='yes' and u.get('state') in ('idle','working')), '')")"
+  if [ -z "$MSG_BOX" ]; then
+    skip "workspaces: a message from the floor reads its reply back (#930)" "no round box is running and hired"
+  else
+    R="$(post POST /f/default/api/command "{\"action\":\"message\",\"box\":\"$MSG_BOX\",\"prompt\":\"Reply with the single word PONG and nothing else.\"}")"
+    MSG_LOG="$(bodyof <<<"$R" | jf "d['results'][0]['out']" | sed -n 's/^session started; log .*\/\([^/]*\.log\)$/\1/p')"
+    t "workspaces: a message from the floor starts a session on $MSG_BOX, naming its log (#930)" "200 1" \
+      "$(codeof <<<"$R") $([ -n "$MSG_LOG" ] && echo 1 || echo 0)"
+    MSG_OUT=""
+    if [ -n "$MSG_LOG" ]; then
+      for _ in $(seq 1 180); do
+        MSG_OUT="$(api GET /f/default/api/fleet | bodyof | jf "next((s.get('out') or '?' for u in d['units'] if u['box']=='$MSG_BOX' for s in (u.get('sessions') or []) if s.get('kind')=='operator' and s.get('log')=='$MSG_LOG'), '')")"
+        [ -n "$MSG_OUT" ] && break
+        sleep 5
+      done
+    fi
+    t "workspaces: ...the poll reports that session ended, ok" ok "${MSG_OUT:-not ended in 15m}"
+    MSG_REPLY="$( [ -n "$MSG_LOG" ] && api GET "/f/default/api/logs?box=$MSG_BOX&file=$MSG_LOG" | bodyof)"
+    t "workspaces: ...and its reply reads back from the floor" 1 "$(grep -ci 'pong' <<<"$MSG_REPLY" | awk '{print ($1>0)}')"
+    [ "$MSG_OUT" = ok ] || printf '%s\n' "$MSG_REPLY" | tail -8 | sed 's/^/  reply: /'
+  fi
 fi
 
 if want floor-provision; then

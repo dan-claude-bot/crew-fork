@@ -1,7 +1,7 @@
 # Fleet Floor
 
 A live-ops view of the `heavy-duty/crew` fleet. Two levels in one self-contained,
-dependency-free `index.html` — no build tools, no network, no external assets:
+dependency-free `index.html` — no build tools, no network, no external assets (its three faces, Chakra Petch and IBM Plex Sans and Mono, are inlined by `build.sh` from `src/fonts/`, SIL Open Font License):
 
 - **God-view floor** — the fleet as a **conference call**: a vertically
   scrolling grid, one **webcam tile per box**. Each unit faces the camera in
@@ -9,19 +9,61 @@ dependency-free `index.html` — no build tools, no network, no external assets:
   reviewer / triage), under an AR overlay of the facts an operator scans for:
   state, uptime, **idle time over the last 24h**, queue depth, signal, a
   **heartbeat trace** that flatlines with the box, the open session's timer and
-  a live **caption** naming the work item being handled. Up top: live counts,
-  **state/role filters**, and fleet **time metrics**; along the bottom:
-  **active operations**, and a **fleet activity** stream. The portrait in each
+  a live **caption** naming the work item being handled, and a **party-frame
+  bar** chosen by its state (a run's progress, its disk, or its signal). The portrait in each
   tile is a **deterministic still** — built once per (unit, state, size) at a
   per-unit canonical time, on a supersampled sprite pass so every vendor lands
   at the same effective resolution — animated at composite time by a sub-pixel
   bob in the sprite's own rhythm, with a rare **glitch grammar** (displaced
   slices, chroma splits, block smears) carrying the webcam fiction. Motion is
   continuous; lag is performed, never rendered by accident (#226).
-- **Agent console** — click any unit to zoom into its full room. The robot is
-  framed by an operator console: identity, vitals (box health, uptime, cron, repo),
-  work queue, **access** links, a live **current-session** timer, **time metrics**,
-  and **session history** — plus a message box and Pause / Restart / Power controls.
+- **Agent console** — click any unit to zoom into its full room, framed as the
+  member's own HUD.
+
+### The HUD (#930)
+
+Both levels are an RTS HUD over their canvas: a **console** docked along the
+bottom, and a **dock** on the right. The console is three plates, and it stays
+put whatever is open, so health is always in view:
+
+- the **map** (left): on the Call, every seat as a square coloured by state,
+  with the scrolled window outlined, and a click opens a seat; on the Cell,
+  the **party**, every member by role, with `[` `]` to step;
+- the **info plate** (middle): on the Call, the fleet and its switcher, the
+  clock, the fleet's **status effects** (silent, limited, disarmed, resize
+  pending…), the machine's CPU, memory and pool as segmented bars, and the
+  state counters; on the Cell, the member's portrait, name and state, its
+  vitals as bars, what it is on **now** against its usual session length,
+  and its status effects (logins, engine integrity, model, pending resize,
+  paused, stuck…);
+- the **command card** (right): the tabs and actions by key, as below.
+
+The dock holds, on the Call, the **board** (who is doing what, then what is
+queued) and the **activity** feed, newest first; on the Cell, the member's
+**quest log** and its **recent** sessions (a click opens the transcript).
+
+The seats lay themselves out by count: a gallery, then a grid, then smaller
+tiles that scroll; past sixteen, **squads** by role, with the grid one toggle
+away. An empty seat adds a member. **Focus** puts the working members on stage
+and the rest in a strip. On the Cell, the room's **props** are shortcuts into
+their tabs.
+
+A tab opens in the **panel** on the right, in place of the dock, over the
+scene, which stays live.
+Every tab is an address:
+
+| Keys | The Call | The Cell |
+|------|----------|----------|
+| `1`–`5` / `1`–`7` | Crew `#/members`, Repositories `#/repositories`, Vault `#/credentials`, Host `#/host`, Jobs `#/jobs` | Live, Health, Size, Logins, Scope, Settings, Logs — `#/m/<box>/<tab>` |
+| letters | `S` Start all, `X` Stop all, `N` Wake silent, `U` Up, `D` Down | `P` Pause/Resume, `R` Restart, `M` Message |
+| moving | `←` `→` pick a seat, `Enter` opens it, `F` focus, `G` grid or squads | `[` `]` previous / next member |
+| `Esc` | closes the panel | closes the panel, then back to the Call |
+
+`#/m/<box>` is the Cell itself, and #870's `#/member/<box>` opens its
+Settings. On a phone (under ~700px) the same page is a simpler list: every
+member with its bar and state, the board, Start all / Stop all, and for one
+member its bars, effects, quest log and Pause / Stop / Restart / Logs. Sizes,
+logins, the vault and repositories stay on the desktop, and the phone says so.
 
 The four vendors render as distinct units — **claude** an armored humanoid,
 **codex** a 6-legged spider, **grok** a floating astronaut, **kimi** a hovering
@@ -225,7 +267,11 @@ minutes before `run_session`'s own timeout resolves it.
   A message starts a real one-shot session of that box's own vendor CLI, logged
   to `duty/logs/` and marked in `duty.log` like any other session. The prompt
   travels as **stdin bytes** and is read from a file inside the box, so it never
-  enters a shell command line.
+  enters a shell command line. The Messages tab is a chat: the thread scrolls
+  above a composer pinned to the bottom, and it takes **one message at a time**
+  — the composer locks, and says why, while a reply is pending (or the box is
+  busy, offline, or the page is not live); a reply that has not come in 30
+  minutes is marked failed and the composer frees.
 - **Nothing is installed in a box**, no box egress is needed, and a box that is
   stopped or wedged fails its probe and is reported — rather than silently
   queueing commands nobody drains.
@@ -487,7 +533,7 @@ fleet-floor/
   index.html        # built, self-contained — this is what runs
   build.sh          # sh concatenator, no deps
   src/style.css     # command-center + cinematic-room styles
-  src/body.html     # DOM: canvas, fleet bar, ops bar, agent rails, console
+  src/body.html     # DOM: canvas, the consoles, docks, quest logs, panes
   src/app.js        # canvas render engine (robots/rooms/states), floor, console,
                     #   the live/demo switch, and the demo feed
   server/floor.py   # the collector: serves the page, polls the fleet, applies actions

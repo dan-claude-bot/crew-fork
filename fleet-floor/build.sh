@@ -3,12 +3,27 @@
 # No build tools, no network, no external assets — just concatenation.
 set -eu
 cd "$(dirname "$0")"
+# The HUD's three faces (#930), inlined so the page stays one file with no
+# network: Chakra Petch for display, IBM Plex Sans and Mono for text — Latin
+# subsets, SIL Open Font License (src/fonts/OFL-*.txt).
+fonts() {
+  for f in src/fonts/*.woff2; do
+    n="$(basename "$f" .woff2)"; w="${n##*-}"; fam="${n%-*}"
+    case "$fam" in
+      chakra-petch) fam="Chakra Petch" ;; ibm-plex-sans) fam="IBM Plex Sans" ;; ibm-plex-mono) fam="IBM Plex Mono" ;;
+    esac
+    printf "@font-face{font-family:'%s';font-weight:%s;font-style:normal;font-display:swap;src:url(data:font/woff2;base64," "$fam" "$w"
+    base64 <"$f" | tr -d '\n'
+    printf ") format('woff2')}\n"
+  done
+}
 {
   printf '<!doctype html>\n<html lang="en">\n<head>\n'
   printf '<meta charset="utf-8">\n'
   printf '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
   printf '<title>Fleet Floor</title>\n'
   printf '<style>\n'
+  fonts
   cat src/style.css
   printf '\n</style>\n</head>\n<body>\n'
   cat src/body.html

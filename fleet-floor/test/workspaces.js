@@ -88,7 +88,7 @@ const stubLines = () => (fs.existsSync(STUB_LOG) ? fs.readFileSync(STUB_LOG, 'ut
   await b.goBack();
   await b.waitForSelector('#pagebody .mcard', { state: 'visible' });
   ok('pages: the back button returns to Members', /#\/members$/.test(b.url()), b.url());
-  await b.click('#page .pgtabs a[data-tab=""]');
+  await b.click('#pgx');
   await b.waitForSelector('#page', { state: 'hidden' });
 
   // Create shows its plan first; nothing but the dry run has run.

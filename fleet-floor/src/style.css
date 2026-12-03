@@ -327,3 +327,606 @@ input.woff{color:#5a6a80}
 .hbar{display:inline-block;width:120px;height:8px;border:1px solid var(--line,#555);vertical-align:middle;border-radius:2px;overflow:hidden}
 .hbar i{display:block;height:100%}
 .pend{color:var(--warn,#c90)}
+/* ===================== THE HUD (#930) =====================
+   Two scenes, each a HUD at rest over its canvas: frames with segmented bars
+   and status effects, a quest log, a hotbar keyed by number (tabs) and letter
+   (actions), and a panel the tabs open on the right. Every rule below places
+   or dresses the chrome; the widgets inside keep their own styles above. */
+:root{--glass:rgba(6,11,19,.74);--glass-hi:rgba(8,16,27,.9);--hline:#17293a;--hline2:#24425c;
+  --amber:#f7bd4e;--ok:#5fce9b;--warn:#f0a23b;--bad:#ff5147;--violet:#c98bff;--muted:#6f8299;--hudtop:190px;--panelw:min(560px,41vw)}
+.hudf{position:fixed;z-index:9;pointer-events:auto;background:var(--glass);border:1px solid var(--hline);border-radius:10px;backdrop-filter:blur(8px);padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.brk::before,.brk::after{content:"";position:absolute;width:10px;height:10px;border:1.5px solid var(--cyan);opacity:.75;pointer-events:none}
+.brk::before{left:-1px;top:-1px;border-right:none;border-bottom:none;border-radius:10px 0 0 0}
+.brk::after{right:-1px;bottom:-1px;border-left:none;border-top:none;border-radius:0 0 10px 0}
+.hudf .who{display:flex;gap:10px;align-items:center}
+.hudf .av.rav{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;flex:none;color:var(--cyan);background:#0b1e2b;box-shadow:inset 0 0 0 1px #1d5772;font-weight:700;font-size:16px}
+.hudf .lvl{margin-left:auto;text-align:right;font-size:9px;color:var(--muted);letter-spacing:.08em;white-space:nowrap}
+.hudf .lvl b{display:block;font-size:12px;color:#dbe6f2;letter-spacing:.04em}
+/* segmented bars */
+.bars{display:grid;gap:5px;margin-top:9px}
+.bars:empty{display:none}
+.hb{display:grid;grid-template-columns:4.4em 1fr auto;gap:7px;align-items:center;font-size:9px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.hb .tr{height:8px;border-radius:2px;background:#0b1522;overflow:hidden;box-shadow:inset 0 0 0 1px #1c2b3f;position:relative;display:block}
+.hb .tr i{display:block;height:100%;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 55%,white));box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent);position:relative;transition:width .6s}
+.hb .tr i::after{content:"";position:absolute;right:0;top:0;bottom:0;width:2px;background:#fff;opacity:.7}
+.hb .tr::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8.6%,rgba(3,6,11,.6) 8.6% 10%)}
+.hb .tr.ghost i{background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--c) 70%,transparent) 0 3px,transparent 3px 6px);box-shadow:none}
+.hb .tr.none i{width:0!important}
+.hb b{color:#dbe6f2;font-weight:500;min-width:5em;text-align:right;letter-spacing:.02em;text-transform:none}
+/* status effects */
+.fx{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.fx:empty{display:none}
+.ef{font-size:9px;line-height:1.2;padding:2px 6px;border-radius:3px;border:1px solid;display:inline-flex;gap:4px;align-items:center;white-space:nowrap;cursor:help;letter-spacing:.02em}
+.ef.buff{color:var(--ok);border-color:#1f5c43;background:#0b2219}
+.ef.debuff{color:var(--warn);border-color:#6a4818;background:#24180a}
+.ef.bad{color:var(--bad);border-color:#5a2230;background:#200b10}
+.ef.info{color:var(--cyan);border-color:#1d5772;background:#0b1e2b}
+/* quest logs */
+.quest{display:flex;flex-direction:column;gap:5px;font-size:11px;line-height:1.35}
+.qh{display:flex;align-items:baseline;gap:6px;font-weight:700;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--amber)}
+.qh b{color:var(--muted);font-weight:500;letter-spacing:.06em}
+.qh small{margin-left:auto;font-weight:400;font-size:9px;color:var(--muted);letter-spacing:.04em;text-transform:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.qi{display:grid;grid-template-columns:1.1em 1fr auto;gap:6px;color:#b5c5d8;border-radius:4px;padding:2px 3px;align-items:start}
+.qi[data-box]{cursor:pointer}.qi[data-box]:hover{background:rgba(247,189,78,.07)}
+.qi>i{font-style:normal;color:var(--amber);text-align:center}
+.qi .qt{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.qi small{display:block;font-size:9px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi .tag{font-size:8.5px;color:var(--muted);border:1px solid var(--hline);border-radius:3px;padding:0 4px;align-self:center;white-space:nowrap}
+.qi.active>i{animation:qpulse 1.6s ease-in-out infinite}
+.qi.done{color:var(--muted)}.qi.done .qt{text-decoration:line-through}.qi.done>i{color:var(--ok)}
+.qi.wait>i{color:var(--muted)}
+.qi.blocked>i{color:var(--bad)}
+.qi.empty{color:var(--muted);grid-template-columns:1fr}
+@keyframes qpulse{50%{opacity:.4}}
+/* hotbars */
+.hotbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:12;display:none;gap:5px;align-items:flex-end;padding:6px;background:rgba(3,6,11,.66);border:1px solid var(--hline);border-radius:13px;backdrop-filter:blur(6px);pointer-events:auto}
+body.floor #callbar,body.room #cellbar{display:flex}
+.slot{position:relative;width:58px;height:58px;border-radius:9px;border:1px solid #2b4560;background:linear-gradient(#122236,#08101a);color:#dbe6f2;display:grid;place-items:center;align-content:center;gap:2px;font-family:var(--mono);font-size:8.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;padding:0 2px;text-align:center;overflow:hidden}
+.slot .ic{font-size:18px;line-height:1;color:var(--cyan);font-weight:600}
+.slot kbd{position:absolute;left:4px;top:2px;color:var(--muted);font:600 9px var(--mono)}
+.slot:hover{border-color:#3d6a8f;color:#fff}
+.slot.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan),0 0 18px rgba(95,214,255,.35)}
+.slot.alert::after{content:"";position:absolute;right:5px;top:5px;width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 6px var(--warn)}
+.slot.act{border-color:#4a3a20;background:linear-gradient(#1f170c,#0e0a05)}
+.slot.act .ic{color:var(--amber)}
+.slot.danger .ic{color:var(--bad)}
+.slot.woff,.slot:disabled{opacity:.45;cursor:not-allowed}
+.slot.cool::before{content:"";position:absolute;inset:0;background:conic-gradient(rgba(3,6,11,.74) calc(var(--p,60)*1%),transparent 0);pointer-events:none}
+.slot.cool .ic,.slot.busy .ic{color:var(--muted)}
+.slot.busy::before{content:"";position:absolute;inset:0;background:conic-gradient(from 0deg,rgba(95,214,255,.0),rgba(95,214,255,.28),rgba(95,214,255,0) 30%);animation:sweep 1.2s linear infinite;pointer-events:none}
+.slot.busy::after{display:none}
+@keyframes sweep{to{transform:rotate(1turn)}}
+.hotbar .gap{width:14px}
+/* the room frame (the Call) */
+.fleetbar.hudf{left:16px;top:14px;right:auto;width:min(400px,31vw);display:none;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding:10px 12px}
+body.floor .fleetbar.hudf{display:flex}
+.fleetbar .brand{display:flex;flex-direction:column;gap:1px;font-weight:700;font-size:12.5px;letter-spacing:.18em;min-width:0}
+.fleetbar .brand .bn{color:#dbe6f2}
+.fleetbar .brand .rp{margin:0;font-size:9.5px;letter-spacing:.08em;font-weight:400;text-transform:none;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fleetbar .brand .fleetsel{margin:2px 0 0;max-width:100%}
+.fleetbar .clock{font-size:10px}
+.fleetbar .tiles{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.fleetbar .tile{flex-direction:row;align-items:baseline;gap:4px;min-width:0;padding:2px 6px;border-radius:4px;background:#070c14cc}
+.fleetbar .tile .n{font-size:11px}.fleetbar .tile .l{margin:0;font-size:8px}
+.framefoot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.framefoot .demo-badge{font-size:8.5px;padding:2px 6px}
+.ftog{font-family:var(--mono);font-size:9px;color:var(--muted);background:none;border:1px solid var(--hline);border-radius:4px;padding:2px 7px;cursor:pointer;letter-spacing:.06em}
+.ftog[aria-expanded="true"],.ftog.on{color:var(--cyan);border-color:#1d5772}
+.framefoot .livestat{max-width:100%;font-size:9.5px}
+.fleetbar .filters{display:none;margin:8px 0 0;justify-content:flex-start;gap:4px}
+.fleetbar.filtering .filters{display:flex}
+.fleetbar .fchip{font-size:9px;padding:3px 7px}
+/* the activity feed */
+.feedtop{position:fixed;z-index:8;top:14px;left:50%;transform:translateX(-50%);width:min(560px,32vw);display:none;pointer-events:none}
+body.floor .feedtop{display:block}
+.feedtop .stream{padding:0;display:flex;flex-direction:column;align-items:center;gap:4px;overflow:visible}
+.feedtop .stream .l{display:none;max-width:100%;font-size:10px;background:rgba(3,6,11,.72);border:1px solid var(--hline);border-radius:5px;padding:3px 9px;gap:8px}
+.feedtop .stream .l:nth-last-child(-n+3){display:flex}
+.feedtop .stream .l:nth-last-child(2){opacity:.62}.feedtop .stream .l:nth-last-child(3){opacity:.34}
+.feedtop .stream .l .u{min-width:0}
+.feedtop .stream .l .m{overflow:hidden;text-overflow:ellipsis}
+/* the board */
+.boardlog{right:16px;top:14px;width:min(380px,29vw);display:none;max-height:38vh;overflow:hidden}
+body.floor .boardlog{display:flex}
+.boardlog .olist{padding:0;overflow:auto;display:flex;flex-direction:column;gap:3px}
+/* the panel a tab opens: #page, docked over the scene (#930) */
+#page{display:none;position:fixed;inset:auto;right:16px;top:var(--hudtop);bottom:88px;width:var(--panelw);z-index:20;overflow:hidden;flex-direction:column;background:var(--glass-hi);border:1px solid var(--hline2);border-radius:11px;backdrop-filter:blur(12px);box-shadow:0 20px 50px rgba(0,0,0,.55)}
+body.paged #page{display:flex}
+#page .pghd{position:static;display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--hline);background:none}
+#page .pghd kbd{font:600 10px var(--mono);color:var(--muted);border:1px solid var(--hline);border-radius:4px;padding:1px 5px}
+#page .pghd b.pgt{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#dbe6f2}
+#page .pghd .pgsub{font-size:9.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#page .pghd .pgx{margin-left:auto;background:none;border:none;color:var(--muted);cursor:pointer;font:11px var(--mono)}
+#page .pghd .pgx:hover{color:#fff}
+#page .pgscroll{flex:1;overflow:auto;min-height:0}
+#pagebody{max-width:none;margin:0;padding:12px 14px 18px}
+#pagebody .pgtitle{display:none}
+#page .pane{display:flex;flex-direction:column;gap:10px;padding:12px 14px 18px}
+#page .pane .wpanel{position:static;box-shadow:none}
+.hold{display:none}
+#page[data-src="body"] .pgpanes{display:none}
+#page[data-src="panes"] #pagebody{display:none}
+/* a member's page, one section per Cell tab */
+#pagebody[data-tab] .pgsec[data-tab]{display:none}
+#pagebody[data-tab="health"] .pgsec[data-tab="health"],#pagebody[data-tab="size"] .pgsec[data-tab="size"],
+#pagebody[data-tab="logins"] .pgsec[data-tab="logins"],#pagebody[data-tab="scope"] .pgsec[data-tab="scope"],
+#pagebody[data-tab="settings"] .pgsec[data-tab="settings"]{display:block}
+/* the Cell */
+.cellframe{left:16px;top:14px;width:min(360px,28vw);display:none;flex-direction:column}
+body.room .cellframe{display:flex}
+.cellhd{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.cellhd #back{padding:4px 8px;font-size:9.5px;align-self:auto;white-space:nowrap;flex:none}
+.cellhd .title{display:flex;flex-direction:column;min-width:0;font-size:9px;letter-spacing:.08em;color:var(--muted);text-transform:none;text-shadow:none}
+.cellhd .title .sub{margin:0;font-size:9px;letter-spacing:.06em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.cellhd .demo-badge{margin-left:auto;font-size:8px;padding:2px 5px}
+.cellframe #w-id{background:none;border:none;box-shadow:none;padding:0;backdrop-filter:none}
+.cellframe #w-id .spark{height:14px;margin-top:6px}
+.cellquest{right:16px;top:14px;width:min(360px,28vw);display:none;max-height:38vh;overflow:hidden}
+body.room .cellquest{display:flex}
+body.floor .hud,body.room .hud{display:none}
+.rail,.opsbar{display:none!important}
+/* Messages (M): the thread and its composer, in the panel (#930) */
+#page .pane[data-pane="messages"]{flex:1;min-height:100%;padding-bottom:0}
+.msgthread{flex:1;display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:120px}
+.msg{max-width:88%;display:flex;flex-direction:column;gap:3px;padding:8px 11px;border-radius:12px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word}
+.msg.me{align-self:flex-end;background:#0e2c3f;border:1px solid #1d5772;color:#dbe6f2;border-bottom-right-radius:3px}
+.msg.them{align-self:flex-start;background:#0b1522;border:1px solid var(--hline2);color:#c7d4e4;border-bottom-left-radius:3px}
+.msg.them.bad{border-color:#5a2230}
+.msg.them.wait{color:var(--muted)}
+.msg small{font-size:9px;color:var(--muted);letter-spacing:.06em;white-space:normal}
+.msg small b{color:var(--amber);font-weight:500}
+.msgmore{align-self:flex-start;background:none;border:none;color:var(--cyan);font:10px var(--mono);padding:0;cursor:pointer;text-decoration:underline}
+.msgempty{color:var(--muted);font-size:11px;line-height:1.6;padding:8px 2px}
+.dots{display:inline-flex;gap:4px;padding:2px 0}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:qpulse 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+.console2{position:static!important;display:flex!important;transform:none;width:auto;flex-direction:column;gap:6px;background:none;border:none;border-top:1px solid var(--hline);border-radius:0;padding:10px 0 12px;box-shadow:none;backdrop-filter:none;margin-top:8px;position:sticky!important;bottom:0;background:var(--glass-hi)}
+.console2 textarea{flex:1;resize:none;min-height:38px;max-height:140px;background:#05080e;border:1px solid #16202c;border-radius:7px;color:#c7d4e4;font:12px/1.45 var(--mono);padding:8px 11px}
+.console2 textarea:focus{outline:none;border-color:var(--cyan)}
+/* the job bar sits above the hotbar */
+.jobbar{top:auto;bottom:88px}
+body.paged .jobbar{left:auto;right:calc(var(--panelw) + 32px);transform:none;max-width:40vw}
+/* squads, past sixteen seats */
+.squads{display:none;position:fixed;z-index:6;left:16px;right:16px;top:calc(var(--hudtop) + 18px);bottom:92px;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-content:start;overflow:auto;pointer-events:auto}
+body.floor.squadded .squads{display:grid}
+body.floor.squadded.paged .squads{right:calc(var(--panelw) + 32px);grid-template-columns:repeat(2,minmax(0,1fr))}
+.squad{border:1px solid var(--hline);border-radius:9px;background:rgba(8,14,24,.82);display:flex;flex-direction:column;gap:2px;padding:8px}
+.squad h5{margin:0 0 4px;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--rc)}
+.squad h5 small{font-size:9px;color:var(--muted);letter-spacing:.04em;text-transform:none;font-weight:400}
+.unit{display:grid;grid-template-columns:auto minmax(0,1fr) 34%;gap:7px;align-items:center;padding:3px 4px;border-radius:5px;font-size:11px;cursor:pointer;background:none;border:none;color:#b5c5d8;font-family:var(--mono);text-align:left}
+.unit:hover,.unit:focus-visible{background:rgba(95,214,255,.07);outline:none}
+.unit .dot{width:7px;height:7px;border-radius:50%;background:var(--sc);box-shadow:0 0 6px var(--sc)}
+.unit span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.unit span em{font-style:normal;color:var(--muted)}
+.unit .tr{height:6px}
+/* the phone (#930): a simpler layout of the same page */
+#phone{display:none}
+@media (max-width:700px){
+  #scene,.hudf,.feedtop,.hotbar,.squads,.console2,#page,.emptyfloor{display:none!important}
+  body{overflow:auto}
+  #stage{position:static}
+  #phone{display:flex;flex-direction:column;min-height:100vh;background:radial-gradient(90% 40% at 50% 0%,#0d2034,#04070d 70%)}
+}
+.pbar2{position:sticky;top:0;z-index:2;padding:14px 16px 10px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--hline);background:rgba(4,7,13,.92);backdrop-filter:blur(6px)}
+.pbar2 b{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#dbe6f2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbar2 button{background:none;border:none;color:var(--cyan);font:700 13px var(--mono);letter-spacing:.1em;padding:0;cursor:pointer}
+.pbar2 .demo-badge{margin-left:auto}
+.ppill{margin-left:auto;font-size:9px;letter-spacing:.12em;padding:4px 7px;border-radius:4px;border:1px solid;text-transform:uppercase;white-space:nowrap}
+.plist{padding:12px 16px;display:flex;flex-direction:column;gap:9px}
+.prow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;border:1px solid var(--hline);background:#0a121d;border-radius:12px;padding:10px 11px;cursor:pointer;color:inherit;font:inherit;text-align:left;width:100%}
+.prow .pav{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:700;font-size:15px}
+.prow b{font-size:13px;display:block;color:#dbe6f2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow small{font-size:10px;color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .hb{grid-template-columns:3.4em 1fr;margin-top:5px}.prow .hb b{display:none}
+.prow>div{min-width:0}
+.pcard{border:1px solid var(--hline);background:#0a121d;border-radius:12px;padding:11px 12px}
+.pfoot2{position:sticky;bottom:0;margin-top:auto;padding:10px 16px 16px;border-top:1px solid var(--hline);display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:rgba(4,7,13,.94)}
+.pfoot2 button,.pacts2 button{font:600 11px var(--mono);color:#dbe6f2;background:#0c1623;border:1px solid var(--hline2);border-radius:10px;padding:11px 4px;cursor:pointer}
+.pfoot2 button:disabled,.pacts2 button:disabled{opacity:.45}
+.pacts2{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.pnote2{font-size:11px;color:var(--muted);text-align:center;line-height:1.5}
+@media (prefers-reduced-motion:reduce){.qi.active>i,.slot.busy::before{animation:none}.hb .tr i{transition:none}}
+.slot.jheld .ic{color:var(--muted)}
+.slot.jheld::before{content:"";position:absolute;inset:0;background:conic-gradient(rgba(3,6,11,.7) calc(var(--p,40)*1%),transparent 0);pointer-events:none}
+.hostmap{display:flex;gap:2px;height:30px;margin:4px 0 10px}
+.hostmap i{font-style:normal;border-radius:3px;font-size:9px;color:#03060b;padding:3px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:2px}
+.hostmap i.free{background:#0e1826;color:var(--muted)}
+#props{position:fixed;z-index:5;display:none;pointer-events:none}
+body.room #props{display:block}
+#props .hot{position:absolute;border:1px dashed transparent;border-radius:6px;background:none;cursor:pointer;padding:0;pointer-events:auto}
+#props .hot::after{content:attr(data-label);position:absolute;left:50%;bottom:-3px;transform:translate(-50%,100%);font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);background:rgba(3,6,11,.85);padding:3px 7px;border-radius:3px;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
+#props .hot:hover,#props .hot:focus-visible{border-color:rgba(95,214,255,.7);background:rgba(95,214,255,.06);outline:none}
+#props .hot:hover::after,#props .hot:focus-visible::after{opacity:1}
+.unit .tr{height:6px;border-radius:2px;background:#0b1522;overflow:hidden;box-shadow:inset 0 0 0 1px #1c2b3f;position:relative;display:block}
+.unit .tr i{display:block;height:100%;box-shadow:0 0 6px currentColor}
+.unit .tr::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8.6%,rgba(3,6,11,.6) 8.6% 10%)}
+.focusstrip{position:fixed;z-index:7;left:16px;right:16px;bottom:90px;display:none;flex-wrap:wrap;gap:5px;justify-content:center;pointer-events:none}
+body.floor .focusstrip{display:flex}
+body.floor.paged .focusstrip{right:calc(var(--panelw) + 32px)}
+.chipu{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;font:10px var(--mono);color:#b5c5d8;border:1px solid var(--hline);border-radius:999px;padding:3px 9px 3px 3px;background:rgba(8,14,24,.85);cursor:pointer}
+.chipu:hover{border-color:#3d6a8f;color:#fff}
+.chipu .cav{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:9px}
+.chipu i{width:6px;height:6px;border-radius:50%;background:var(--sc);box-shadow:0 0 5px var(--sc)}
+#page .pghd .pgpop{margin-left:auto;background:none;border:1px solid var(--hline);border-radius:4px;color:var(--muted);font:9px var(--mono);padding:2px 7px;cursor:pointer}
+#page .pghd .pgpop:hover{color:#fff;border-color:#3d6a8f}
+#page .pghd .pgpop+.pgx{margin-left:6px}
+/* a popped-out tab: the panel alone, the whole window */
+body.solo #scene,body.solo .hudf,body.solo .feedtop,body.solo .hotbar,body.solo .squads,body.solo .focusstrip,body.solo #props,body.solo .jobbar,body.solo .emptyfloor,body.solo .console2{display:none!important}
+body.solo #page{display:flex;inset:0;top:0;bottom:0;right:0;left:0;width:auto;border-radius:0;border:none}
+body.solo #page .pgpop{display:none}
+body.solo #page .pghd .pgx{margin-left:auto}
+.pthread{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;margin:8px 0}
+.pthread .msg{font-size:12.5px}
+.pcompose{display:flex;gap:8px;align-items:flex-end}
+.pcompose textarea{flex:1;resize:none;min-height:44px;background:#05080e;border:1px solid var(--hline2);border-radius:10px;color:#dbe6f2;font:13px/1.45 var(--mono);padding:10px 12px}
+.pcompose button{font:600 12px var(--mono);color:#062033;background:var(--cyan);border:none;border-radius:10px;padding:13px 16px}
+.pcompose button:disabled{opacity:.45}
+/* ===== type (#930): three faces, inlined by build.sh ===== */
+:root{--mono:'IBM Plex Mono',ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;--display:'Chakra Petch','IBM Plex Sans',system-ui,sans-serif;--body:'IBM Plex Sans',system-ui,-apple-system,"Segoe UI",sans-serif}
+body{font-family:var(--body)}
+.fleetbar .brand .bn,.qh,#page .pghd b.pgt,.squad h5,.slot,.hudf .lvl b,.cellhd #back,.pbar2 b,.pcard .qh,.hb,.ef,.ftog,.framefoot .demo-badge,.cellhd .demo-badge{font-family:var(--display)}
+.qi,.msg,.msgempty,.hudf .who b,.idc .nm,#pagebody,.regnote,.prow b,.pnote2,.chipu,.unit{font-family:var(--body)}
+.hb b,.qi small,.qi .tag,.feedtop .stream .l,.tile .n,.clock,#pagebody code,#pagebody input,#pagebody select,.log,#logov pre,.jobbar,.kv,.mcell .mv{font-family:var(--mono)}
+.msg{font-family:var(--body);font-size:13px;line-height:1.55}
+/* ===== loop 1: the Call's sidebar, small labels in Plex (#930) ===== */
+:root{--side:clamp(272px,23vw,340px)}
+.sidebar{position:fixed;z-index:9;left:16px;top:16px;bottom:16px;width:var(--side);display:none;flex-direction:column;gap:10px;pointer-events:none}
+body.floor .sidebar{display:flex}
+.sidebar .hudf{position:relative;left:auto;top:auto;right:auto;width:auto;max-height:none;pointer-events:auto}
+.sidebar .fleetbar.hudf{width:auto;flex:none}
+.sidebar .boardlog{flex:1 1 auto;min-height:120px;overflow:hidden;display:flex}
+.sidebar .boardlog .olist{flex:1;min-height:0;overflow:auto}
+.sidebar .feedtop{flex:none;display:block;transform:none;padding:10px 12px;pointer-events:auto}
+.sidebar .feedtop .stream{align-items:stretch;gap:2px;margin-top:6px}
+.sidebar .feedtop .stream .l{display:none;flex-wrap:wrap;gap:0 8px;background:none;border:none;border-radius:0;padding:4px 0;border-top:1px solid rgba(23,41,58,.7);opacity:1!important;white-space:normal}
+.sidebar .feedtop .stream .l:nth-last-child(-n+4){display:flex}
+.sidebar .feedtop .stream .l .tt{font-size:9px;color:#46566a}
+.sidebar .feedtop .stream .l .u{font-size:10px;font-weight:600;min-width:0}
+.sidebar .feedtop .stream .l .m{flex-basis:100%;font-size:10px;color:#7d8ba0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the stat grid: the counts, read at a glance */
+.fleetbar .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:10px}
+.fleetbar .tile{flex-direction:column;align-items:flex-start;gap:2px;padding:6px 8px 5px;border-radius:6px;background:rgba(7,12,20,.7);border:1px solid var(--hline);min-width:0}
+.fleetbar .tile .n{font:600 17px/1 var(--display)}
+.fleetbar .tile .l{font:600 8.5px var(--body);letter-spacing:.1em;color:var(--muted);margin:0}
+/* small labels: Plex Sans semibold, not the display face */
+.slot{font-family:var(--body);font-size:8.5px;font-weight:600;letter-spacing:.06em}
+.slot .ic{font-family:var(--body)}
+.ef,.hb,.ftog,.framefoot .demo-badge,.cellhd .demo-badge,.qi .tag,.who small,.lvl{font-family:var(--body)}
+.ef{font-weight:500;font-size:9.5px;letter-spacing:.01em;padding:2px 7px}
+.hb{font-weight:600;letter-spacing:.08em}
+.qh{font-size:11.5px;letter-spacing:.22em}
+.fleetbar .brand .bn{font-size:14px;letter-spacing:.2em}
+/* the seat area is right of the sidebar: everything centred in it moves too */
+body.floor #callbar{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor .squads{left:calc(var(--side) + 36px);top:44px}
+body.floor .focusstrip{left:calc(var(--side) + 36px)}
+body.floor .emptyfloor.on{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor .jobbar{left:calc(50% + var(--side) / 2 + 8px)}
+body.floor.paged .jobbar{left:calc(var(--side) + 36px);transform:none}
+@media (max-width:700px){.sidebar{display:none!important}}
+/* loop 2: the sidebar's room goes to what has content */
+.sidebar .boardlog{flex:0 1 auto;min-height:90px}
+.sidebar .feedtop{flex:1 1 auto;min-height:110px;overflow:hidden;display:flex;flex-direction:column}
+.sidebar .feedtop .stream{flex:1;min-height:0;overflow:hidden;justify-content:flex-start}
+.sidebar .feedtop .stream .l:nth-last-child(-n+12){display:flex}
+.sidebar .feedtop .stream:empty::before{content:"quiet — nothing has happened since the page opened";font:11px var(--body);color:var(--muted);padding:6px 0}
+.fleetbar .tiles{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
+.sidebar .feedtop .stream{flex-direction:column-reverse;justify-content:flex-end}
+/* loop 3: the Live tab's metrics in one row */
+#w-metrics .mgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#page .mcell .mv{font-size:16px}
+#page .cursess .big{font-size:26px}
+/* loop 4: while a Call tab is open the sidebar steps aside, so the seats keep their size */
+body.floor.paged .sidebar{display:none}
+body.floor.paged #callbar{left:calc((100% - var(--panelw) - 32px) / 2)}
+body.floor.paged .squads{left:16px}
+body.floor.paged .focusstrip{left:16px}
+body.floor.paged .jobbar{left:16px}
+/* loop 5: the role picker as a row of chips */
+.regsel.rossel{display:flex;flex-wrap:wrap;gap:6px;max-height:none;padding:6px}
+.rossel .regopt{flex-direction:row;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--hline);border-radius:999px;font:500 11.5px var(--body);text-transform:none;letter-spacing:.02em}
+.rossel .regopt input:checked+span{color:#dbe6f2}
+.rossel .regopt input:not(:checked)+span{text-decoration:none;color:var(--muted)}
+.rossel .regopt:has(input:checked){border-color:#1d5772;background:#0b1e2b}
+.rossel .regopt{flex:0 0 auto}
+/* ===== loop 7 (#930): the console along the bottom, the dock on the right =====
+   Both scenes: health in a console that spans the bottom (RTS-style: who and
+   how they are on the left, the hotbar on the right), always in view; the
+   dock on the right holds the Call's board and activity, or the Cell's quest
+   log and recent sessions, and a tab opens in the dock's place. */
+:root{--dock:clamp(300px,25vw,380px);--con:104px;--rside:var(--dock)}
+body.paged{--rside:var(--panelw)}
+.console.hudf{position:fixed;left:16px;right:16px;bottom:14px;top:auto;width:auto;height:var(--con);display:none;align-items:stretch;gap:0;padding:8px 8px 8px 4px;z-index:12;border-radius:12px;background:linear-gradient(180deg,rgba(9,16,27,.9),rgba(4,8,14,.94));border-color:var(--hline2);box-shadow:0 -10px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(95,214,255,.06)}
+body.floor #callcon,body.room #cellcon{display:flex}
+.console .hotbar{position:static;transform:none;display:flex;margin-left:auto;align-self:center;flex:none;background:none;border:none;border-left:1px solid var(--hline);border-radius:0;padding:0 0 0 10px;backdrop-filter:none;box-shadow:none}
+.console .hotbar .slot{width:56px;height:60px}
+.cs{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 14px;border-right:1px solid var(--hline);min-width:0}
+.cs:last-of-type{border-right:none}
+.cs .bars,.cs .fx,.cs .tiles,.cs .framefoot{margin-top:0}
+/* the Call's room frame, laid out across the console */
+.console .fleetbar{position:static;display:flex!important;flex:1;min-width:0;flex-direction:row;align-items:stretch;background:none;border:none;padding:0;box-shadow:none;backdrop-filter:none;width:auto}
+.console .cs-who{flex:0 1 250px;min-width:200px}
+.console .cs-who .who{gap:9px}
+.console .cs-who .av.rav{width:28px;height:28px;font-size:13px;border-radius:7px}
+.console .fleetbar .brand .bn{font-size:12.5px;letter-spacing:.2em}
+.console .hudf .lvl,.console .lvl{margin-left:auto;text-align:right;font-size:9px;color:var(--muted);white-space:nowrap}
+.console .lvl b{display:block;font:600 11px var(--display);color:#dbe6f2;letter-spacing:.04em}
+.console .cs-bars{flex:1 1 300px;max-width:340px;min-width:170px}
+.console .cs-bars .bars{gap:7px}
+.console .hb .tr{height:9px}
+.console .cs-tiles{flex:0 1 auto}
+.console .fleetbar .tiles{display:grid;grid-template-columns:repeat(4,minmax(54px,64px));gap:4px}
+.console .fleetbar .tile{padding:4px 7px 4px;gap:1px}
+.console .fleetbar .tile .n{font-size:15px}
+.console .fleetbar .tile .l{font-size:7.5px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.console .framefoot{gap:5px;flex-wrap:nowrap;min-width:0}
+.console .framefoot .livestat{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.console .fx{flex-wrap:nowrap;overflow:hidden}
+.console .actprog{position:absolute;left:14px;right:14px;top:-1px;width:auto;height:2px;margin:0;border-radius:0}
+.console .actprog.on{display:block}
+/* the filters open upward, over the seats */
+.console .fleetbar .filters{display:none;position:absolute;left:0;bottom:calc(100% + 8px);max-width:min(720px,calc(100vw - 32px));flex-wrap:wrap;gap:4px;padding:9px 11px;background:var(--glass-hi);border:1px solid var(--hline2);border-radius:10px;backdrop-filter:blur(10px);box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.console .fleetbar.filtering .filters{display:flex}
+/* the dock: the Call's board and activity, the Cell's quest log */
+.dock,.sidebar.dock{position:fixed;left:auto;right:16px;top:16px;bottom:calc(var(--con) + 26px);width:var(--dock);display:none;flex-direction:column;gap:10px;z-index:9;pointer-events:none}
+body.floor #callside,body.room #celldock{display:flex}
+body.paged .dock,body.floor.paged .sidebar{display:none!important}
+.dock .hudf{position:relative;left:auto;right:auto;top:auto;width:auto;max-height:none;pointer-events:auto}
+.celldock .cellquest{display:flex;flex:0 1 auto;min-height:0;overflow:auto}
+.celldock .cellrecent{display:flex;flex:1 1 auto;min-height:90px;overflow:hidden}
+.cellrecent .qi .qt{white-space:nowrap}
+.cellrecent .qi .ago{font:9px var(--mono);color:var(--muted);align-self:center;white-space:nowrap}
+.cellrecent .qi.bad>i{color:var(--bad)}
+.cellrecent .qi.noop{color:var(--muted)}
+.cellrecent .qi.noop>i{color:var(--muted)}
+/* the panel takes the dock's place */
+#page{top:16px;bottom:calc(var(--con) + 26px);right:16px}
+/* the Cell's console: back, who, vitals, conditions, hotbar */
+.console .cellframe{position:static;display:flex!important;flex:1;min-width:0;flex-direction:row;align-items:stretch;width:auto;background:none;border:none;padding:0;box-shadow:none}
+.console #back{align-self:center;flex:none;position:relative;width:52px;height:60px;margin:0 4px 0 6px;border-radius:9px;border:1px solid #2b4560;background:linear-gradient(#122236,#08101a);color:#dbe6f2;display:grid;place-items:center;align-content:center;gap:2px;font:600 8.5px var(--body);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;padding:0}
+.console #back .ic{font-size:15px;color:var(--cyan);line-height:1}
+.console #back kbd{position:absolute;left:4px;top:2px;color:var(--muted);font:600 8px var(--mono);text-transform:none}
+.console #back:hover{border-color:#3d6a8f;color:#fff}
+.console .cs-id{flex:0 1 250px;min-width:190px;border-left:1px solid var(--hline)}
+.console .cs-id #w-id{background:none;border:none;box-shadow:none;padding:0;backdrop-filter:none;position:static}
+.console .cs-id #w-id .idc{gap:10px}
+.console .cs-id #w-id .spark{height:14px;margin-top:6px}
+.console .cellframe .cs-bars .bars{gap:6px}
+.console .cs-fx{flex:1 1 220px;min-width:150px}
+.console .cellhd{margin:0;gap:6px}
+.console .cellhd .title{flex-direction:row;gap:8px;min-width:0}
+.console .cs-fx .fx{flex-wrap:wrap;overflow:hidden;max-height:44px}
+/* everything placed on the stage keeps clear of the console and the dock */
+body.floor .squads,body.floor.paged .squads{left:16px;right:calc(var(--rside) + 32px);top:44px;bottom:calc(var(--con) + 26px)}
+body.floor .focusstrip,body.floor.paged .focusstrip{left:16px;right:calc(var(--rside) + 32px);bottom:calc(var(--con) + 24px)}
+.jobbar,body.floor .jobbar,body.paged .jobbar,body.floor.paged .jobbar{top:auto;bottom:calc(var(--con) + 24px);left:calc((100% - var(--rside) - 32px) / 2);right:auto;transform:translateX(-50%);max-width:min(760px,calc(100vw - var(--rside) - 64px))}
+body.floor .emptyfloor.on{left:calc((100% - var(--rside) - 32px) / 2)}
+@media (max-width:700px){.console,.dock{display:none!important}}
+body.solo .console,body.solo .dock{display:none!important}
+@media (max-width:1240px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .fleetbar .tiles{grid-template-columns:repeat(4,minmax(46px,54px))}
+  .console .cs-who{flex-basis:210px;min-width:180px}
+}
+/* Messages: the thread scrolls, the composer stays at the bottom, as in every chat */
+#page[data-tab="messages"] .pgscroll{overflow:hidden;display:flex;flex-direction:column}
+#page[data-tab="messages"] .pgpanes{flex:1;min-height:0;display:flex;flex-direction:column}
+#page[data-tab="messages"] .pane[data-pane="messages"]{flex:1;min-height:0;padding:0;gap:0}
+#page[data-tab="messages"] .msgthread{flex:1;min-height:0;overflow:auto;padding:14px 14px 10px;scroll-behavior:smooth}
+#page[data-tab="messages"] .console2{position:static!important;margin:0;padding:10px 14px 12px;background:rgba(5,9,15,.92)}
+.console2 .crow{display:flex;gap:8px;align-items:flex-end}
+.console2 .abtn{height:38px;padding:0 16px}
+.console2.busy textarea{opacity:.55;cursor:not-allowed}
+.console2 .cnote{font:10px var(--body);color:var(--muted);min-height:13px}
+.console2.busy .cnote{color:var(--amber)}
+.msgthread .msg:last-child{margin-bottom:2px}
+.console .fleetbar{flex-wrap:nowrap}
+.console .cellhd .title{flex-direction:column;gap:1px}
+.console .cellhd .title .sub{font-size:9px}
+.console .cellhd .title .version{color:#46566a}
+.console2 .abtn:disabled{opacity:.4;cursor:not-allowed;filter:saturate(.3)}
+/* loop 8: the party strip, the who column's fit */
+.console .cs-party{flex:1 1 0;min-width:0;padding-right:10px}
+.party{display:flex;flex-wrap:wrap;gap:5px;align-content:center;max-height:80px;overflow:hidden}
+.party::before{content:"party";flex:0 0 100%;font:600 8.5px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.pm{position:relative;width:32px;height:32px;flex:none;border-radius:7px;border:1px solid var(--hline);background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--vc) 18%,#08101a),#060b13);color:var(--vc);font:700 13px var(--display);display:grid;place-items:center;cursor:pointer;padding:0}
+.pm b{line-height:1;margin-top:-3px}
+.pm i{position:absolute;left:4px;right:4px;bottom:3px;height:3px;border-radius:2px;background:var(--sc);box-shadow:0 0 6px var(--sc)}
+.pm:hover{border-color:#3d6a8f}
+.pm.on{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber),0 0 12px rgba(247,189,78,.3)}
+.pm.sel{border-color:var(--amber)}
+.party.dense .pm{width:22px;height:22px;font-size:10px;border-radius:5px}
+.party.dense .pm i{height:2px;bottom:2px;left:3px;right:3px}
+.party.dense{gap:3px}
+.console .who .brand{flex:1;min-width:0}
+.console .fleetbar .brand .bn{font-size:12px;letter-spacing:.16em;white-space:nowrap;overflow:hidden}
+.console .who .lvl{flex:none}
+.console .cellhd{justify-content:flex-start}
+.console .cellhd .demo-badge{margin-left:0}
+.console .cs-fx{flex:0 1 300px}
+.console .cellframe .cs-bars{flex:1 1 280px;max-width:380px}
+@media (max-width:1400px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .hotbar{gap:4px}
+  .console .fleetbar .tiles{grid-template-columns:repeat(4,minmax(44px,52px))}
+  .console .fleetbar .tile .n{font-size:13px}
+  .console .cs-who{flex-basis:220px;min-width:180px}
+  .console .cs-bars{min-width:150px}
+  .console .cs-id{flex-basis:210px;min-width:170px}
+  .console .cs-fx{flex-basis:200px;min-width:120px}
+}
+/* loop 9: the counts as a resource panel, the who column's fit, the party in the Cell only */
+.console .cs-who .av.rav{display:none}
+.console .who .lvl b{font:500 9px var(--mono);color:var(--muted);letter-spacing:.02em}
+.console .who .lvl .clock{font:600 11px var(--mono);color:#dbe6f2}
+.console .fleetbar .tiles{grid-template-columns:repeat(2,minmax(0,auto));gap:1px 16px;align-content:center}
+.console .fleetbar .tile{flex-direction:row;align-items:baseline;gap:6px;padding:1px 0;background:none;border:none;border-radius:0;border-bottom:1px solid rgba(23,41,58,.6)}
+.console .fleetbar .tile .n{font:600 13px/1.25 var(--mono);min-width:2.2ch;text-align:right}
+.console .fleetbar .tile .l{font:600 8.5px var(--body);letter-spacing:.1em;overflow:visible}
+.console .fleetbar .tile.alert{border-bottom-color:var(--bad);box-shadow:none}
+.console .cs-bars{max-width:460px}
+.console .cs-party{border-right:none}
+.console .cs-fx{flex:0 1 260px}
+@media (max-width:1500px){
+  .console .hotbar .slot{width:48px;height:56px;font-size:7.5px}
+  .console .hotbar .slot .ic{font-size:16px}
+  .console .hotbar{gap:4px}
+  .console .cs-who{flex-basis:200px;min-width:170px}
+  .console .cs-bars{min-width:150px}
+  .console .cs-id{flex-basis:200px;min-width:170px}
+  .console .cs-fx{flex-basis:190px;min-width:120px}
+  .console #back{width:46px}
+}
+/* loop 10: the party in the Cell's dock; the console's labels at full width */
+.celldock .partybox{flex:none;padding:8px 10px}
+.partybox .party{max-height:none}
+.partybox .party::before{content:"party  ·  [ ] to step";white-space:pre;margin-bottom:2px}
+.console .cs-who{flex:0 1 250px;min-width:210px}
+.console .ftog{white-space:nowrap}
+.console .cellhd .title{display:none}
+.console .cs-fx .fx{max-height:none}
+.console .cs-fx{justify-content:center}
+@media (max-width:1500px){.console .cs-who{flex-basis:230px;min-width:205px}}
+.console .fleetbar .brand .bn{letter-spacing:.12em}
+.console .who .lvl .clock{font-size:10px}
+.dock .boardlog{flex:0 0 auto;max-height:55%}
+.dock .boardlog .olist{min-height:0;overflow:auto}
+/* loop 11: the composer's words; the phone's composer pinned too */
+.cnote{font:10.5px/1.4 var(--body);color:var(--muted);margin-top:6px}
+.busy+.cnote,.console2.busy .cnote{color:var(--amber)}
+#page[data-tab="messages"] .console2 .cl{display:none}
+.pcompose{position:sticky;bottom:0;z-index:1;background:#0a121d;padding:8px 0 2px}
+.pcompose.busy textarea{opacity:.55}
+#phone .cnote{font-size:11px;padding-bottom:2px}
+/* loop 12: a short tab is a short panel; Live, Logs and Messages keep the full height */
+#page[data-src="body"]{bottom:auto;max-height:calc(100vh - var(--con) - 42px)}
+#page[data-src="body"] .pgscroll{flex:0 1 auto}
+/* loop 13: narrow windows — icon-only slots, so the health keeps its room */
+@media (max-width:1180px){
+  .console .hotbar .slot{width:40px;height:46px;font-size:0;gap:0}
+  .console .hotbar .slot .ic{font-size:15px}
+  .console .hotbar .slot .lb{display:none}
+  .console #back{width:40px;height:46px;font-size:0}
+  .console .cs{padding:0 10px}
+  .console .cs-who{flex-basis:190px;min-width:180px}
+  .console .cs-bars{min-width:130px}
+  .console .cs-id{flex-basis:170px;min-width:150px}
+  .console .cs-id #w-id .spark{display:none}
+  .console .cs-fx{min-width:110px}
+  .console .fleetbar .tiles{gap:1px 10px}
+}
+.celldock .cellquest{max-height:46%}
+.console .cs-tiles{flex:none}
+.console .cs-bars{flex-shrink:1;min-width:120px}
+.console .cs-id .pill{white-space:nowrap}
+@media (max-width:1180px){
+  .console .cs-who{flex-basis:172px;min-width:165px}
+  .console .fleetbar .brand .bn{letter-spacing:.08em}
+  .console .fleetbar .tile .l{font-size:7.5px;letter-spacing:.04em}
+  .console .hb{grid-template-columns:4.1em minmax(30px,1fr) auto;gap:5px}
+  .console .hb b{min-width:0;font-size:9px}
+}
+/* ===== loop 14 (#930): the console as an RTS HUD — map, info, command card =====
+   Three plates docked along the bottom, the side plates standing taller than
+   the middle one, as in the classic real-time strategy consoles. */
+:root{--con:164px;--conmid:120px;--plate:linear-gradient(180deg,rgba(14,24,38,.96),rgba(5,9,15,.97));--plateedge:#2a4862}
+.console,.console.hudf{position:fixed;left:12px;right:12px;bottom:10px;top:auto;height:var(--con);display:none;align-items:flex-end;gap:0;padding:0;z-index:12;background:none;border:none;box-shadow:none;backdrop-filter:none;border-radius:0}
+body.floor #callcon,body.room #cellcon{display:flex}
+.plate{position:relative;background:var(--plate);border:1px solid var(--plateedge);box-shadow:0 -12px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(140,200,255,.08),inset 0 0 0 1px rgba(0,0,0,.5);backdrop-filter:blur(8px)}
+.plate::selection{background:none}
+/* the map */
+.pmap{flex:none;width:clamp(180px,15vw,236px);height:var(--con);border-radius:12px 4px 4px 12px;padding:8px 9px 9px;display:flex;flex-direction:column;gap:5px;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%)}
+.pmap .ph{font:600 8.5px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);display:flex;gap:6px}
+.pmap .ph b{font-weight:500;letter-spacing:.04em;text-transform:none;color:#46566a}
+#callmap{flex:1;width:100%;min-height:0;display:block;border-radius:5px;background:#03070d;box-shadow:inset 0 0 0 1px #14273a;cursor:crosshair}
+.pmap .party{flex:1;min-height:0;align-content:flex-start;max-height:none;overflow:auto;background:#03070d;box-shadow:inset 0 0 0 1px #14273a;border-radius:5px;padding:6px}
+.pmap .party::before{display:none}
+/* the info plate */
+.console .pinfo,.console .pinfo.fleetbar,.console .pinfo.cellframe{position:relative;flex:1;min-width:0;height:var(--conmid);display:flex!important;flex-direction:row;flex-wrap:nowrap;align-items:stretch;margin:0 -1px;padding:10px 6px 10px 4px;border-radius:0;border-left:none;border-right:none;width:auto;background:var(--plate)}
+.console .pinfo::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,rgba(95,214,255,.35),transparent)}
+.console .pinfo .cs:last-of-type{border-right:none}
+/* the command card */
+.pcmd{flex:none;height:var(--con);border-radius:4px 12px 12px 4px;padding:9px 10px 10px;display:flex;align-items:center;clip-path:polygon(14px 0,100% 0,100% 100%,0 100%,0 14px)}
+.console .hotbar.cmdcard{display:grid!important;grid-template-columns:repeat(5,52px);grid-auto-rows:44px;gap:4px;margin:0;padding:0;border:none;background:none;position:static;transform:none}
+.console .cmdcard .slot{width:52px;height:44px;border-radius:6px;font-size:7.5px;gap:1px;align-content:center;padding-top:5px}
+.console .cmdcard .slot .ic{font-size:14px}
+.console .cmdcard .slot kbd{font-size:8px;left:3px;top:1px}
+.console .cmdcard .slot.tog{border-color:#24384c;background:linear-gradient(#0d1827,#070d16)}
+.console .cmdcard .slot.tog .ic{color:#8fb6d4}
+.console .cmdcard .slot.tog[aria-pressed="true"],.console .cmdcard .slot.tog[aria-expanded="true"]{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
+.console .cmdcard .slot.nav .ic{color:#9fdcff}
+.console .cmdcard .lb{font:inherit}
+.console .cmdcard #back{margin:0;align-self:auto;width:52px;height:44px;border-radius:6px;padding-top:5px;font-size:7.5px;letter-spacing:.1em}
+.console .cmdcard #back .ic{font-size:14px}
+.console .cmdcard #back kbd{left:3px;top:1px;font-size:8px}
+/* the Cell's portrait */
+.console .portrait{position:relative;flex:none;width:96px;margin:0 8px 0 6px;border-radius:7px;overflow:hidden;box-shadow:0 0 0 1px var(--plateedge),0 0 18px rgba(0,0,0,.6) inset;background:#03070d}
+.console .portrait canvas{width:100%;height:100%;display:block}
+.console .portrait .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);pointer-events:none}
+.console .portrait::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 14px rgba(0,0,0,.8);pointer-events:none}
+.console .cs-id{border-left:none;flex:0 1 210px;min-width:150px}
+.console .cs-who{flex:0 1 230px;min-width:180px}
+/* the filters open upward from the info plate */
+.console .pinfo .filters{bottom:calc(100% + 52px)}
+/* the dock and the panel end above the tall plates */
+.dock,.sidebar.dock{bottom:calc(var(--con) + 22px)}
+#page{bottom:calc(var(--con) + 22px)}
+#page[data-src="body"]{max-height:calc(100vh - var(--con) - 38px)}
+body.floor .squads,body.floor.paged .squads{bottom:calc(var(--con) + 22px)}
+body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20px)}
+.jobbar,body.floor .jobbar,body.paged .jobbar,body.floor.paged .jobbar{bottom:calc(var(--con) + 20px)}
+@media (max-width:1500px){
+  .console .cmdcard .slot,.console .cmdcard #back{width:46px}
+  .console .hotbar.cmdcard{grid-template-columns:repeat(5,46px)}
+  .console .portrait{width:84px}
+}
+@media (max-width:1180px){
+  :root{--con:150px;--conmid:112px}
+  .console .cmdcard .slot,.console .cmdcard #back{width:40px;height:40px;font-size:0}
+  .console .hotbar.cmdcard{grid-template-columns:repeat(5,40px);grid-auto-rows:40px}
+  .pmap{width:150px}
+  .console .portrait{display:none}
+}
+/* loop 15: a small party reads as a roster: vendor chip, role, state rail */
+.pm s{display:none}
+.pmap .party.named{display:grid;grid-template-columns:1fr 1fr;gap:4px;align-content:start}
+.pmap .party.named .pm{width:auto;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 4px;font-size:11px;min-width:0}
+.pmap .party.named .pm b{margin:0;width:16px;height:16px;flex:none;display:grid;place-items:center;border-radius:4px;background:color-mix(in srgb,var(--vc) 20%,#060b13);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--vc) 45%,transparent)}
+.pmap .party.named .pm s{display:block;text-decoration:none;font:500 9.5px var(--mono);color:#b8c7d8;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pmap .party.named .pm i{left:auto;right:5px;top:50%;bottom:auto;width:5px;height:5px;margin-top:-2.5px;border-radius:50%}
+.pmap .party.named .pm.on s{color:#fff}
+@media (max-width:1180px){
+  .pmap .party.named{display:flex;flex-wrap:wrap;gap:4px}
+  .pmap .party.named .pm{width:32px;height:32px;padding:0;justify-content:center}
+  .pmap .party.named .pm b{width:auto;height:auto;background:none;box-shadow:none;margin-top:-3px}
+  .pmap .party.named .pm s{display:none}
+  .pmap .party.named .pm i{left:4px;right:4px;top:auto;bottom:3px;width:auto;height:3px;margin:0;border-radius:2px}
+}
+/* the Call's who column: the condition chip and the demo badge share one row */
+.console .cs-who{flex-direction:row;flex-wrap:wrap;align-content:center;gap:6px 6px}
+.console .cs-who .who{flex:0 0 100%}
+.console .cs-who #roomfx{flex:none;width:auto;height:auto;margin:0;flex-wrap:nowrap}
+.console .cs-who #roomfx:empty{display:none}
+.console .cs-who .framefoot{flex:1 1 0;width:auto;min-width:0}
+/* loop 15: the Cell's production bar — what it is on now, against its usual session */
+.cellframe .now{display:grid;gap:4px;margin:0 0 7px;min-width:0}
+.cellframe .now .nl{display:flex;align-items:baseline;gap:7px;min-width:0;font:500 10px var(--mono);color:#cfe0f0}
+.cellframe .now .nl b{font:600 8.5px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);flex:none}
+.cellframe .now .nl span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cellframe .now .nl span.dim{color:var(--muted)}
+.cellframe .now .nl em{font-style:normal;color:var(--muted);flex:none;font-size:9.5px}
+.cellframe .now .nl em.long{color:var(--amber)}
+.cellframe .now .nb{height:6px;border-radius:2px;background:#0b1522;box-shadow:inset 0 0 0 1px #1c2b3f;overflow:hidden}
+.cellframe .now .nb i{display:block;height:100%;background:linear-gradient(90deg,#c98a1e,var(--amber));box-shadow:0 0 8px rgba(247,189,78,.5);transition:width .9s linear}
+.cellframe .now .nb.long i{background:repeating-linear-gradient(135deg,var(--amber) 0 6px,#c98a1e 6px 12px)}
+.cellframe .now .nb.off i{width:0}
+.cellframe .now .nl{flex-wrap:wrap;row-gap:2px}
+.cellframe .now .nl em{margin-left:auto}
+.cellframe .now .nl span{order:3;flex:0 0 100%;font-size:10.5px}
+.console .cellframe .cs-fx{flex:1 1 240px;min-width:190px;max-width:320px}
+.console .pinfo.cellframe{left:auto;top:auto;width:auto}
+/* the Cell dock's lists scroll under a soft fade instead of cutting a row in half */
+.celldock .cellquest,.celldock .cellrecent{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#1d3a52 transparent}
+.celldock .cellquest::after,.celldock .cellrecent::after{content:"";position:sticky;bottom:-12px;flex:none;height:24px;margin:-24px -12px -12px;background:linear-gradient(rgba(6,11,19,0),rgb(6,11,19) 85%);pointer-events:none}
