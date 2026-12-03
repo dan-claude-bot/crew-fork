@@ -327,19 +327,21 @@ r = (d.get("expanded_devices") or d.get("devices") or {}).get("root") or {}
 print(c.get("limits.cpu", "?"), c.get("limits.memory", "?"), r.get("size", "?"))' 2>/dev/null
   }
   prov_state() { box info "$PROV_BOX" --json 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);d=d[0] if isinstance(d,list) else d;print(str(d.get("status") or "").lower())' 2>/dev/null; }
-  resize_job() {  # resize_job JSON-ARGS → "<state> <rc>", the run's output in $RESIZE_OUT
+  RESIZE_OUT_FILE="$TMP/resize.out"; : >"$RESIZE_OUT_FILE"
+  resize_job() {  # resize_job JSON-ARGS → "<state> <rc>", the run's output in $RESIZE_OUT_FILE
+    # (it runs inside $(...), so a variable it set would never reach the caller)
     local plan run
     plan="$(post POST /f/prov/api/jobs "{\"verb\":\"resize\",\"box\":\"$PROV_BOX\",$1,\"plan\":true}" | bodyof | jf "d['job']['id']")"
-    [ -n "$plan" ] || { RESIZE_OUT="the plan did not start"; echo "none -"; return; }
+    [ -n "$plan" ] || { printf '%s\n' "the plan did not start" >"$RESIZE_OUT_FILE"; echo "none -"; return; }
     waitjob "$plan" 120 >/dev/null
     RESIZE_PLAN_OUT="$(api GET "/f/prov/api/jobs?id=$plan" | bodyof | jf "'\n'.join(d['output'])")"
     if [ "$(api GET "/f/prov/api/jobs?id=$plan" | bodyof | jf "d['rc']")" != 0 ]; then
-      RESIZE_OUT="$RESIZE_PLAN_OUT"; echo "plan-failed $(api GET "/f/prov/api/jobs?id=$plan" | bodyof | jf "d['rc']")"; return
+      printf '%s\n' "$RESIZE_PLAN_OUT" >"$RESIZE_OUT_FILE"; echo "plan-failed $(api GET "/f/prov/api/jobs?id=$plan" | bodyof | jf "d['rc']")"; return
     fi
     run="$(post POST /f/prov/api/jobs "{\"verb\":\"resize\",\"box\":\"$PROV_BOX\",$1,\"confirm\":\"$plan\"}" | bodyof | jf "d['job']['id']")"
-    [ -n "$run" ] || { RESIZE_OUT="the confirmation did not start"; echo "none -"; return; }
+    [ -n "$run" ] || { printf '%s\n' "the confirmation did not start" >"$RESIZE_OUT_FILE"; echo "none -"; return; }
     local st; st="$(waitjob "$run" 900)"
-    RESIZE_OUT="$(api GET "/f/prov/api/jobs?id=$run" | bodyof | jf "'\n'.join(d['output'])")"
+    printf '%s\n' "$(api GET "/f/prov/api/jobs?id=$run" | bodyof | jf "'\n'.join(d['output'])")" >"$RESIZE_OUT_FILE"
     echo "$st $(api GET "/f/prov/api/jobs?id=$run" | bodyof | jf "d['rc']")"
   }
   read -r pc pm pd <<<"$(prov_limits)"
@@ -349,6 +351,7 @@ print(c.get("limits.cpu", "?"), c.get("limits.memory", "?"), r.get("size", "?"))
   # Running, with the graceful restart: one more cpu, 4GiB more disk, the same memory.
   RCPU=$((pc + 1)); RDISK="$(( ${pd%GiB} + 4 ))GiB"
   st="$(resize_job "\"cpu\":\"$RCPU\",\"disk\":\"$RDISK\",\"memory\":\"$pm\",\"restart\":true")"
+  RESIZE_OUT="$(cat "$RESIZE_OUT_FILE")"
   t "floor-provision: Resize on the running member, with the graceful restart, finishes" "done 0" "$st"
   [ "$st" = "done 0" ] || printf '%s\n' "$RESIZE_OUT" | tail -12 | sed 's/^/  resize: /'
   t "floor-provision: ...restarting it to apply" 1 "$(grep -c '^restart: 1 restarted' <<<"$RESIZE_OUT")"
@@ -363,6 +366,7 @@ print(c.get("limits.cpu", "?"), c.get("limits.memory", "?"), r.get("size", "?"))
   for _ in $(seq 1 60); do [ "$(prov_state)" = stopped ] && break; sleep 2; done
   RMEM="$(( ${pm%GiB} + 1 ))GiB"
   st="$(resize_job "\"memory\":\"$RMEM\"")"
+  RESIZE_OUT="$(cat "$RESIZE_OUT_FILE")"
   t "floor-provision: Resize on the stopped member finishes" "done 0" "$st"
   [ "$st" = "done 0" ] || printf '%s\n' "$RESIZE_OUT" | tail -12 | sed 's/^/  resize: /'
   t "floor-provision: ...applied at once, with no restart" "1 0" \
@@ -373,6 +377,7 @@ print(c.get("limits.cpu", "?"), c.get("limits.memory", "?"), r.get("size", "?"))
   t "floor-provision: ...and Start brings it up at that size" "running" "$(prov_state)"
   # Refused in the plan: a disk smaller than the box carries.
   st="$(resize_job "\"disk\":\"20GiB\"")"
+  RESIZE_OUT="$(cat "$RESIZE_OUT_FILE")"
   t "floor-provision: a smaller disk is refused in its plan, nothing written" "plan-failed 1 1 1" \
     "$st $(grep -c 'no local storage driver shrinks a root disk' <<<"$RESIZE_OUT") $(grep -cE "^$PROV_BOX .* size=$RCPU/$RMEM/$RDISK\$" "$FLEETS/prov/fleet.roster")"
   # A hired member on duty is not removed from the roster (#898): it is

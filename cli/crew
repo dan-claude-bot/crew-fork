@@ -7362,10 +7362,11 @@ if fleet_walk_applies "$cmd" "$@"; then
   exit $?
 fi
 # Several fleets and none named: a verb that acts on ONE fleet does not guess
-# which (#822). The floor serves them all, and the rest read nothing fleet-wide.
+# which (#822). The floor serves them all, its logins are the host's (#923),
+# and the rest read nothing fleet-wide.
 if [ -n "$FLEET_AUTO_MANY" ]; then
   case "$cmd" in
-    floor|help|profiles|versions|use|uninstall|init|service) : ;;
+    floor|operator|help|profiles|versions|use|uninstall|init|service) : ;;
     *) usage_error "$FLEET_AUTO_MANY fleets on this host ($(fleet_dirs | cut -f1 | paste -sd' ' -)): name one with --fleet <id>" ;;
   esac
 fi
