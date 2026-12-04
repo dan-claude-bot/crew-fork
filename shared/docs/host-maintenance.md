@@ -693,6 +693,17 @@ weekly digest carries it. `FLEET_DAILY_TOKENS="<fleet>=<tokens> …"` in
 `host.conf`, off by default, holds a fleet's candidates once its last 24 h pass
 the ceiling, never an `attention`.
 
+**Pressure.** Every host pass is kept in `$HOST_STATE_DIR/sched/history.sqlite`
+(30 days). `crew pressure [--hours n]` says how much the host's limits slowed
+the work — box-hours held by cause, time to wake by class, awake and idle
+memory against the budget, stops for room, boot time — and each login's
+headroom against the week it last hit its limit. `crew flow` reads merged PRs
+in 7 days through the engine's App: lead time from `ready`, review rounds, CI
+wait, cost per merged PR. The Host tab's Pressure panel draws both. Memory
+held most of the time means the budget is the bottleneck (a larger host or a
+smaller reserve); `caps` means `HOST_MAX_RUNNING` or a fleet's
+`FLEET_MAX_RUNNING`; `login limited` means an account, not the host.
+
 ### A member's intent (#898)
 
 What the operator wants of a member is its **intent**, one file per member

@@ -325,7 +325,15 @@ sched_host_pass() {
     sched_admit "$run" "$cd" "$cb" || true
   done
   [ "$dry" -eq 1 ] || sched_forget_absent "$run"
+  # Memory held by awake boxes that bought nothing this pass (#946).
+  SCHED_IDLE_BYTES=0
+  for line in "${A[@]}"; do
+    read -r b _fl _d _cpu mem _r <<<"$line"
+    ! grep -qxF -- "$b" "$run/idle" 2>/dev/null || SCHED_IDLE_BYTES=$((SCHED_IDLE_BYTES + mem))
+  done
   sched_last_write "$run" "$amem" "$budget" "$acpu" "$cpub" "$dry"
+  # Every pass is history (#945, #946): the Pressure panel reads it.
+  [ "$dry" -eq 1 ] || python3 "$CREW_ROOT/fleet-floor/server/floor/pressure.py" record --state "$HOST_STATE_DIR" >/dev/null 2>&1 || true
   echo "host: started $SCHED_STARTED, held $SCHED_HELD, stopped for room $SCHED_EVICTED; memory $(size_human "$amem") of $(size_human "$budget") awake"
 }
 
@@ -455,9 +463,17 @@ sched_admit() {
 }
 
 sched_decision() { # FILE BOX FLEET WHY CLASS PRIO EFF WAITED DECISION REASON POS MEM
+  # The oldest reason's time and the login, off the candidate's payload in
+  # the same run directory (#945, #947): the Pressure panel's wake and account
+  # rows.
+  local pay since login
+  pay="$(dirname "$1")/payload/$2"
+  since="$(sed -n 's/^since //p' "$pay" 2>/dev/null | head -1)"
+  login="$(sed -n 's/^login //p' "$pay" 2>/dev/null | head -1)"
   jq -cn --arg b "$2" --arg f "$3" --arg w "$4" --argjson c "$5" --argjson p "$6" --argjson e "$7" \
     --argjson n "$8" --arg d "$9" --arg r "${10}" --argjson pos "${11}" --argjson m "${12:-0}" \
-    '{box:$b, fleet:$f, why:$w, class:$c, priority:$p, effective:$e, waited:$n, decision:$d, reason:$r, position:$pos, memory_bytes:$m}' >>"$1"
+    --arg s "$since" --arg l "${login:--}" \
+    '{box:$b, fleet:$f, why:$w, class:$c, priority:$p, effective:$e, waited:$n, decision:$d, reason:$r, position:$pos, memory_bytes:$m, since:$s, login:$l}' >>"$1"
 }
 
 # sched_forget_absent RUN — a box no longer a candidate stops counting its wait.
@@ -478,7 +494,9 @@ sched_last_write() { # RUN AMEM BUDGET ACPU CPUB DRY
       --argjson s "$st" --argjson n "$nt" '{box:$b, fleet:$f, cpu:$cpu, memory_bytes:$m, class:$c, priority:$p, since:$s, by_tick:($n == 1)}'
   done | jq -s --slurpfile d <(cat "$1/decisions" 2>/dev/null) \
       --argjson am "$2" --argjson bm "$3" --argjson ac "$4" --argjson bc "$5" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      '{at:$at, memory:{awake_bytes:$am, budget_bytes:$bm}, cpu:{awake:$ac, budget:$bc}, awake:., queue:$d}' >"$out.tmp" 2>/dev/null
+      --argjson idle "${SCHED_IDLE_BYTES:-0}" --argjson ev "${SCHED_EVICTED:-0}" \
+      --argjson boots "$(awk 'NF == 2 {printf "%s{\"box\":\"%s\",\"seconds\":%d}", (n++ ? "," : "["), $1, $2} END {print (n ? "]" : "[]")}' "$1/boots" 2>/dev/null || echo '[]')" \
+      '{at:$at, memory:{awake_bytes:$am, budget_bytes:$bm, idle_bytes:$idle}, cpu:{awake:$ac, budget:$bc}, evicted:$ev, boots:$boots, awake:., queue:$d}' >"$out.tmp" 2>/dev/null
   if [ -s "$out.tmp" ]; then mv -f "$out.tmp" "$out"; else rm -f "$out.tmp"; fi
 }
 

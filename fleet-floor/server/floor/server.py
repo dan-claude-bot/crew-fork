@@ -111,12 +111,14 @@ class Handler(BaseHTTPRequestHandler):
         """The host's policy and the scheduler's queue (#935): host-wide,
         like the engine — one host.conf whatever fleet the page is on."""
         path = urlparse(self.path).path
-        if path in ("/api/queue", "/api/queue/approve", "/api/queue/dismiss", "/api/spend", "/api/sentinel"):
-            # Needs you, spend and the sentinel (#941, #943, #944): host-wide.
+        if path in ("/api/queue", "/api/queue/approve", "/api/queue/dismiss", "/api/spend", "/api/sentinel",
+                    "/api/pressure", "/api/flow"):
+            # Needs you, spend, the sentinel and pressure (#941, #943-#948): host-wide.
             from floor import queue as host_queue
             if method == "GET":
                 body = {"/api/queue": host_queue.snapshot, "/api/spend": host_queue.spend,
-                        "/api/sentinel": host_queue.sentinel}.get(path)
+                        "/api/sentinel": host_queue.sentinel, "/api/pressure": host_queue.pressure,
+                        "/api/flow": host_queue.flow}.get(path)
                 if body is None:
                     self.send_bytes(405, "text/plain; charset=utf-8", b"method not allowed\n")
                 else:

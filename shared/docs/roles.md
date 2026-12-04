@@ -122,3 +122,15 @@ subscription accounts, so an account's **weekly limit** is what stops work;
 dollars are the rate card's reading. The floor shows it on the Host tab, on a
 member's Cell and on the Call's plate; `FLEET_DAILY_TOKENS` (off by default)
 holds a fleet's candidates past its daily tokens, never `attention`.
+
+## Pressure (#945-#948)
+
+Every host pass is history (`sched/history.sqlite`, 30 days). `crew pressure`
+and the Host tab's **Pressure** panel read it: box-hours held by what held
+them (memory, CPU, a box cap, a fleet's daily tokens, a LIMITED login), time
+from a reason to its member awake by class, awake and idle memory against the
+budget, stops for room and boot time; beside each login's headroom, this
+week's tokens against the week it last hit its limit. `crew flow` adds the
+work's own pace off the engine's App: lead time from `ready` to merged,
+review rounds, CI wait and cost per merged PR. The foreman will read the same
+numbers; the sentinel's `held-long` and `account-near-limit` are their alarms.

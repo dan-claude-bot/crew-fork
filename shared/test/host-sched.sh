@@ -377,6 +377,48 @@ printf 'P 31 2026-12-04T08:00:00Z someone 0 b-rev-bot ok ok - -\n' >"$STATE/boar
 mkdir -p "$CREW_HOST_STATE_DIR/sched/held"; echo 30 >"$CREW_HOST_STATE_DIR/sched/held/b-rev"
 capture tick
 t sentinel-flags-held-long 1 "$(grep -c 'OPENED warn held-long:b-rev' <<<"$OUT")"
+# Pressure (#945-#947): the pass is history, the hold names its cause, the
+# candidate's oldest reason and its login ride on the decision.
+H="$CREW_HOST_STATE_DIR/sched/history.sqlite"
+t pressure-every-real-pass-recorded 1 "$(python3 -c 'import sqlite3,sys; print(int(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM passes").fetchone()[0] >= 1))' "$H" 2>/dev/null)"
+t pressure-hold-cause-is-caps "b-rev caps" "$(python3 -c 'import sqlite3,sys; print(*sqlite3.connect(sys.argv[1]).execute("SELECT box, cause FROM holds WHERE box = ?", ("b-rev",)).fetchone())' "$H" 2>/dev/null)"
+t pressure-decision-carries-since-and-login "2026-12-04T08:00:00Z b-rev-bot" "$(jq -r '.queue[] | select(.box == "b-rev") | "\(.since) \(.login)"' "$CREW_HOST_STATE_DIR/sched/last.json")"
+t pressure-record-is-idempotent unchanged "$(python3 "$ROOT/fleet-floor/server/floor/pressure.py" record --state "$CREW_HOST_STATE_DIR")"
+capture pressure --json
+t pressure-json-held-now-by-cause 1 "$(jq '.now.held_by_cause.caps' <<<"$OUT")"
+t pressure-json-longest-wait-from-since 1 "$(jq '.now.longest_wait_s > 0' <<<"$OUT" | grep -c true)"
+t pressure-json-has-24-hours 24 "$(jq '.hourly | length' <<<"$OUT")"
+capture pressure
+t pressure-text-says-held 1 "$(grep -c '^  held: .*caps' <<<"$OUT")"
+capture pressure --hours 0
+t pressure-refuses-a-zero-window 2 "$RC"
+# The aggregates, pure (#945-#948): causes read off the pass's own words,
+# flow from a GraphQL page, an account's headroom against its last limit.
+PURE_PY="$(cd "$ROOT/fleet-floor/server" && python3 - <<'PYEOF'
+from floor import pressure as P
+print("cause", P.cause_of("memory: 8GiB of 8GiB awake, it needs 4GiB"), P.cause_of("cpu: 7 of 8 awake, it needs 2"),
+      P.cause_of("host cap: 4 of 4 boxes running across the host's fleets"), P.cause_of("2 of 2 boxes running"),
+      P.cause_of("spend: fleet a used 3 of its 2 daily tokens"), P.cause_of("its login is LIMITED on the build lane until x"),
+      P.cause_of("the host has 1GiB available, short of 4GiB and its reserve"))
+page = {"data": {"repository": {"pullRequests": {"nodes": [
+  {"number": 1, "createdAt": "2026-12-03T10:00:00Z", "mergedAt": "2026-12-03T14:00:00Z",
+   "reviews": {"nodes": [{"state": "CHANGES_REQUESTED"}, {"state": "APPROVED"}]},
+   "closingIssuesReferences": {"nodes": [{"timelineItems": {"nodes": [{"createdAt": "2026-12-03T08:00:00Z", "label": {"name": "ready"}}]}}]},
+   "commits": {"nodes": [{"commit": {"checkSuites": {"nodes": [{"checkRuns": {"nodes": [
+     {"startedAt": "2026-12-03T13:00:00Z", "completedAt": "2026-12-03T13:10:00Z"},
+     {"startedAt": "2026-12-03T13:02:00Z", "completedAt": "2026-12-03T13:20:00Z"}]}}]}}}]}},
+  {"number": 2, "createdAt": "2026-11-01T10:00:00Z", "mergedAt": "2026-11-02T10:00:00Z"}]}}}, "fleet": "a"}
+f = P.fold_flow({"o/a": page}, {"by_fleet": [{"fleet": "a", "7d": {"cost_usd": 12.5}}]}, now=P._epoch("2026-12-04T09:00:00Z"))
+r = f["repos"][0]
+print("flow", r["merged"], r["lead_p50_s"], r["open_p50_s"], r["rounds_avg"], r["ci_p50_s"], r["cost_per_merged_usd"])
+a = P.accounts({"by_account": [{"account": "acct", "7d": {"tokens": 90}, "limit_hits": 1, "last_limit": {"at": "x", "tokens_7d_before": 100}}],
+                "dying_at_launch": [{"account": "acct", "n": 3}]}, {"acct": 7200})
+print("acct", a[0]["headroom"], a[0]["limited_hours_7d"], a[0]["wasted_24h"])
+PYEOF
+)"
+t pressure-causes "cause memory cpu caps caps spend limited memory" "$(grep '^cause' <<<"$PURE_PY")"
+t pressure-flow-from-ready-to-merged "flow 1 21600 14400 2.0 1200 12.5" "$(grep '^flow' <<<"$PURE_PY")"
+t pressure-account-headroom "acct 0.1 2.0 3" "$(grep '^acct' <<<"$PURE_PY")"
 sed -i '/^FLEET_MAX_RUNNING=1$/d' "$FLEETS/b/fleet.conf"
 sed -i '/FLEET_FLOOR_ALERT_CHANNEL/d' "$FLEETS/a/fleet.conf"
 

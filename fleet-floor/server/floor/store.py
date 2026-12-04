@@ -1101,7 +1101,7 @@ def spend(stores, now=None):
         for r in rows:
             if r["ts_end"] >= c24 and (r["dur_s"] or 0) < 10 and r["outcome"] in ("TERMINAL", "FAILED"):
                 k = (r["box"], r["kind"])
-                b = burn.setdefault(k, {"fleet": fleet, "box": r["box"], "kind": r["kind"], "n": 0, "last": "", "reply": ""})
+                b = burn.setdefault(k, {"fleet": fleet, "box": r["box"], "kind": r["kind"], "account": r["pool"], "n": 0, "last": "", "reply": ""})
                 b["n"] += 1
                 b["last"] = r["ts_end"]
                 b["reply"] = _decode_tail(r["reply_tail"])[-200:]

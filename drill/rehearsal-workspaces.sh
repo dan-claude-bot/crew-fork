@@ -219,6 +219,14 @@ if want workspaces; then
     "$("$CREW" --fleet default usage --json 2>/dev/null | jf "int(any(f['fleet'] == 'default' for f in d['by_fleet']) or d['total']['7d']['sessions'] == 0)")"
   t "workspaces: Needs you answers (#943)" 200 "$(api GET /api/queue | codeof)"
   t "workspaces: the floor's spend answers (#944)" 200 "$(api GET /api/spend | codeof)"
+  # Pressure (#945-#947): a dry pass is not history, so this asks for the
+  # answer's shape over whatever the host's own ticks have recorded.
+  t "workspaces: crew pressure --json answers over the host's history (#945)" 1 \
+    "$("$CREW" pressure --json 2>/dev/null | jf "int(d['passes'] >= 0 and len(d['hourly']) == 24 and 'accounts' in d)")"
+  t "workspaces: the floor's pressure answers (#945)" 200 "$(api GET /api/pressure | codeof)"
+  # Flow (#948) through the engine's App: an answer, even with no PR merged.
+  t "workspaces: crew flow --json answers for the round's repository (#948)" 1 \
+    "$("$CREW" flow --json 2>/dev/null | jf "int(any(r['repo'] == '$(registry_entries_first "$DEF/repos.txt")' for r in d['repos']))")"
   rm -rf -- "$FLEETS/planner" "$FLEETS/sentinel" "$FLEETS/mechanic"
   # The floor is the HUD (#930), and a member's Messages tab reads a reply back:
   # a message from the floor runs one session of the box's own CLI, the poll

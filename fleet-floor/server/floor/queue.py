@@ -142,3 +142,13 @@ def spend():
 
 def sentinel():
     return {"findings": _cli_json(["sentinel", "--json"]) or []}
+
+
+def pressure(hours=24):
+    """The Host tab's Pressure panel (#945-#947): `crew pressure --json`."""
+    return _cli_json(["pressure", "--json", "--hours", str(hours)]) or {"error": "crew pressure --json gave no answer"}
+
+
+def flow():
+    """The Pressure panel's flow table (#948): `crew flow --json`, cached 15 min."""
+    return _cli_json(["flow", "--json"]) or {"error": "crew flow --json gave no answer"}

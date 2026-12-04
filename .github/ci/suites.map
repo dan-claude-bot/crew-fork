@@ -81,6 +81,7 @@ shared/install.sh	install-lifecycle,artifact,install-drill,boot-gate,host-engine
 dist/*	artifact,install-lifecycle
 fleet-floor/server/floor/boxentry.py	floor-no-browser,box-entry
 fleet-floor/server/floor/sentinel.py	host-sched,floor-no-browser
+fleet-floor/server/floor/pressure.py	host-sched,floor-no-browser
 fleet-floor/server/floor/store.py	floor-no-browser,host-tick,host-sched,cli-reset,cli-store,cli-lifecycle
 fleet-floor/*	floor-no-browser
 examples/*	conf,cli-lifecycle,cli-reset

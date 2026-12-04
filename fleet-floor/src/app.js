@@ -10326,6 +10326,7 @@ function renderHost(){
         return '<i style="flex:'+b.memory_bytes+';background:'+(b.member?(SQUAD_COL[((unitOf(b.box)||{}).room||"").split(",")[0]]||"var(--cyan)"):"#8e9bb0")+'" title="'+esc(b.box)+' · '+esc(b.memory||"")+'">'+esc(b.box)+'</i>';}).join('')
       +'<i class="free" style="flex:'+Math.max(0,mem-used)+'">free</i></div>';}
     body.innerHTML='<div class="pgsec"><div class="wt"><span class="dot"></span>THE MACHINE'+(H.cpus?' <span class="rosst">'+esc(String(H.cpus))+' cpu · '+fmtBytes(mem)+'</span>':'')+'</div>'+map+hostRoom(h)+'</div>'
+      +'<div class="pgsec prsec" id="pressec"><div class="wt"><span class="dot"></span>PRESSURE <span class="rosst">how much the host\'s limits slow the work</span></div><div class="regnote">reading…</div></div>'
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>EVERY BOX <span class="rosst">what it carries, what its line asks</span></div>'
       +'<table class="rostbl"><thead><tr><th>box</th><th>state</th><th>carries</th><th>asks</th></tr></thead><tbody>'
       +boxes.map(function(b){return '<tr><td>'+(b.member?'<a href="#/m/'+encodeURIComponent(b.box)+'/size">'+esc(b.box)+'</a>':esc(b.box)+' <span class="rosst">off the roster</span>')+'</td><td>'+esc(b.state||"")+'</td><td>'+esc(sizeText(b))+'</td><td>'+(b.want?esc(sizeText(b.want))+(b.pending?' <b class="pend">pending</b>':''):'—')+'</td></tr>';}).join('')
@@ -10334,7 +10335,7 @@ function renderHost(){
       +'<div class="pgsec" id="qsec"><div class="wt"><span class="dot"></span>THE QUEUE <span class="rosst">the last host tick</span></div><div class="regnote">reading…</div></div>'
       +'<div class="pgsec" id="sentsec"><div class="wt"><span class="dot"></span>SENTINEL <span class="rosst">what the instruments flag</span></div><div class="regnote">reading…</div></div>'
       +'<div class="pgsec" id="spendsec"><div class="wt"><span class="dot"></span>SPEND <span class="rosst">every fleet on this host</span></div><div class="regnote">reading…</div></div>';
-    renderSpend();
+    renderSpend();renderPressure();
     return renderPolicy();
   });
 }
@@ -10374,6 +10375,193 @@ function renderSpend(){
       +'<div class="regnote">Cost is tokens × the rate card (shared/conf/model-prices.conf); a daily token ceiling per fleet is FLEET_DAILY_TOKENS in the policy above, off unless set.</div>';
   });
 }
+/* ---- pressure on the Host tab (#945-#948) ----
+   GET /api/pressure is `crew pressure --json`: the host pass's own history
+   (sched/history.sqlite, one row a tick) over a window, bucketed by hour —
+   what candidates waited on, how long a reason took to wake its member,
+   awake memory against the budget and what of it sat idle — beside each
+   login's headroom against the week it last hit its limit. GET /api/flow is
+   `crew flow --json`: merged PRs in 7 days off the engine's App, cached 15
+   minutes. One axis per chart; the two hourly charts share one x so an hour
+   reads straight down; every chart has its table (TABLE). */
+var PRESS={hours:24,view:"chart",data:null,flow:null,hover:-1};
+var PR_CAUSES=[["memory","memory","#338ced","mem"],["cpu","cpu","#e76624","cpu"],["caps","box caps","#00a888","caps"],["spend","daily tokens","#d28e05","tokens"],["limited","login limited","#e24d8b","limited"]];
+var PR_CLASS=["a person waits","finishing work","new work","board sweep"];
+function fmtDur(s){if(s==null)return "—";s=+s;return s<60?Math.round(s)+"s":s<3600?Math.round(s/60)+"m":s<172800?(s/3600).toFixed(s<36000?1:0)+"h":(s/86400).toFixed(1)+"d";}
+function fmtGiB(b){return b==null?"—":(b/1073741824).toFixed(b>=10737418240?0:1)+" GiB";}
+function prHourLabel(iso,days){var d=new Date(iso);var hh=("0"+d.getUTCHours()).slice(-2);
+  return days?["SUN","MON","TUE","WED","THU","FRI","SAT"][d.getUTCDay()]+" "+d.getUTCDate():hh+":00";}
+function renderPressure(){
+  var sec=document.getElementById("pressec");if(!sec)return Promise.resolve();
+  return Promise.all([api("/api/pressure?hours="+PRESS.hours).catch(function(e){return {error:e.message};}),
+                      PRESS.flow?Promise.resolve(PRESS.flow):api("/api/flow").catch(function(e){return {error:e.message};})]).then(function(rs){
+    if(PAGE.route!=="host")return;
+    PRESS.data=rs[0]||{};PRESS.flow=rs[1]||{};
+    paintPressure();
+  });
+}
+function prTile(label,value,sub,cls){
+  return '<div class="prtile'+(cls?' '+cls:'')+'"><div class="prl">'+label+'</div><div class="prv">'+value+'</div><div class="prs">'+(sub||'&nbsp;')+'</div></div>';}
+function paintPressure(){
+  var sec=document.getElementById("pressec");if(!sec)return;
+  var p=PRESS.data||{},n=p.now,c=p.contention||{},k=p.capacity||{},hrs=p.hourly||[];
+  var head='<div class="wt"><span class="dot"></span>PRESSURE <span class="rosst">how much the host\'s limits slow the work</span>'
+    +'<span class="prctl" role="group" aria-label="window">'+[24,168].map(function(h){return '<button type="button" data-prh="'+h+'" class="'+(PRESS.hours===h?"on":"")+'">'+(h===24?"24 H":"7 D")+'</button>';}).join('')+'</span>'
+    +'<span class="prctl" role="group" aria-label="view">'+["chart","table"].map(function(v){return '<button type="button" data-prv="'+v+'" class="'+(PRESS.view===v?"on":"")+'">'+v.toUpperCase()+'</button>';}).join('')+'</span></div>';
+  if(p.error||!p.passes){
+    sec.innerHTML=head+'<div class="regnote">'+(p.error?"Pressure could not be read: "+esc(p.error):"No host pass recorded in this window yet. Every host tick writes one; this fills as the host runs.")+'</div>';
+    prWire(sec);return;}
+  var bc=c.by_cause_s||{},top=PR_CAUSES.slice().sort(function(a,b){return (bc[b[0]]||0)-(bc[a[0]]||0);})[0];
+  var heldH=c.held_box_hours||0,util=k.utilization_avg,peak=k.utilization_peak;
+  var spark=prSpark(hrs);
+  var tiles='<div class="prtiles">'
+    +'<div class="prtile hero"><div class="prl">Box-hours held, '+(PRESS.hours===24?"24 h":"7 d")+'</div><div class="prv">'+heldH.toFixed(heldH<10?1:0)+'</div>'
+      +spark+'<div class="prs">'+(heldH?'mostly <b>'+esc(top[1])+'</b> · '+fmtDur(bc[top[0]])+' of it':'nothing waited')+'</div></div>'
+    +prTile("Held now",n?String(n.held):"—",n?(n.held?'longest <b>'+fmtDur(n.longest_wait_s)+'</b>':'none waiting'):'',n&&n.held?"warm":"")
+    +prTile("Wake, p50",fmtDur(c.wake_p50_s),'p90 <b>'+fmtDur(c.wake_p90_s)+'</b>')
+    +prTile("Budget used",util==null?"—":Math.round(util*100)+'<small>%</small>','peak <b>'+(peak==null?"—":Math.round(peak*100)+'%')+'</b>',peak!=null&&peak>1?"hot":"")
+    +prTile("Idle now",n?fmtGiB(n.idle_bytes).replace(" GiB",'<small>GiB</small>'):"—",'<b>'+(k.evicted||0)+'</b> stopped for room')
+    +prTile("Boot, p50",fmtDur(k.boot_p50_s),'<b>'+(k.boots||0)+'</b> starts')
+    +'</div>';
+  var body;
+  if(PRESS.view==="table")body=prTable(hrs);
+  else body='<div class="prcharts" id="prcharts">'
+      +'<div class="prch"><div class="prct">AWAKE MEMORY <span>against the budget, by hour</span></div>'+prLegend([["awake","hour average","#338ced","area"],["peak","highest pass","#e76624","line"],["idle","held by idle boxes","#00a888","hatch"],["budget","host.conf","#8aa0b8","dash"]])+'<div class="prsvg" id="pr-mem"></div></div>'
+      +'<div class="prch"><div class="prct">WAITING <span>box-minutes held, by what held them</span></div>'+prLegend(PR_CAUSES.map(function(q){return [q[1],fmtDur(bc[q[0]]||0),q[2],"block"];}))+'<div class="prsvg" id="pr-wait"></div></div>'
+      +'<div class="prtip" id="prtip" hidden></div></div>';
+  var wake=(c.wake_by_class||[]);
+  var lower='<div class="prrow">'
+    +'<div class="prch"><div class="prct">TIME TO WAKE <span>from a reason to its member awake</span></div><div class="prsvg" id="pr-wake"></div>'
+      +'<div class="prkey"><i class="d50"></i>p50 <i class="d90"></i>p90 · log scale</div></div>'
+    +'<div class="prch"><div class="prct">ACCOUNTS <span>this week against the week each last hit its limit</span></div>'+prAccounts(p.accounts||[])+'</div></div>'
+    +prFlow(PRESS.flow||{});
+  sec.innerHTML=head+tiles+body+lower;
+  prWire(sec);
+  if(PRESS.view==="chart"){prDrawHourly();}
+  prDrawWake(wake);
+}
+function prWire(sec){
+  Array.prototype.forEach.call(sec.querySelectorAll("[data-prh]"),function(b){b.onclick=function(){PRESS.hours=+b.getAttribute("data-prh");renderPressure();};});
+  Array.prototype.forEach.call(sec.querySelectorAll("[data-prv]"),function(b){b.onclick=function(){PRESS.view=b.getAttribute("data-prv");paintPressure();};});
+}
+function prLegend(items){
+  return '<div class="prleg">'+items.map(function(i){
+    return '<span><i class="k-'+i[3]+'" style="--k:'+i[2]+'"></i>'+esc(i[0])+' <em>'+i[1]+'</em></span>';}).join('')+'</div>';}
+function prSpark(hrs){
+  var v=hrs.map(function(h){var s=0;for(var q in h.wait_s)s+=h.wait_s[q];return s;}),mx=Math.max.apply(null,v.concat([1])),W=160,H=26,bw=W/v.length;
+  return '<svg class="prspark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+v.map(function(x,i){
+    var h=x?Math.max(1.5,x/mx*H):0;return h?'<rect x="'+(i*bw+bw*0.18).toFixed(1)+'" y="'+(H-h).toFixed(1)+'" width="'+(bw*0.64).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="1" fill="'+(i===v.length-1?"#5fd6ff":"#2a4258")+'"/>':'';}).join('')+'</svg>';}
+function prNum(v){return Math.abs(v-Math.round(v))<1e-9?String(Math.round(v)):v.toFixed(1);}
+function prScaleNice(mx){if(mx<=0)return 1;var e=Math.pow(10,Math.floor(Math.log10(mx))),f=mx/e;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e;}
+function prDrawHourly(){
+  var hrs=(PRESS.data||{}).hourly||[],mem=document.getElementById("pr-mem"),wt=document.getElementById("pr-wait");if(!mem||!wt||!hrs.length)return;
+  var W=Math.max(280,mem.clientWidth),L=52,R=12,iw=W-L-R,n=hrs.length,bw=iw/n,days=n>48;
+  function X(i){return L+bw*(i+0.5);}
+  /* memory: one axis, bytes */
+  var H1=156,T1=14,B1=8,ih1=H1-T1-B1,budget=0,mx=0;
+  hrs.forEach(function(h){budget=Math.max(budget,h.budget_bytes||0);mx=Math.max(mx,h.peak_bytes||0);});
+  var G=1073741824,top=prScaleNice(Math.max(budget*1.08,mx*1.04)/G/4)*G*4;
+  function Y1(b){return T1+ih1-(b/top)*ih1;}
+  var s='<svg width="'+W+'" height="'+H1+'" role="img" aria-label="Awake memory against the budget by hour"><defs><pattern id="prhatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#00a88822"/><line x1="0" y1="0" x2="0" y2="5" stroke="#00a888" stroke-width="1.6"/></pattern>'
+    +'<linearGradient id="prawake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#338ced" stop-opacity=".34"/><stop offset="1" stop-color="#338ced" stop-opacity=".04"/></linearGradient></defs>';
+  for(var g=0;g<=4;g++){var v=top*g/4,y=Y1(v);s+='<line class="prgrid" x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'"/><text class="prax" x="'+(L-8)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end">'+prNum(v/G)+(g===4?' GiB':'')+'</text>';}
+  function path(key){var d="",pen=false;hrs.forEach(function(h,i){var v=h[key];if(v==null){pen=false;return;}d+=(pen?"L":"M")+X(i).toFixed(1)+" "+Y1(v).toFixed(1);pen=true;});return d;}
+  function area(key){var out="",run=[];hrs.concat([{}]).forEach(function(h,i){if(h[key]==null){if(run.length){out+="M"+X(run[0]).toFixed(1)+" "+Y1(0).toFixed(1)+run.map(function(j){return "L"+X(j).toFixed(1)+" "+Y1(hrs[j][key]).toFixed(1);}).join("")+"L"+X(run[run.length-1]).toFixed(1)+" "+Y1(0).toFixed(1)+"Z";}run=[];return;}run.push(i);});return out;}
+  s+='<path d="'+area("awake_bytes")+'" fill="url(#prawake)"/>'
+    +'<path d="'+area("idle_bytes")+'" fill="url(#prhatch)"/>'
+    +'<path d="'+path("awake_bytes")+'" fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>'
+    +'<path d="'+path("peak_bytes")+'" fill="none" stroke="#e76624" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  var lowI=0;hrs.forEach(function(h,i){if(h.peak_bytes!=null&&(hrs[lowI].peak_bytes==null||h.peak_bytes<hrs[lowI].peak_bytes))lowI=i;});
+  if(budget){var yb=Y1(budget);s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yb.toFixed(1)+'" y2="'+yb.toFixed(1)+'" stroke="#8aa0b8" stroke-width="1.5" stroke-dasharray="5 4"/>'
+    +'<text class="prlab" x="'+X(lowI).toFixed(1)+'" y="'+(yb-7).toFixed(1)+'" text-anchor="middle">BUDGET '+fmtGiB(budget)+'</text>';}
+  s+='<line id="pr-x1" class="prx" x1="0" x2="0" y1="'+T1+'" y2="'+(T1+ih1)+'" visibility="hidden"/>';
+  hrs.forEach(function(h,i){if(h.awake_bytes==null)return;s+='<circle class="prdot" data-i="'+i+'" cx="'+X(i).toFixed(1)+'" cy="'+Y1(h.awake_bytes).toFixed(1)+'" r="4" visibility="hidden"/>';});
+  mem.innerHTML=s+'</svg>';
+  /* waiting: stacked columns, box-minutes */
+  var H2=170,T2=10,B2=26,ih2=H2-T2-B2,wmx=0;
+  var tot=hrs.map(function(h){var t=0;PR_CAUSES.forEach(function(q){t+=(h.wait_s||{})[q[0]]||0;});wmx=Math.max(wmx,t);return t;});
+  var wtop=prScaleNice(Math.max(wmx/60,4)/4)*4;
+  function Y2(m){return T2+ih2-(m/wtop)*ih2;}
+  var t='<svg width="'+W+'" height="'+H2+'" role="img" aria-label="Box-minutes held by cause, by hour">';
+  for(var g2=0;g2<=4;g2++){var v2=wtop*g2/4,y2=Y2(v2);t+='<line class="prgrid'+(g2?'':' base')+'" x1="'+L+'" x2="'+(W-R)+'" y1="'+y2.toFixed(1)+'" y2="'+y2.toFixed(1)+'"/><text class="prax" x="'+(L-8)+'" y="'+(y2+3.5).toFixed(1)+'" text-anchor="end">'+prNum(v2)+(g2===4?' min':'')+'</text>';}
+  var cw=Math.max(2,Math.min(22,bw*0.64)),gap=bw>8?2:1;
+  t+='<rect id="pr-x2" class="prband" x="0" y="'+T2+'" width="'+bw.toFixed(1)+'" height="'+ih2+'" visibility="hidden"/>';
+  hrs.forEach(function(h,i){
+    var y=Y2(0),segs=PR_CAUSES.filter(function(q){return ((h.wait_s||{})[q[0]]||0)>0;});
+    segs.forEach(function(q,j){var m=(h.wait_s[q[0]])/60,hh=m/wtop*ih2,last=j===segs.length-1;
+      var h2=Math.max(1,hh-(last?0:gap)),x=X(i)-cw/2,yy=y-hh+(last?0:gap);
+      if(last&&h2>4&&cw>5){var r=Math.min(3,cw/2);t+='<path d="M'+x.toFixed(1)+' '+(yy+h2).toFixed(1)+'V'+(yy+r).toFixed(1)+'Q'+x.toFixed(1)+' '+yy.toFixed(1)+' '+(x+r).toFixed(1)+' '+yy.toFixed(1)+'H'+(x+cw-r).toFixed(1)+'Q'+(x+cw).toFixed(1)+' '+yy.toFixed(1)+' '+(x+cw).toFixed(1)+' '+(yy+r).toFixed(1)+'V'+(yy+h2).toFixed(1)+'Z" fill="'+q[2]+'"/>';}
+      else t+='<rect x="'+x.toFixed(1)+'" y="'+yy.toFixed(1)+'" width="'+cw.toFixed(1)+'" height="'+h2.toFixed(1)+'" fill="'+q[2]+'"/>';
+      y-=hh;});
+  });
+  var every=days?24:(iw/n<26?3:2);
+  hrs.forEach(function(h,i){var d=new Date(h.hour);if(days?d.getUTCHours()!==0:(d.getUTCHours()%every))return;
+    if(L+bw*i>W-R-(days?64:40))return;   /* NOW owns the right edge */
+    t+='<line class="prtick" x1="'+(L+bw*i).toFixed(1)+'" x2="'+(L+bw*i).toFixed(1)+'" y1="'+(T2+ih2)+'" y2="'+(T2+ih2+4)+'"/><text class="prax" x="'+(L+bw*i+(days?4:0)).toFixed(1)+'" y="'+(H2-8)+'" text-anchor="'+(days?"start":"middle")+'">'+prHourLabel(h.hour,days)+'</text>';});
+  t+='<text class="prax now" x="'+(W-R)+'" y="'+(H2-8)+'" text-anchor="end">NOW</text>';
+  wt.innerHTML=t+'</svg>';
+  /* one hover over both: the hour straight down, one tooltip */
+  var box=document.getElementById("prcharts"),tip=document.getElementById("prtip");
+  function at(ev){var r=mem.getBoundingClientRect(),x=ev.clientX-r.left;return Math.max(0,Math.min(n-1,Math.floor((x-L)/bw)));}
+  function show(i,ev){var h=hrs[i],x1=document.getElementById("pr-x1"),x2=document.getElementById("pr-x2");
+    x1.setAttribute("x1",X(i));x1.setAttribute("x2",X(i));x1.setAttribute("visibility","visible");
+    x2.setAttribute("x",(L+bw*i).toFixed(1));x2.setAttribute("visibility","visible");
+    Array.prototype.forEach.call(mem.querySelectorAll(".prdot"),function(d){d.setAttribute("visibility",+d.getAttribute("data-i")===i?"visible":"hidden");});
+    var tw=0;PR_CAUSES.forEach(function(q){tw+=(h.wait_s||{})[q[0]]||0;});
+    tip.innerHTML='<b>'+prHourLabel(h.hour,false)+(days?' · '+prHourLabel(h.hour,true):'')+' UTC</b>'
+      +(h.awake_bytes==null?'<div class="dim">no host pass this hour</div>':
+        '<div><i style="background:#338ced"></i>awake<span>'+fmtGiB(h.awake_bytes)+'</span></div><div><i style="background:#e76624"></i>peak<span>'+fmtGiB(h.peak_bytes)+'</span></div><div><i class="h"></i>idle<span>'+fmtGiB(h.idle_bytes)+'</span></div><div><i style="background:#8aa0b8"></i>budget<span>'+fmtGiB(h.budget_bytes)+'</span></div>')
+      +'<hr>'+PR_CAUSES.filter(function(q){return ((h.wait_s||{})[q[0]]||0)>0;}).map(function(q){return '<div><i style="background:'+q[2]+'"></i>'+q[1]+'<span>'+fmtDur(h.wait_s[q[0]])+'</span></div>';}).join('')
+      +'<div class="tot">held<span>'+(tw?fmtDur(tw):'nothing')+'</span></div>';
+    tip.hidden=false;var br=box.getBoundingClientRect(),tx=ev.clientX-br.left+16;
+    if(tx+tip.offsetWidth>br.width-4)tx=ev.clientX-br.left-tip.offsetWidth-16;
+    tip.style.left=tx+"px";tip.style.top=Math.max(4,ev.clientY-br.top-tip.offsetHeight/2)+"px";}
+  function hide(){tip.hidden=true;["pr-x1","pr-x2"].forEach(function(id){var e=document.getElementById(id);if(e)e.setAttribute("visibility","hidden");});
+    Array.prototype.forEach.call(mem.querySelectorAll(".prdot"),function(d){d.setAttribute("visibility","hidden");});}
+  [mem,wt].forEach(function(el){el.onmousemove=function(ev){show(at(ev),ev);};el.onmouseleave=hide;});
+}
+function prDrawWake(rows){
+  var el=document.getElementById("pr-wake");if(!el)return;
+  var W=Math.max(260,el.clientWidth),L=118,R=86,iw=W-L-R,rh=30,H=rows.length*rh+24;
+  var ticks=[[60,"1m"],[300,"5m"],[900,"15m"],[3600,"1h"],[14400,"4h"],[43200,"12h"],[86400,"1d"]];
+  var lo=Math.log(30),hi=Math.log(172800);
+  function X(s){return L+(Math.log(Math.max(30,Math.min(172800,s)))-lo)/(hi-lo)*iw;}
+  var s='<svg width="'+W+'" height="'+H+'" role="img" aria-label="Time to wake by class, p50 and p90">';
+  ticks.forEach(function(t){var x=X(t[0]);s+='<line class="prgrid" x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="4" y2="'+(H-20)+'"/><text class="prax" x="'+x.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+t[1]+'</text>';});
+  rows.forEach(function(r,i){var y=10+i*rh+rh/2-4;
+    s+='<text class="prrl" x="0" y="'+(y+4)+'">'+esc(PR_CLASS[r.class]||r.name)+'</text>';
+    if(!r.n){s+='<text class="prax" x="'+L+'" y="'+(y+4)+'">no wake in this window</text>';return;}
+    var a=X(r.p50_s),b=X(r.p90_s);
+    s+='<line x1="'+a.toFixed(1)+'" x2="'+b.toFixed(1)+'" y1="'+y+'" y2="'+y+'" stroke="#5fd6ff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>'
+      +'<circle cx="'+b.toFixed(1)+'" cy="'+y+'" r="4.5" fill="#080d16" stroke="#5fd6ff" stroke-width="2"><title>p90 '+fmtDur(r.p90_s)+'</title></circle>'
+      +'<circle cx="'+a.toFixed(1)+'" cy="'+y+'" r="5" fill="#5fd6ff" stroke="#080d16" stroke-width="2"><title>p50 '+fmtDur(r.p50_s)+'</title></circle>'
+      +'<text class="prrv" x="'+(W-2)+'" y="'+(y+4)+'" text-anchor="end"><tspan>'+fmtDur(r.p50_s)+'</tspan> · '+fmtDur(r.p90_s)+' <tspan class="n">×'+r.n+'</tspan></text>';});
+  el.innerHTML=s+'</svg>';
+}
+function prAccounts(acc){
+  if(!acc.length)return '<div class="regnote">No session on any account yet.</div>';
+  return '<div class="prmeters">'+acc.map(function(a){
+    var f=a.ceiling_tokens?Math.min(1,a.tokens_7d/a.ceiling_tokens):null,st=f==null?"":f>=0.9?"crit":f>=0.75?"warn":"";
+    var word=st==="crit"?'<b class="st crit">● at its limit</b>':st==="warn"?'<b class="st warn">▲ near its limit</b>':'';
+    return '<div class="prm '+st+'"><div class="prmh"><span class="nm">'+esc(a.account)+'</span>'+word
+      +'<span class="v">'+(f==null?'<em>no limit hit yet</em> · '+fmtTok(a.tokens_7d)+' this week':Math.round(f*100)+'% <em>· '+fmtTok(a.tokens_7d)+' of '+fmtTok(a.ceiling_tokens)+'</em>')+'</span></div>'
+      +'<div class="prbar'+(f==null?' none':'')+'"><i style="width:'+(f==null?0:Math.max(1.5,f*100)).toFixed(1)+'%"></i><b style="left:90%"></b></div>'
+      +'<div class="prms"><span>limited <b>'+(a.limited_hours_7d||0).toFixed(1)+'h</b> in 7 d</span><span><b>'+(a.limit_hits||0)+'</b> limit hit'+(a.limit_hits===1?'':'s')+(a.last_limit?', last '+esc(String(a.last_limit).slice(5,16).replace("T"," ")):'')+'</span><span'+(a.wasted_24h?' class="bad"':'')+'><b>'+(a.wasted_24h||0)+'</b> died at launch today</span></div></div>';}).join('')+'</div>';}
+function prFlow(f){
+  var head='<div class="prch prflow"><div class="prct">FLOW <span>merged in the last '+(f.days||7)+' days'+((f.repos||[]).length&&Object.keys((f.repos||[]).reduce(function(o,r){o[String(r.repo).split("/")[0]]=1;return o;},{})).length===1?' · '+esc(String(f.repos[0].repo).split("/")[0]):'')+'</span></div>';
+  if(f.error||!f.repos)return head+'<div class="regnote">'+(f.error?'Flow could not be read: '+esc(f.error)+'. ':'')+'It reads each fleet\'s repositories through the engine\'s GitHub App (crew engine).</div></div>';
+  var mx=Math.max.apply(null,f.repos.map(function(r){return r.merged;}).concat([1]));
+  /* one owner across the board: its name once, in the title, not on every row */
+  var owners={};f.repos.forEach(function(r){owners[String(r.repo).split("/")[0]]=1;});var own1=Object.keys(owners).length===1;
+  function row(r,tot){return '<tr'+(tot?' class="tot"':'')+'><td class="repo" title="'+esc(r.repo||"all")+'">'+esc(own1?String(r.repo||"all").replace(/^[^\/]+\//,""):(r.repo||"all"))+'</td><td class="num"><span class="mbar"><i style="width:'+(r.merged/mx*100).toFixed(1)+'%"></i></span>'+r.merged+'</td><td class="num">'+fmtDur(r.lead_p50_s)+'</td><td class="num">'+fmtDur(r.lead_p90_s)+'</td><td class="num">'+(r.rounds_avg==null?"—":(+r.rounds_avg).toFixed(1))+'</td><td class="num">'+fmtDur(r.ci_p50_s)+'</td><td class="num">'+(r.cost_per_merged_usd==null?"—":"$"+r.cost_per_merged_usd.toFixed(2))+'</td></tr>';}
+  return head+'<div class="prtw"><table class="rostbl prtbl"><thead><tr><th>repository</th><th class="num">merged</th><th class="num" title="ready on its issue to merged">lead p50</th><th class="num">p90</th><th class="num" title="reviews per merged PR">rounds</th><th class="num">CI p50</th><th class="num" title="the fleet\'s 7-day cost per merged PR">$ / PR</th></tr></thead><tbody>'
+    +f.repos.map(function(r){return row(r);}).join('')+(f.repos.length>1?row(Object.assign({repo:"all"},f.total),true):'')+'</tbody></table></div></div>';}
+function prTable(hrs){
+  var days=hrs.length>48;
+  return '<div class="prtw"><table class="rostbl prtbl"><thead><tr><th>UTC</th><th class="num">awake GiB</th><th class="num">peak</th><th class="num">idle</th><th class="num">budget</th>'+PR_CAUSES.map(function(q){return '<th class="num" title="held on '+q[1]+'"><i class="sw" style="background:'+q[2]+'"></i>'+q[3]+'</th>';}).join('')+'</tr></thead><tbody>'
+    +hrs.slice().reverse().map(function(h){return '<tr><td>'+(days?prHourLabel(h.hour,true)+' ':'')+prHourLabel(h.hour,false)+'</td><td class="num">'+[h.awake_bytes,h.peak_bytes,h.idle_bytes,h.budget_bytes].map(function(b){return fmtGiB(b).replace(" GiB","");}).join('</td><td class="num">')+'</td>'
+      +PR_CAUSES.map(function(q){var v=(h.wait_s||{})[q[0]]||0;return '<td class="num'+(v?'':' z')+'">'+(v?fmtDur(v):'·')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';}
+window.addEventListener("resize",function(){if(PAGE.route==="host"&&PRESS.data&&document.getElementById("pressec"))paintPressure();});
 /* A member's own spend on its Cell, and the fleet's on the Call's plate: the
    last host reading, fetched with the Host tab's or on its own each minute. */
 function spendOf(box){var sp=SPEND||{};return ((sp.by_member||[]).filter(function(m){return m.member.split("/").pop()===box;})[0])||null;}

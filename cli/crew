@@ -745,6 +745,8 @@ CMDS=(
   "sentinel^[--json] | init [--repo <owner/repo>] [--agent <a>] [--name <n>] [--size s|m|l|xl]^The sentinel: its instruments' open findings, or make the chair that diagnoses them; it never acts^cmd_sentinel"
   "mechanic^[init [--repo <owner/repo>] [--agent <a>] [--name <n>] [--size s|m|l|xl]]^The mechanic: make the chair that turns a diagnosis into one named remedy, run by the host once approved^cmd_mechanic"
   "policy^[--json] | set <KEY=VALUE>...^The host's policy: the memory budget and reserve, CPU ratio, shares per fleet, the planner's autonomy^cmd_policy"
+  "pressure^[--json] [--hours <n>]^How much the host's limits slow the work: waits by cause, time to wake, memory against the budget, each login's headroom^cmd_pressure"
+  "flow^[--json] [--refresh]^Work through the fleets' repositories in 7 days: merged PRs, lead time from ready, review rounds, CI wait, cost per merged PR^cmd_flow"
   "down^[--force]^Drain and stop every roster box; --force skips the drain^cmd_down"
   "reset^[--cut] <box>... | --all [--force-after <hours>]^Restore boxes to their 'armed' checkpoint; --cut takes that checkpoint^cmd_reset"
   "status^[<box>]^Engine version and duty evidence, per box^cmd_status"
@@ -1675,7 +1677,7 @@ stage_planner_watch() {
       planner_watch_repos >"$f"
       bxput "$1" "$f" 'duty/planner-repos.txt' || rc=1
       # What each repository's work cost (#944), for the weekly digest.
-      cmd_usage --json >"$f" 2>/dev/null && bxput "$1" "$f" 'duty/spend.json' || true ;;
+      if cmd_usage --json >"$f" 2>/dev/null; then bxput "$1" "$f" 'duty/spend.json' || true; fi ;;
     sentinel)
       # The open findings with their evidence (#941): all the sentinel reads.
       local -a args; mapfile -t args < <(sentinel_args)
@@ -4005,6 +4007,109 @@ cmd_policy() {
   esac
 }
 
+# crew pressure — contention, capacity and accounts (#945-#947): the host
+# pass's history (sched/history.sqlite, written every tick) beside every
+# fleet's spend. The floor's Host → Pressure reads exactly this.
+cmd_pressure() {
+  local json=0 hours=24 f rc=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1; shift ;;
+      --hours) need_value "$@"; hours="$2"; shift 2 ;;
+      -h|--help) show_help pressure; return 0 ;;
+      *) usage_error "crew pressure: unknown option '$1' (usage: $(synopsis_of pressure))" ;;
+    esac
+  done
+  if ! [[ "$hours" =~ ^[0-9]+$ ]] || [ "$hours" -lt 1 ] || [ "$hours" -gt 720 ]; then
+    usage_error "crew pressure: --hours takes 1 to 720"
+  fi
+  command -v python3 >/dev/null 2>&1 || die "python3 is required for 'crew pressure' (stdlib only)"
+  f="$(mktemp)"
+  cmd_usage --json >"$f" 2>/dev/null || : >"$f"
+  if [ "$json" -eq 1 ]; then
+    python3 "$CREW_ROOT/fleet-floor/server/floor/pressure.py" report --state "$HOST_STATE_DIR" --hours "$hours" --spend "$f" || rc=$?
+  else
+    python3 "$CREW_ROOT/fleet-floor/server/floor/pressure.py" report --state "$HOST_STATE_DIR" --hours "$hours" --spend "$f" \
+      | python3 -c '
+import json, sys
+p = json.load(sys.stdin)
+def h(s): return "-" if s is None else ("%dm" % (s // 60) if s < 3600 else "%.1fh" % (s / 3600.0))
+def gib(b): return "-" if b is None else "%.1f GiB" % (b / 1073741824.0)
+n, c, k = p["now"], p["contention"], p["capacity"]
+print("pressure — the last %d h, %d host passes" % (p["hours"], p["passes"]))
+if n:
+    print("  now: %d awake, %d held (longest %s); memory %s of %s, %s idle" % (n["awake"], n["held"], h(n["longest_wait_s"]), gib(n["awake_bytes"]), gib(n["budget_bytes"]), gib(n["idle_bytes"])))
+print("  held: %.1f box-hours — %s" % (c["held_box_hours"], ", ".join("%s %s" % (k2, h(v)) for k2, v in c["by_cause_s"].items() if v) or "nothing held"))
+print("  time to wake: p50 %s, p90 %s over %d wakes" % (h(c["wake_p50_s"]), h(c["wake_p90_s"]), c["wakes"]))
+for w in c["wake_by_class"]:
+    if w["n"]: print("    %-10s p50 %-6s p90 %-6s (%d)" % (w["name"], h(w["p50_s"]), h(w["p90_s"]), w["n"]))
+u = k["utilization_avg"]
+print("  budget: %s average, %s peak; %d stopped for room; boot p50 %s" % ("-" if u is None else "%d%%" % round(u * 100), "-" if k["utilization_peak"] is None else "%d%%" % round(k["utilization_peak"] * 100), k["evicted"], h(k["boot_p50_s"])))
+for a in p["accounts"]:
+    hr = "-" if a["headroom"] is None else "%d%%" % round(a["headroom"] * 100)
+    print("  account %-20s headroom %-5s limited %.1fh in 7d, %d hit(s), %d died at launch" % (a["account"], hr, a["limited_hours_7d"], a["limit_hits"], a["wasted_24h"]))
+' || rc=$?
+  fi
+  rm -f "$f"
+  return "$rc"
+}
+
+# crew flow — the work moving through the fleets' repositories (#948): merged
+# PRs in 7 days off the engine App's GraphQL, cached 15 minutes per
+# repository under sched/flow/.
+cmd_flow() {
+  local json=0 refresh=0 id dir repo cache q usage rc=0 now mt
+  local -a pages=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1; shift ;;
+      --refresh) refresh=1; shift ;;
+      -h|--help) show_help flow; return 0 ;;
+      *) usage_error "crew flow: unknown option '$1' (usage: $(synopsis_of flow))" ;;
+    esac
+  done
+  command -v python3 >/dev/null 2>&1 || die "python3 is required for 'crew flow' (stdlib only)"
+  mkdir -p "$(sched_dir)/flow"
+  q="$(python3 "$CREW_ROOT/fleet-floor/server/floor/pressure.py" flow-query)"
+  now="$(date +%s)"
+  while IFS=$'\t' read -r id dir; do
+    [ -n "$dir" ] || continue
+    ! sched_is_chair "$id" || continue
+    while read -r repo; do
+      [ -n "$repo" ] || continue
+      cache="$(sched_dir)/flow/${repo//\//__}.json"
+      mt="$(stat -c %Y "$cache" 2>/dev/null || echo 0)"
+      if [ "$refresh" -eq 1 ] || [ $((now - mt)) -ge 900 ] || [ ! -s "$cache" ]; then
+        if engine_gh api graphql -f query="$q" -F owner="${repo%%/*}" -F name="${repo#*/}" >"$cache.tmp" 2>/dev/null; then
+          mv -f "$cache.tmp" "$cache"
+        else
+          rm -f "$cache.tmp"
+          echo "flow: $repo unreadable — its last answer stands" >&2
+        fi
+      fi
+      [ -s "$cache" ] && pages+=(--page "$repo=$id=$cache")
+    done < <(registry_entries "$dir/repos.txt" 2>/dev/null)
+  done < <(sched_fleets)
+  usage="$(mktemp)"
+  cmd_usage --json >"$usage" 2>/dev/null || : >"$usage"
+  if [ "$json" -eq 1 ]; then
+    python3 "$CREW_ROOT/fleet-floor/server/floor/pressure.py" fold-flow "${pages[@]}" --spend "$usage" || rc=$?
+  else
+    python3 "$CREW_ROOT/fleet-floor/server/floor/pressure.py" fold-flow "${pages[@]}" --spend "$usage" | python3 -c '
+import json, sys
+p = json.load(sys.stdin)
+def h(s): return "-" if s is None else ("%dm" % (s // 60) if s < 3600 else ("%.1fh" % (s / 3600.0) if s < 172800 else "%.1fd" % (s / 86400.0)))
+print("flow — merged in the last %d days" % p["days"])
+print("  %-32s %6s %8s %8s %7s %7s %9s" % ("repository", "merged", "lead p50", "lead p90", "rounds", "CI p50", "$/merged"))
+for r in p["repos"] + [dict(p["total"], repo="all")]:
+    c = r.get("cost_per_merged_usd")
+    print("  %-32s %6d %8s %8s %7s %7s %9s" % (r["repo"], r["merged"], h(r["lead_p50_s"]), h(r["lead_p90_s"]), "-" if r["rounds_avg"] is None else r["rounds_avg"], h(r["ci_p50_s"]), "-" if c is None else "%.2f" % c))
+' || rc=$?
+  fi
+  rm -f "$usage"
+  return "$rc"
+}
+
 # crew operator — the floor's logins (#923); the work is shared/lib/host/operators.sh.
 cmd_operator() {
   local sub="${1:-list}"; shift || true
@@ -5731,6 +5836,9 @@ tick_run() { # DRY_RUN
             "$((fidx * 1000 + order))" "${ccpu:-0}" "${cmem:-0}" "$FLEET_MAX_RUNNING" "$running" "$why" >>"$run/candidates"
           {
             printf 'why %s\nidle %s\nlogin %s\n' "$why" "$idle" "${login:--}"
+            # The oldest reason's own time (#945): time to wake is measured
+            # from it to the admission.
+            printf 'since %s\n' "$(awk '$1 !~ /^veto:/ && $2 != "-" && NF >= 2 {print $2}' <<<"$surviving" | sort | head -1)"
             tick_woken_lines "$name" "$surviving" "$idle" "$login" | sed 's/^/woken /'
             for repo in "${!ROWS[@]}"; do
               ! grep -qxF -- "$repo" <<<"$held_repos" || continue
@@ -5773,6 +5881,7 @@ tick_run() { # DRY_RUN
           running=$((running - 1)); stopped=$((stopped + 1))
         else
           echo "  $name: idle $idle/$IDLE_TICKS_BEFORE_STOP"
+          printf '%s\n' "$name" >>"$run/idle"   # memory held idle (#946)
         fi
       else
         quiet=$((quiet + 1))
@@ -5855,11 +5964,15 @@ tick_admit() {
   tick_conf_knobs
   why="$(sed -n 's/^why //p' "$p" | head -1)"
   echo "  $name: starting why=$why"
+  local boot0; boot0="$(date +%s)"
   if ! box start "$name" </dev/null; then echo "  $name: start FAILED"; sched_awake_drop "$name"; return 1; fi
   if ! tick_box_ready "$name" "$HOST_TICK_READY_S"; then
     echo "  $name: started, but its guest did not answer within ${HOST_TICK_READY_S}s — next tick"
+    printf '%s %s\n' "$name" "$(( $(date +%s) - boot0 ))" >>"$run/boots"
     return 1
   fi
+  # Boot overhead (#946): from `box start` to a guest that answers.
+  printf '%s %s\n' "$name" "$(( $(date +%s) - boot0 ))" >>"$run/boots"
   # A crontab a pause left commented, on a box resumed while it was stopped,
   # comes back live here; "nothing to resume" is the ordinary answer.
   bxn "$name" "$(host_resume_sh)" >/dev/null 2>&1 || true
@@ -7719,7 +7832,7 @@ fi
 # and the rest read nothing fleet-wide.
 if [ -n "$FLEET_AUTO_MANY" ]; then
   case "$cmd" in
-    floor|operator|policy|planner|sentinel|mechanic|help|profiles|versions|use|uninstall|init|service) : ;;
+    floor|operator|policy|pressure|flow|planner|sentinel|mechanic|help|profiles|versions|use|uninstall|init|service) : ;;
     *) usage_error "$FLEET_AUTO_MANY fleets on this host ($(fleet_dirs | cut -f1 | paste -sd' ' -)): name one with --fleet <id>" ;;
   esac
 fi
