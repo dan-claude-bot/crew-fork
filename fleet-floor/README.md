@@ -308,7 +308,7 @@ no build step, no dependencies.
 | `/api/planner/approve` | POST | `{"number": n}`: labels the planner's proposal `approved` (and says so in a comment) through the engine's App; the planner carries it out on its next wake. An App without issue write answers the issue's link to label it there |
 | `/api/queue` | GET | Needs you (#943): planner proposals, mechanic remedies awaiting approval, findings that need a person, newest first, each with its source |
 | `/api/queue/approve`, `/api/queue/dismiss` | POST | `{"source", "ref"}`: label a proposal or a remedy `approved`; `{"ref"}`: dismiss a finding until it clears and opens again |
-| `/api/spend` | GET | `crew usage --json` (#944): every fleet's spend, 24 h and 7 d, by fleet, member, kind and account |
+| `/api/spend` | GET | `crew usage --json` (#944): every fleet's spend, 24 h and 7 d, by fleet, member, kind and account, and `daily`: each UTC day of the last 7 by fleet |
 | `/api/sentinel` | GET | `crew sentinel --json` (#941): the instruments' open findings |
 | `/api/pressure` | GET | `crew pressure --json --hours <n>` (#945-#947): the host pass's history by hour — box-time held by cause, time to wake by class, awake and idle memory against the budget, stops for room, boot time — and each login's headroom against the week it last hit its limit |
 | `/api/flow` | GET | `crew flow --json` (#948): merged PRs in 7 days per repository — lead time from `ready`, review rounds, CI wait, cost per merged PR — off the engine's App, cached 15 min |

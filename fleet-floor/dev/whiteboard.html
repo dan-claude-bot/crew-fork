@@ -1063,6 +1063,86 @@ body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20p
 .mbar i{display:block;height:100%;background:#338ced;border-radius:3px}
 @container (max-width:900px){.prtiles{grid-template-columns:repeat(5,1fr);gap:6px}.prtile{padding:9px 9px 8px}.prtiles .prv{font-size:21px}.prtiles .prs{white-space:normal;font-size:9.5px}.prtile.hero{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;column-gap:18px;align-items:end}.prtile.hero .prl{grid-column:1/-1}.prtile.hero .prv{grid-row:2/4}.prtile.hero .prspark{grid-column:2;margin:0}.prtile.hero .prs{grid-column:2}.prrow{grid-template-columns:1fr}}
 @container (max-width:380px){.prtiles{grid-template-columns:repeat(2,1fr)}.prv{font-size:22px}}
+/* ---- the Host tab, drawn (#934): one system with the Pressure panel ---- */
+.prsec .wt .prctl:first-of-type{margin-left:auto}
+.hxtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px}
+.hxg .prbar{margin:10px 0 6px}
+.hxg.warn .prbar i{background:#fbb315;box-shadow:0 0 10px #fbb31566}.hxg.warn::before{background:linear-gradient(90deg,#fbb315aa,transparent)}
+.hxg.crit .prbar i{background:#dc3c3d;box-shadow:0 0 12px #dc3c3d88}.hxg.crit::before{background:linear-gradient(90deg,#dc3c3dcc,transparent)}
+.hxseg{display:flex;gap:2px;height:28px;margin:8px 0 4px}
+.hxseg.thin{height:8px}
+.hxseg i{position:relative;min-width:3px;border-radius:4px;overflow:hidden;display:flex;align-items:center}
+.hxseg i:first-child{border-top-left-radius:6px;border-bottom-left-radius:6px}
+.hxseg i:last-child{border-top-right-radius:6px;border-bottom-right-radius:6px}
+.hxseg b{font:700 9.5px var(--mono);color:#fff;padding:0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #0008;letter-spacing:.04em}
+.hxseg b.dk{color:#0b0b0b;text-shadow:none}
+.hxseg.empty{align-items:center;justify-content:center;border:1px dashed #1d3346;border-radius:6px;font:10px var(--mono);color:#46566a}
+.prleg i{background:var(--k)}
+.hxbars{display:grid;grid-template-columns:auto minmax(40px,1fr) auto auto;align-items:center;gap:8px 10px;margin-top:10px;font:10.5px/1.2 var(--mono)}
+.hxb{display:contents}
+.hxb .n{color:#dbe6f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px;min-width:0;max-width:16em}
+.hxb .t{height:8px;border-radius:4px;background:#338ced1a;overflow:hidden}
+.hxb .t i{display:block;height:100%;border-radius:4px;background:#338ced}
+.hxb .v{color:#e4eef8;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;min-width:4.5em}
+.hxb .s{color:#5a6f86;font-size:9.5px;text-align:right;min-width:3em;white-space:nowrap}
+i.sw{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}
+.hxtag{display:inline-flex;align-items:center;gap:4px;font:700 8.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:3px 6px;border-radius:4px;border:1px solid #1d3346;color:#7f97b0;white-space:nowrap}
+.hxtag.set{color:#5fd6ff;border-color:#1d5772;background:#5fd6ff10}
+.hxtag.warn{color:#fbb315;border-color:#fbb31544;background:#fbb31510}
+.hxtag.crit{color:#ff6b6b;border-color:#dc3c3d55;background:#dc3c3d14}
+.hxtag.good{color:#53c556;border-color:#0aac2344;background:#0aac2310}
+.hxdim{color:#46566a}
+.hxnote{font:10px/1.55 var(--mono);color:#5a6f86;margin:10px 2px 2px}
+.hxst{display:inline-flex;align-items:center;gap:6px;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:#5a6f86}
+.hxst i{width:7px;height:7px;border-radius:50%;background:#2a3a4c}
+.hxst.run{color:#53c556}.hxst.run i{background:#0aac23;box-shadow:0 0 8px #0aac23aa}
+.hxboxes tr.on td.repo a{color:#dbe6f2}
+.hxboxes td.repo a{color:#9fb2c6;text-decoration:none;border-bottom:1px dotted #2a3a4c}
+.hxboxes td.repo a:hover{color:var(--cyan)}
+.hxchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.hxchip{display:inline-flex;align-items:center;gap:6px;font:10px/1 var(--mono);color:#dbe6f2;background:#0c1420;border:1px solid #142230;border-radius:20px;padding:5px 9px}
+.hxchip i{width:7px;height:7px;border-radius:50%}
+.hxchip em{font-style:normal;color:#5a6f86}
+.hxchip.sm{padding:3px 7px;font-size:9px;color:#9fb2c6}
+.hxq{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.hxq li{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;row-gap:5px;align-items:center;background:#0a121d;border:1px solid #142230;border-left:3px solid #0aac23;border-radius:8px;padding:9px 11px;font:10.5px/1.4 var(--mono)}
+.hxq li.held{border-left-color:#fbb315}
+.hxq .pos{grid-row:1/5;align-self:start;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:#101b29;color:#9fb2c6;font-weight:700}
+.hxq .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hxq .who b{color:#e4eef8;font-size:11.5px}
+.hxq .for{color:#9fb2c6}.hxq .hxp{color:#e4eef8;font-weight:700}.hxq .hxp em{font-style:normal;color:#53c556;font-weight:400}
+.hxq .dec{display:flex;align-items:center;gap:7px;min-width:0}.hxq .dec .r{color:#b9c8dc;min-width:0}
+.hxq .why{display:flex;flex-wrap:wrap;gap:4px}
+.hxq code,.hxfind code,.hxf code{font:9.5px var(--mono);color:#7f97b0;background:#0c1420;border:1px solid #142230;border-radius:4px;padding:2px 5px}
+.hxcount{display:inline-flex;gap:6px;margin-left:auto}
+.hxquiet{display:flex;gap:12px;align-items:center;background:#0aac2308;border:1px solid #0aac2333;border-radius:8px;padding:12px 14px;font:10.5px/1.55 var(--mono);color:#9fb2c6}
+.hxquiet .ok{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0aac2322;color:#53c556;font-weight:700;flex:none}
+.hxquiet b{color:#dbe6f2}
+.hxfinds{display:grid;gap:8px;margin-top:6px}
+.hxfind{background:#0a121d;border:1px solid #142230;border-left:3px solid #fbb315;border-radius:8px;padding:10px 12px}
+.hxfind.crit{border-left-color:#dc3c3d;background:linear-gradient(90deg,#dc3c3d0f,#0a121d 40%)}
+.hxfind .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:10.5px var(--mono)}
+.hxfind .top b{color:#e4eef8;word-break:break-all}
+.hxfind .when{margin-left:auto;color:#5a6f86;font-size:9.5px}
+.hxfind p{margin:7px 0 0;font:10.5px/1.55 var(--mono);color:#b9c8dc}
+.hxalert{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#dc3c3d0d;border:1px solid #dc3c3d44;border-radius:8px;padding:9px 12px;margin:0 0 6px;font:10.5px/1.5 var(--mono);color:#dbe6f2}
+.hxalert em{font-style:normal;color:#9fb2c6}
+.hxpol{display:grid;gap:4px;margin-top:4px}
+.hxpol fieldset{margin:0;min-width:0}
+.hxpol legend{float:left;width:100%;margin-bottom:6px;padding:0}
+.hxf{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,190px);gap:4px 12px;align-items:center;padding:9px 0;border-top:1px solid #101b29;clear:both}
+.hxf .q{font:11px/1.35 var(--mono);color:#dbe6f2}
+.hxf .m{grid-column:1/-1;display:flex;align-items:center;gap:7px;flex-wrap:wrap;font:9.5px var(--mono);color:#46566a}
+.hxf .m .h{color:#46566a}
+.hxf input,.hxf select{width:100%;box-sizing:border-box;height:30px;background:#05080e;border:1px solid #1d3346;border-radius:6px;color:#e4eef8;font:11px var(--mono);padding:0 9px}
+.hxf input:focus,.hxf select:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 2px #5fd6ff22}
+.hxf.set input,.hxf.set select{border-color:#1d5772;color:var(--cyan)}
+.hxf.bad input{border-color:#dc3c3d}
+.hxpol .polacts{display:flex;align-items:center;gap:12px;padding:10px 2px 2px}
+.hxpol .lbtn{background:var(--cyan);color:#062033;border:0;border-radius:6px;font:700 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;padding:9px 18px;cursor:pointer}
+.hxpol .lbtn:disabled{background:#16202c;color:#46566a;cursor:default}
+.hxpol .cnote{font:10px var(--mono);color:#5a6f86}
+@container (max-width:900px){.prtiles{grid-template-columns:repeat(5,1fr)}}
+@container (max-width:520px){.hxtiles{grid-template-columns:1fr 1fr}.hxtiles>:first-child{grid-column:1/-1}.hxb .n{max-width:11em}}
 /* fleet-floor/dev/whiteboard.css — chrome for the asset map.
    Layout only. Nothing here touches how a robot or a room is drawn; that is
    src/app.js, and it stays the single copy. */
@@ -11681,22 +11761,14 @@ function renderHost(){
   return api("/api/host?fresh=1").then(function(h){
     if(PAGE.route!=="host")return;
     if(h&&h.host){HOSTSNAP=h;HOSTSNAP_AT=Date.now();}
-    var body=document.getElementById("pagebody");
-    var H=(h&&h.host)||{},boxes=(h&&h.boxes)||[],mem=H.memory_bytes||0;
-    var map='';
-    if(mem){var used=0;map='<div class="hostmap">'+boxes.filter(function(b){return b.state==="running"&&b.memory_bytes;}).map(function(b){used+=b.memory_bytes;
-        return '<i style="flex:'+b.memory_bytes+';background:'+(b.member?(SQUAD_COL[((unitOf(b.box)||{}).room||"").split(",")[0]]||"var(--cyan)"):"#8e9bb0")+'" title="'+esc(b.box)+' · '+esc(b.memory||"")+'">'+esc(b.box)+'</i>';}).join('')
-      +'<i class="free" style="flex:'+Math.max(0,mem-used)+'">free</i></div>';}
-    body.innerHTML='<div class="pgsec"><div class="wt"><span class="dot"></span>THE MACHINE'+(H.cpus?' <span class="rosst">'+esc(String(H.cpus))+' cpu · '+fmtBytes(mem)+'</span>':'')+'</div>'+map+hostRoom(h)+'</div>'
+    var body=document.getElementById("pagebody"),boxes=(h&&h.boxes)||[];
+    body.innerHTML='<div class="pgsec prsec" id="machsec">'+hxMachine(h)+'</div>'
       +'<div class="pgsec prsec" id="pressec"><div class="wt"><span class="dot"></span>PRESSURE <span class="rosst">how much the host\'s limits slow the work</span></div><div class="regnote">reading…</div></div>'
-      +'<div class="pgsec"><div class="wt"><span class="dot"></span>EVERY BOX <span class="rosst">what it carries, what its line asks</span></div>'
-      +'<table class="rostbl"><thead><tr><th>box</th><th>state</th><th>carries</th><th>asks</th></tr></thead><tbody>'
-      +boxes.map(function(b){return '<tr><td>'+(b.member?'<a href="#/m/'+encodeURIComponent(b.box)+'/size">'+esc(b.box)+'</a>':esc(b.box)+' <span class="rosst">off the roster</span>')+'</td><td>'+esc(b.state||"")+'</td><td>'+esc(sizeText(b))+'</td><td>'+(b.want?esc(sizeText(b.want))+(b.pending?' <b class="pend">pending</b>':''):'—')+'</td></tr>';}).join('')
-      +'</tbody></table><div class="regnote">A member\'s size is changed on its Cell (Size, 3). A box off this roster is shown for the room it takes.</div></div>'
-      +'<div class="pgsec" id="polsec"><div class="wt"><span class="dot"></span>POLICY <span class="rosst">the host\'s, every fleet on it</span></div><div class="regnote">reading…</div></div>'
-      +'<div class="pgsec" id="qsec"><div class="wt"><span class="dot"></span>THE QUEUE <span class="rosst">the last host tick</span></div><div class="regnote">reading…</div></div>'
-      +'<div class="pgsec" id="sentsec"><div class="wt"><span class="dot"></span>SENTINEL <span class="rosst">what the instruments flag</span></div><div class="regnote">reading…</div></div>'
-      +'<div class="pgsec" id="spendsec"><div class="wt"><span class="dot"></span>SPEND <span class="rosst">every fleet on this host</span></div><div class="regnote">reading…</div></div>';
+      +'<div class="pgsec prsec" id="spendsec">'+hxHead("SPEND","every fleet on this host")+'<div class="regnote">reading…</div></div>'
+      +'<div class="pgsec prsec" id="qsec">'+hxHead("THE QUEUE","the last host tick")+'<div class="regnote">reading…</div></div>'
+      +'<div class="pgsec prsec" id="sentsec">'+hxHead("SENTINEL","what the instruments flag")+'<div class="regnote">reading…</div></div>'
+      +'<div class="pgsec prsec" id="polsec">'+hxHead("POLICY","the host\'s, every fleet on it")+'<div class="regnote">reading…</div></div>'
+      +'<div class="pgsec prsec" id="boxsec">'+hxBoxes(boxes)+'</div>';
     renderSpend();renderPressure();
     return renderPolicy();
   });
@@ -11716,25 +11788,11 @@ function spendRow(name,w){var a=w["24h"]||{},b=w["7d"]||{};
 function renderSpend(){
   return Promise.all([api("/api/spend").catch(function(e){return {error:e.message};}),api("/api/sentinel").catch(function(){return {findings:[]};})]).then(function(rs){
     if(PAGE.route!=="host")return;
-    var sp=rs[0]||{},fs=(rs[1]&&rs[1].findings)||[];SPEND=sp;
-    var ss=document.getElementById("sentsec"),ps=document.getElementById("spendsec");
-    if(ss)ss.innerHTML='<div class="wt"><span class="dot"></span>SENTINEL <span class="rosst">'+(fs.length?fs.length+' open':'nothing open')+'</span></div>'
-      +(fs.length?'<table class="rostbl"><thead><tr><th></th><th>finding</th><th>since</th><th>what</th></tr></thead><tbody>'+fs.map(function(f){
-          return '<tr class="'+(f.severity==="critical"?"crit":"")+'"><td>'+esc(f.severity)+'</td><td class="why">'+esc(f.id)+'</td><td>'+esc(f.since||"")+'</td><td>'+esc(f.what||"")+'</td></tr>';}).join('')+'</tbody></table>'
-        :'<div class="regnote">The instruments flag nothing. A finding wakes the sentinel, which writes a diagnosis; one that needs action goes to the mechanic, and its remedy to Needs you.</div>');
-    if(!ps)return;
-    if(sp.error){ps.querySelector(".regnote").textContent="Spend could not be read: "+sp.error;return;}
-    var hdr='<thead><tr><th></th><th>24 h</th><th>tokens</th><th>cost</th><th>7 d</th><th>tokens</th><th>cost</th></tr></thead>';
-    var acc=(sp.by_account||[]).map(function(a){var ll=a.last_limit;
-      return '<tr><td>'+esc(a.account)+'</td><td>'+fmtTok((a["7d"]||{}).tokens)+'</td><td>'+(ll?esc(ll.at)+' <span class="rosst">at '+fmtTok(ll.tokens_7d_before)+' that week</span>':'<span class="rosst">never</span>')+'</td><td>'+esc(String(a.limit_hits||0))+'</td></tr>';}).join('');
-    ps.innerHTML='<div class="wt"><span class="dot"></span>SPEND <span class="rosst">'+fmtTok(((sp.total||{})["24h"]||{}).tokens)+' tokens today · '+fmtTok(((sp.total||{})["7d"]||{}).tokens)+' this week</span></div>'
-      +'<table class="rostbl">'+hdr+'<tbody>'+(sp.by_fleet||[]).map(function(f){return spendRow('<b>'+esc(f.fleet)+'</b>',f);}).join('')
-      +(sp.by_member||[]).map(function(m){return spendRow(esc(m.member),m);}).join('')+'</tbody></table>'
-      +'<table class="rostbl">'+hdr.replace('<th></th>','<th>role</th>')+'<tbody>'+(sp.by_kind||[]).map(function(k){return spendRow(esc(k.kind),k);}).join('')+'</tbody></table>'
-      +'<div class="wt"><span class="dot"></span>ACCOUNTS <span class="rosst">what stops work is an account\'s weekly limit</span></div>'
-      +'<table class="rostbl"><thead><tr><th>account</th><th>tokens, 7 d</th><th>last limit hit</th><th>hits</th></tr></thead><tbody>'+(acc||'<tr><td colspan="4" class="rosst">no session yet</td></tr>')+'</tbody></table>'
-      +((sp.dying_at_launch||[]).length?'<div class="regnote">Sessions dying at launch: '+(sp.dying_at_launch||[]).map(function(d){return esc(d.box)+' '+esc(d.kind)+' ×'+d.n;}).join(' · ')+'</div>':'')
-      +'<div class="regnote">Cost is tokens × the rate card (shared/conf/model-prices.conf); a daily token ceiling per fleet is FLEET_DAILY_TOKENS in the policy above, off unless set.</div>';
+    var sp=rs[0]||{},fs=(rs[1]&&rs[1].findings)||[];if(!sp.error)SPEND=sp;
+    var ss=document.getElementById("sentsec");if(ss)ss.innerHTML=hxSentinel(fs);
+    var ps=document.getElementById("spendsec");if(!ps)return;
+    if(sp.error){ps.innerHTML=hxSpend(sp);return;}
+    hxPaintSpend();
   });
 }
 /* ---- pressure on the Host tab (#945-#948) ----
@@ -11924,6 +11982,187 @@ function prTable(hrs){
     +hrs.slice().reverse().map(function(h){return '<tr><td>'+(days?prHourLabel(h.hour,true)+' ':'')+prHourLabel(h.hour,false)+'</td><td class="num">'+[h.awake_bytes,h.peak_bytes,h.idle_bytes,h.budget_bytes].map(function(b){return fmtGiB(b).replace(" GiB","");}).join('</td><td class="num">')+'</td>'
       +PR_CAUSES.map(function(q){var v=(h.wait_s||{})[q[0]]||0;return '<td class="num'+(v?'':' z')+'">'+(v?prDur(v):'·')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';}
 window.addEventListener("resize",function(){if(PAGE.route==="host"&&PRESS.data&&document.getElementById("pressec"))paintPressure();});
+/* ---- the Host tab, drawn (#934) ----
+   One visual system for every section, the Pressure panel's (#945): tiles
+   for the numbers that matter, a tall segmented bar for a whole split into
+   parts, ranked bars for a list, one hue per fleet wherever a fleet is a
+   colour (HOST_FLEET_COL, fixed by name order, never by rank), status
+   colours only for state and always with an icon and a word. */
+var HX_SLOTS=["#338ced","#e76624","#00a888","#d28e05","#e24d8b","#0aac23","#9887ef","#eb6263"];
+var HX_FLEETS=[];
+function hxFleetCol(id){if(HX_FLEETS.indexOf(id)<0){HX_FLEETS.push(id);HX_FLEETS.sort();}var i=HX_FLEETS.indexOf(id);return i<HX_SLOTS.length?HX_SLOTS[i]:"#5a6f86";}
+function hxSeeFleets(ids){ids.forEach(function(i){if(HX_FLEETS.indexOf(i)<0)HX_FLEETS.push(i);});HX_FLEETS.sort();}
+function hxHead(title,sub,ctl){return '<div class="wt"><span class="dot"></span>'+title+(sub?' <span class="rosst">'+sub+'</span>':'')+(ctl||'')+'</div>';}
+function hxToggle(name,opts,cur){return '<span class="prctl" role="group" aria-label="'+name+'">'+opts.map(function(o){return '<button type="button" data-hx="'+name+'" data-v="'+o[0]+'" class="'+(String(cur)===String(o[0])?"on":"")+'">'+o[1]+'</button>';}).join('')+'</span>';}
+function hxWire(sec,fn){Array.prototype.forEach.call(sec.querySelectorAll("[data-hx]"),function(b){b.onclick=function(){fn(b.getAttribute("data-hx"),b.getAttribute("data-v"));};});}
+/* A whole split into parts: 28px blocks, each part's share printed inside when it fits. */
+function hxSeg(parts,fmt,opts){opts=opts||{};var tot=parts.reduce(function(a,p){return a+(p.v||0);},0);if(!tot)return '<div class="hxseg empty"><span>nothing yet</span></div>';
+  return '<div class="hxseg'+(opts.thin?' thin':'')+'" role="img" aria-label="'+esc(parts.map(function(p){return p.name+' '+fmt(p.v);}).join(', '))+'">'+parts.filter(function(p){return p.v>0;}).map(function(p){var f=p.v/tot;
+    return '<i style="flex:'+p.v+';background:'+p.col+(p.hatch?';background-image:repeating-linear-gradient(45deg,#ffffff22 0 2px,transparent 2px 6px)':'')+'" title="'+esc(p.name)+' · '+esc(fmt(p.v))+' · '+Math.round(f*100)+'%">'+(!opts.thin&&f>=0.09?'<b'+(p.dark?' class="dk"':'')+'>'+(opts.label==="name"?esc(p.name):Math.round(f*100)+'%')+'</b>':'')+'</i>';}).join('')+'</div>';}
+function hxLegend(parts,fmt){var tot=parts.reduce(function(a,p){return a+(p.v||0);},0)||1;
+  return '<div class="prleg">'+parts.map(function(p){return '<span><i style="--k:'+p.col+'"></i>'+esc(p.name)+' <em>'+fmt(p.v)+(parts.length>1?' · '+Math.round(p.v/tot*100)+'%':'')+'</em></span>';}).join('')+'</div>';}
+/* A ranked list: name, a bar against the largest, the value, a quiet note. */
+function hxBars(rows,fmt,opts){opts=opts||{};var mx=Math.max.apply(null,rows.map(function(r){return r.v;}).concat([1]));var tot=rows.reduce(function(a,r){return a+r.v;},0)||1;
+  return '<div class="hxbars">'+rows.map(function(r){return '<div class="hxb"><span class="n" title="'+esc(r.name)+'">'+(r.col?'<i class="sw" style="background:'+r.col+'"></i>':'')+esc(r.name)+'</span><span class="t"><i style="width:'+Math.max(r.v?1.5:0,r.v/mx*100).toFixed(1)+'%'+(r.col?';background:'+r.col:'')+'"></i></span><span class="v">'+fmt(r.v)+'</span><span class="s">'+(r.note!=null?r.note:Math.round(r.v/tot*100)+'%')+'</span></div>';}).join('')+'</div>';}
+function hxAgo(iso){var t=Date.parse(iso);if(!t)return iso||"";var s=(Date.now()-t)/1000;return s<90?"just now":s<5400?Math.round(s/60)+" min ago":s<172800?Math.round(s/3600)+" h ago":Math.round(s/86400)+" d ago";}
+function hxUsd(n){n=+n||0;return n>=1000?"$"+(n/1000).toFixed(1)+"k":n>=100?"$"+n.toFixed(0):"$"+n.toFixed(2);}
+
+/* ---- THE MACHINE ---- */
+function hxMachine(h){
+  if(!h||h.error||!h.host)return hxHead("THE MACHINE")+'<div class="regnote">The host could not be read'+(h&&h.error?': '+esc(h.error):'')+'.</div>';
+  var H=h.host,A=h.allotted||{all:{},running:{}},pool=H.pool,mem=H.memory_bytes||0,run=A.running.memory_bytes||0,boxes=h.boxes||[];
+  var mp=mem?run/mem:0,cp=H.cpus?(A.running.cpu||0)/H.cpus:0,dp=pool&&pool.total_bytes?pool.used_bytes/pool.total_bytes:null;
+  function gauge(label,frac,big,sub,unit,calm){var st=calm?"":frac>=1?"crit":frac>0.9?"warn":"";
+    return '<div class="prtile hxg '+st+'"><div class="prl">'+label+'</div><div class="prv">'+big+(unit?'<small>'+unit+'</small>':'')+'</div>'
+      +'<div class="prbar"><i style="width:'+Math.min(100,frac*100).toFixed(1)+'%"></i></div><div class="prs">'+sub+'</div></div>';}
+  var tiles='<div class="hxtiles">'
+    +gauge("Memory, running",mp,(run/1073741824).toFixed(0),'of <b>'+fmtBytes(mem)+'</b> · '+fmtBytes(H.memory_available_bytes)+' available',' GiB')
+    +gauge("CPU, running",Math.min(cp,1),String(A.running.cpu||0),'time-shared on <b>'+H.cpus+'</b> CPUs',' cpu',true)
+    +(dp==null?'<div class="prtile"><div class="prl">Disk pool</div><div class="prv">—</div><div class="prs">not readable from this account</div></div>'
+      :gauge("Disk pool",dp,(pool.used_bytes/1073741824).toFixed(0),'of <b>'+fmtBytes(pool.total_bytes)+'</b> · pool '+esc(pool.name),' GiB used'))
+    +'</div>';
+  var running=boxes.filter(function(b){return b.state==="running"&&b.memory_bytes;});
+  var parts=running.map(function(b){var role=((unitOf(b.box)||{}).room||(b.box==="planner"?"planner":"")).split(",")[0];
+    return {name:b.box,v:b.memory_bytes,col:SQUAD_COL[role]||(b.member?"#4d6a86":"#3a4656")};});
+  parts.push({name:"free",v:Math.max(0,mem-run),col:"#0e1826"});
+  return hxHead("THE MACHINE",esc(String(H.cpus))+" cpu · "+fmtBytes(mem))+tiles
+    +'<div class="prch"><div class="prct">MEMORY BY BOX <span>what each running box carries, against the host</span></div>'+hxSeg(parts,fmtBytes,{label:"name"})
+    +'<div class="regnote">Allotted is not used: incus reserves neither a VM\'s memory nor its disk up front, so the sums can pass the host. Memory is the one that kills: a host out of it OOM-kills a box.</div></div>';}
+
+/* ---- EVERY BOX ---- */
+function hxBoxes(boxes){
+  var run=boxes.filter(function(b){return b.state==="running";}).length;
+  return hxHead("EVERY BOX",run+" of "+boxes.length+" running · what it carries, what its line asks")
+    +'<div class="prtw"><table class="rostbl prtbl hxboxes"><thead><tr><th>box</th><th>state</th><th class="num">cpu</th><th class="num">memory</th><th class="num">disk</th><th>its line asks</th></tr></thead><tbody>'
+    +boxes.map(function(b){var w=b.want,diff=w&&(w.cpu!==b.cpu||w.memory!==b.memory||w.disk!==b.disk);
+      return '<tr class="'+(b.state==="running"?"on":"")+'"><td class="repo">'+(b.member?'<a href="#/m/'+encodeURIComponent(b.box)+'/size">'+esc(b.box)+'</a>':esc(b.box)+' <span class="hxtag">off the roster</span>')+'</td>'
+        +'<td><span class="hxst '+(b.state==="running"?"run":"off")+'"><i></i>'+esc(b.state||"")+'</span></td>'
+        +'<td class="num">'+esc(String(b.cpu))+'</td><td class="num">'+esc(b.memory||"")+'</td><td class="num">'+esc(b.disk||"")+'</td>'
+        +'<td>'+(!w?'<span class="hxdim">—</span>':diff?esc(sizeText(w))+(b.pending?' <span class="hxtag warn">▲ pending</span>':''):'<span class="hxdim">the same</span>')+'</td></tr>';}).join('')
+    +'</tbody></table></div><div class="hxnote">A member\'s size is changed on its Cell (Size, 3). A box off the roster is shown for the room it takes.</div>';}
+
+/* ---- POLICY ---- */
+var HX_POL_GROUPS=[["Capacity","what the boxes awake may share",["HOST_MEMORY_RESERVE","HOST_MEMORY_RESERVE_PCT","HOST_CPU_RATIO_PCT","HOST_DISK_RESERVE","HOST_MAX_RUNNING"]],
+  ["Fairness","who goes first when there is not room",["HOST_SHARES","HOST_AGING_TICKS","HOST_MIN_STAY_TICKS","HOST_LIMITED_RETRY_S"]],
+  ["The chairs","how far the planner and the mechanic act alone",["PLANNER_AUTONOMY","PLANNER_PLAN_HOUR","MECHANIC_AUTONOMY","TRUSTED_MINTERS"]],
+  ["Spend","a ceiling per fleet, off unless set",["FLEET_DAILY_TOKENS"]]];
+function hxPolicy(p){
+  var b=p.budget||{},hm=b.host_memory_bytes||0,bm=b.memory_bytes||0,keys={};(p.keys||[]).forEach(function(k){keys[k.key]=k;});
+  var seg=hxSeg([{name:"for the boxes",v:bm,col:"#338ced"},{name:"kept by the host",v:Math.max(0,hm-bm),col:"#2a3a4c",hatch:1}],fmtBytes,{label:"name"});
+  function field(k){var id="pol-"+k.key,set=k.source!=="default";
+    var choices={PLANNER_AUTONOMY:["propose","direct"],MECHANIC_AUTONOMY:["propose","ring1"]}[k.key];
+    var input=choices?'<select id="'+id+'" data-key="'+esc(k.key)+'" data-was="'+esc(k.value)+'"'+(LIVE?'':' disabled')+'>'+choices.map(function(c){return '<option'+(k.value===c?' selected':'')+'>'+c+'</option>';}).join('')+'</select>'
+      :'<input id="'+id+'" data-key="'+esc(k.key)+'" data-was="'+esc(k.value)+'" value="'+esc(k.value)+'" placeholder="none"'+(LIVE?'':' disabled')+'>';
+    return '<label class="hxf'+(set?' set':'')+(k.source==="invalid"?' bad':'')+'" for="'+id+'"><span class="q">'+esc(POLICY_WORDS[k.key]||k.key)+'</span>'+input
+      +'<span class="m"><code>'+esc(k.key)+'</code>'+(k.source==="invalid"?'<b class="hxtag crit">● invalid in the file: '+esc(k.written||"")+'</b>':set?'<b class="hxtag set">set</b>':'<span class="hxtag">default</span>')+'<span class="h">'+esc(k.hint||"")+'</span></span></label>';}
+  return hxHead("POLICY",'the host\'s, every fleet on it · '+esc(p.file||"host.conf"))
+    +'<div class="hxtiles">'
+    +'<div class="prtile"><div class="prl">Memory budget</div><div class="prv">'+(bm/1073741824).toFixed(1)+'<small> GiB</small></div><div class="prs">of the host\'s <b>'+fmtBytes(hm)+'</b></div></div>'
+    +'<div class="prtile"><div class="prl">CPU budget</div><div class="prv">'+esc(String(b.cpus||0))+'<small> cpu</small></div><div class="prs">shared in time on <b>'+esc(String(b.host_cpus||0))+'</b></div></div>'
+    +'<div class="prtile"><div class="prl">Set in host.conf</div><div class="prv">'+(p.keys||[]).filter(function(k){return k.source!=="default";}).length+'<small> of '+(p.keys||[]).length+'</small></div><div class="prs">the rest are defaults</div></div></div>'
+    +'<div class="prch"><div class="prct">THE HOST\'S MEMORY <span>the budget the scheduler fills, and what the host keeps</span></div>'+seg+'</div>'
+    +'<form id="polform" class="hxpol">'+HX_POL_GROUPS.map(function(g){var ks=g[2].filter(function(k){return keys[k];});if(!ks.length)return '';
+      return '<fieldset class="prch"><legend class="prct">'+g[0].toUpperCase()+' <span>'+g[1]+'</span></legend>'+ks.map(function(k){return field(keys[k]);}).join('')+'</fieldset>';}).join('')
+    +'<div class="polacts"><button type="submit" class="lbtn" id="pol-save"'+(LIVE?'':' disabled')+'>Save</button><span class="cnote" id="pol-note">'+(LIVE?'The next host tick reads what you save.':'Editing needs a served page.')+'</span></div></form>';}
+
+/* ---- THE QUEUE ---- */
+function hxCauseCol(reason){var r=(reason||"").toLowerCase();
+  var k=r.indexOf("memory")===0||r.indexOf("the host has")===0?"memory":r.indexOf("cpu")===0?"cpu":r.indexOf("spend")===0?"spend":r.indexOf("limited")>=0?"limited":"caps";
+  return PR_CAUSES.filter(function(q){return q[0]===k;})[0];}
+function hxQueue(sq,aging){
+  if(!sq)return hxHead("THE QUEUE")+'<div class="regnote">No host tick has run since this host was set up.</div>';
+  var m=sq.memory||{},aw=sq.awake||[],qu=sq.queue||[];hxSeeFleets(aw.map(function(a){return a.fleet;}).concat(qu.map(function(c){return c.fleet;})));
+  var parts=aw.map(function(a){return {name:a.box,v:a.memory_bytes||0,col:hxFleetCol(a.fleet)};});
+  var over=(m.awake_bytes||0)>(m.budget_bytes||0);
+  if(!over)parts.push({name:"room left",v:Math.max(0,(m.budget_bytes||0)-(m.awake_bytes||0)),col:"#0e1826"});
+  var held=qu.filter(function(c){return c.decision==="held";}).length;
+  var fleets=HX_FLEETS.filter(function(f){return aw.some(function(a){return a.fleet===f;});});
+  return hxHead("THE QUEUE",'the last host tick · '+hxAgo(sq.at))
+    +'<div class="prch"><div class="prct">AWAKE <span>'+fmtBytes(m.awake_bytes||0)+' of the '+fmtBytes(m.budget_bytes||0)+' budget'+(over?' · <b class="hxtag crit">● over budget</b>':'')+'</span></div>'
+      +hxLegend(fleets.map(function(f){return {name:f,v:aw.filter(function(a){return a.fleet===f;}).reduce(function(s,a){return s+(a.memory_bytes||0);},0),col:hxFleetCol(f)};}),fmtBytes)
+      +hxSeg(parts,fmtBytes,{label:"name"})
+      +'<div class="hxchips">'+aw.map(function(a){return '<span class="hxchip"><i style="background:'+hxFleetCol(a.fleet)+'"></i>'+esc(a.box)+' <em>'+(a.by_tick?esc(CLASS_WORDS[a.class]||"")+' · p'+esc(String(a.priority)):'started by hand')+'</em></span>';}).join('')+'</div></div>'
+    +'<div class="prch"><div class="prct">CANDIDATES <span>'+qu.length+' in rank order · '+(qu.length-held)+' started, '+held+' held</span></div>'
+    +(qu.length?'<ol class="hxq">'+qu.map(function(c){var h=c.decision==="held",cz=h?hxCauseCol(c.reason):null;
+        return '<li class="'+(h?"held":"go")+'"><span class="pos">'+esc(String(c.position))+'</span>'
+          +'<span class="who"><b>'+esc(c.box)+'</b><span class="hxchip sm"><i style="background:'+hxFleetCol(c.fleet)+'"></i>'+esc(c.fleet)+'</span></span>'
+          +'<span class="for">'+esc(CLASS_WORDS[c.class]||"")+' <span class="hxp">p'+esc(String(c.effective))+(c.effective!==c.priority?' <em>↑ from p'+esc(String(c.priority))+'</em>':'')+'</span>'+(c.waited?' <span class="hxdim">waited '+esc(String(c.waited))+' tick'+(c.waited===1?'':'s')+'</span>':'')+'</span>'
+          +'<span class="dec">'+(h?'<span class="hxtag warn">▲ held</span> <i class="sw" style="background:'+cz[2]+'"></i><span class="r">'+esc(c.reason)+'</span>':'<span class="hxtag good">▶ started</span>')+'</span>'
+          +'<span class="why">'+esc(c.why).split(",").map(function(w){return '<code>'+w+'</code>';}).join('')+'</span></li>';}).join('')+'</ol>'
+      :'<div class="regnote">No candidate last tick: nothing stopped had work.</div>')
+    +'<div class="hxnote">Ranked by what the work is for, then its priority (priority:p0–p3; a held member gains a step every '+esc(String(aging))+' ticks), then the fleet furthest under its share. An idle box ranked clearly below is stopped to make room; one in a session never is.</div></div>';}
+
+/* ---- SENTINEL ---- */
+function hxSentinel(fs){
+  var crit=fs.filter(function(f){return f.severity==="critical";}).length,warn=fs.length-crit;
+  var head=hxHead("SENTINEL",'what the instruments flag',(fs.length?'<span class="hxcount">'+(crit?'<b class="hxtag crit">● '+crit+' critical</b>':'')+(warn?'<b class="hxtag warn">▲ '+warn+' warning'+(warn===1?'':'s')+'</b>':'')+'</span>':''));
+  fs=fs.slice().sort(function(a,b){return (a.severity==="critical"?0:1)-(b.severity==="critical"?0:1);});
+  if(!fs.length)return head+'<div class="hxquiet"><span class="ok">✓</span><div><b>All quiet.</b> The instruments flag nothing. A finding wakes the sentinel, which writes a diagnosis; one that needs action goes to the mechanic, and its remedy to Needs you.</div></div>';
+  return head+'<div class="hxfinds">'+fs.map(function(f){var kind=String(f.id).split(":")[0],subj=String(f.id).slice(kind.length+1),c=f.severity==="critical";
+    return '<div class="hxfind '+(c?"crit":"warn")+'"><div class="top"><span class="hxtag '+(c?"crit":"warn")+'">'+(c?"● critical":"▲ warning")+'</span><code>'+esc(kind)+'</code><b>'+esc(subj)+'</b><span class="when" title="'+esc(f.since||"")+'">'+esc(hxAgo(f.since))+'</span></div><p>'+esc(f.what||"")+'</p></div>';}).join('')+'</div>';}
+
+/* ---- SPEND ---- */
+var HX_SP={metric:"cost",win:"7d"};
+var HX_MIX=[["input","input","#7fb6f5"],["output","output","#338ced"],["cache_write","cache write","#1f5fae"],["cache_read","cache read","#173c66"]];
+function hxSpend(sp){
+  if(!sp||sp.error)return hxHead("SPEND")+'<div class="regnote">Spend could not be read'+(sp&&sp.error?': '+esc(sp.error):'')+'.</div>';
+  var M=HX_SP.metric,W=HX_SP.win,val=function(x){return M==="cost"?((x||{}).cost_usd||0):((x||{}).tokens||0);},fmt=M==="cost"?hxUsd:fmtTok;
+  var T=sp.total||{},t24=T["24h"]||{},t7=T["7d"]||{},tw=T[W]||{},daily=sp.daily||[];
+  hxSeeFleets((sp.by_fleet||[]).map(function(f){return f.fleet;}));
+  var dv=daily.map(function(d){var s=0;for(var f in d.by_fleet)s+=val(d.by_fleet[f]);return s;});
+  var cacheShare=tw.tokens?(tw.cache_read||0)/tw.tokens:null;
+  var spark=(function(){var mx=Math.max.apply(null,dv.concat([1])),W2=160,H2=26,bw=W2/Math.max(1,dv.length);return '<svg class="prspark" viewBox="0 0 '+W2+' '+H2+'" preserveAspectRatio="none" aria-hidden="true">'+dv.map(function(x,i){var h=x?Math.max(1.5,x/mx*H2):0;return h?'<rect x="'+(i*bw+bw*.18).toFixed(1)+'" y="'+(H2-h).toFixed(1)+'" width="'+(bw*.64).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="1" fill="'+(i===dv.length-1?"#5fd6ff":"#2a4258")+'"/>':'';}).join('')+'</svg>';})();
+  var tiles='<div class="prtiles">'
+    +'<div class="prtile hero"><div class="prl">'+(M==="cost"?"Cost":"Tokens")+', '+(W==="7d"?"7 days":"24 h")+'</div><div class="prv">'+fmt(val(tw))+'</div>'+spark+'<div class="prs">'+(M==="cost"?'<b>'+fmtTok(tw.tokens)+'</b> tokens':'<b>'+hxUsd(tw.cost_usd)+'</b> by the rate card')+(tw.unpriced?' · <b>'+tw.unpriced+'</b> unpriced':'')+'</div></div>'
+    +prTile("Today",fmt(val(t24)),'<b>'+(t24.sessions||0)+'</b> sessions')
+    +prTile("Daily mean",fmt(val(t7)/7),'over <b>7</b> days')
+    +prTile("Per session",M==="cost"?hxUsd(tw.sessions?(tw.cost_usd||0)/tw.sessions:0):fmtTok(tw.sessions?(tw.tokens||0)/tw.sessions:0),'<b>'+(tw.sessions?Math.round((tw.minutes||0)/tw.sessions):0)+'</b> min each')
+    +prTile("From cache",cacheShare==null?"—":Math.round(cacheShare*100)+'<small>%</small>','of tokens')
+    +prTile("Unpriced",String(tw.unpriced||0),tw.unpriced?'sessions, no rate':'all priced',tw.unpriced?"warm":"")
+    +'</div>';
+  var fl=(sp.by_fleet||[]).map(function(f){return {name:f.fleet,v:val(f[W]),col:hxFleetCol(f.fleet)};}).sort(function(a,b){return b.v-a.v;});
+  var kinds=(sp.by_kind||[]).map(function(k){return {name:k.kind,v:val(k[W])};}).sort(function(a,b){return b.v-a.v;});
+  var mem=(sp.by_member||[]).map(function(m){var f=m.member.split("/")[0];return {name:m.member.split("/").slice(1).join("/")||m.member,v:val(m[W]),col:hxFleetCol(f),note:fmt(val(m[W==="7d"?"24h":"7d"]))+' '+(W==="7d"?"today":"7 d")};}).sort(function(a,b){return b.v-a.v;});
+  var top=mem.slice(0,8),rest=mem.slice(8);if(rest.length)top.push({name:rest.length+" more",v:rest.reduce(function(s,r){return s+r.v;},0),note:""});
+  var acc=(sp.by_account||[]).map(function(a){return {name:a.account,v:val(a[W]),note:(a.limit_hits?'<span class="hxtag warn">'+a.limit_hits+' limit hit'+(a.limit_hits===1?'':'s')+'</span>':'<span class="hxdim">no limit hit</span>')};}).sort(function(a,b){return b.v-a.v;});
+  var mix=HX_MIX.map(function(q){return {name:q[1],v:tw[q[0]]||0,col:q[2],dark:false};});
+  var dying=sp.dying_at_launch||[];
+  return hxHead("SPEND",'every fleet on this host',hxToggle("metric",[["cost","COST"],["tokens","TOKENS"]],M)+hxToggle("win",[["24h","24 H"],["7d","7 D"]],W))
+    +tiles
+    +(dying.length?'<div class="hxalert"><span class="hxtag crit">● dying at launch</span>'+dying.map(function(d){return '<b>'+esc(d.box)+'</b> '+esc(d.kind)+' ×'+d.n+(d.reply?' <em>'+esc(String(d.reply).slice(0,60))+'</em>':'');}).join(' · ')+' <span class="hxdim">— spend with nothing to show for it</span></div>':'')
+    +'<div class="prch"><div class="prct">BY DAY <span>'+(M==="cost"?"cost":"tokens")+' per UTC day, by fleet</span></div>'+hxLegend(fl,fmt)+'<div class="prsvg" id="hx-daily"></div></div>'
+    +'<div class="prch"><div class="prct">BY FLEET <span>'+(W==="7d"?"7 days":"24 h")+'</span></div>'+hxSeg(fl,fmt)+'</div>'
+    +'<div class="prrow"><div class="prch"><div class="prct">BY ROLE <span>what the work was</span></div>'+hxBars(kinds,fmt)+'</div>'
+    +'<div class="prch"><div class="prct">BY MEMBER <span>top 8 · the other window beside it</span></div>'+hxBars(top,fmt)+'</div></div>'
+    +'<div class="prrow"><div class="prch"><div class="prct">TOKEN MIX <span>'+fmtTok(tw.tokens)+' tokens, '+(W==="7d"?"7 days":"24 h")+'</span></div>'+hxSeg(mix,fmtTok)+hxLegend(mix,fmtTok)+'</div>'
+    +'<div class="prch"><div class="prct">BY ACCOUNT <span>what stops work is a weekly limit · headroom in Pressure</span></div>'+hxBars(acc,fmt)+'</div></div>'
+    +'<div class="hxnote">Cost is tokens × the rate card (shared/conf/model-prices.conf), the agents run on subscriptions, so it is a reading, not a bill. A daily token ceiling per fleet is FLEET_DAILY_TOKENS in the policy, off unless set.</div>';}
+function hxDrawDaily(sp){
+  var el=document.getElementById("hx-daily");if(!el||!sp)return;var daily=sp.daily||[];if(!daily.length){el.innerHTML='<div class="hxdim">no day yet</div>';return;}
+  var M=HX_SP.metric,val=function(x){return M==="cost"?((x||{}).cost_usd||0):((x||{}).tokens||0);},fmt=M==="cost"?hxUsd:fmtTok;
+  var W=Math.max(260,el.clientWidth),L=52,R=8,H=150,T=10,B=24,iw=W-L-R,ih=H-T-B,n=daily.length,bw=iw/n,cw=Math.min(40,bw*.58);
+  var fleets=HX_FLEETS.slice(),tot=daily.map(function(d){var s=0;fleets.forEach(function(f){s+=val(d.by_fleet[f]);});return s;});
+  /* the smallest nice top over the tallest day, in 3 to 5 steps */
+  var mxv=Math.max.apply(null,tot.concat([1e-9])),step=prScaleNice(mxv/5),nt=Math.max(3,Math.ceil(mxv/step-1e-9)),top=step*nt;function Y(v){return T+ih-v/top*ih;}
+  var s='<svg width="'+W+'" height="'+H+'" role="img" aria-label="Spend per day by fleet">';
+  for(var g=0;g<=nt;g++){var v=step*g,y=Y(v);s+='<line class="prgrid'+(g?'':' base')+'" x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'"/><text class="prax" x="'+(L-8)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end">'+(M==="cost"?"$"+prNum(v):fmtTok(v))+'</text>';}
+  daily.forEach(function(d,i){var x=L+bw*i+(bw-cw)/2,y=Y(0),segs=fleets.filter(function(f){return val(d.by_fleet[f])>0;});
+    segs.forEach(function(f,j){var hh=val(d.by_fleet[f])/top*ih,last=j===segs.length-1,h2=Math.max(1,hh-(last?0:2)),yy=y-hh+(last?0:2);
+      if(last&&h2>4){var r=3;s+='<path d="M'+x.toFixed(1)+' '+(yy+h2).toFixed(1)+'V'+(yy+r).toFixed(1)+'Q'+x.toFixed(1)+' '+yy.toFixed(1)+' '+(x+r).toFixed(1)+' '+yy.toFixed(1)+'H'+(x+cw-r).toFixed(1)+'Q'+(x+cw).toFixed(1)+' '+yy.toFixed(1)+' '+(x+cw).toFixed(1)+' '+(yy+r).toFixed(1)+'V'+(yy+h2).toFixed(1)+'Z" fill="'+hxFleetCol(f)+'"/>';}
+      else s+='<rect x="'+x.toFixed(1)+'" y="'+yy.toFixed(1)+'" width="'+cw.toFixed(1)+'" height="'+h2.toFixed(1)+'" fill="'+hxFleetCol(f)+'"/>';y-=hh;});
+    var dd=new Date(d.day+"T00:00:00Z");
+    s+='<text class="prax'+(i===n-1?' now':'')+'" x="'+(L+bw*(i+.5)).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle">'+(i===n-1?"TODAY":["SUN","MON","TUE","WED","THU","FRI","SAT"][dd.getUTCDay()]+" "+dd.getUTCDate())+'</text>'
+      +'<rect class="hxhit" data-i="'+i+'" x="'+(L+bw*i).toFixed(1)+'" y="'+T+'" width="'+bw.toFixed(1)+'" height="'+ih+'" fill="transparent"/>';});
+  el.innerHTML=s+'</svg><div class="prtip" hidden></div>';el.style.position="relative";
+  var tip=el.querySelector(".prtip");
+  Array.prototype.forEach.call(el.querySelectorAll(".hxhit"),function(r){
+    r.onmousemove=function(ev){var d=daily[+r.getAttribute("data-i")],sum=0;
+      tip.innerHTML='<b>'+esc(d.day)+' UTC</b>'+fleets.filter(function(f){return val(d.by_fleet[f])>0;}).map(function(f){sum+=val(d.by_fleet[f]);return '<div><i style="background:'+hxFleetCol(f)+'"></i>'+esc(f)+'<span>'+fmt(val(d.by_fleet[f]))+'</span></div>';}).join('')+'<div class="tot">all<span>'+fmt(sum)+'</span></div>';
+      tip.hidden=false;var br=el.getBoundingClientRect(),tx=ev.clientX-br.left+14;if(tx+tip.offsetWidth>br.width)tx=ev.clientX-br.left-tip.offsetWidth-14;tip.style.left=tx+"px";tip.style.top=Math.max(0,ev.clientY-br.top-tip.offsetHeight/2)+"px";r.setAttribute("fill","#5fd6ff12");};
+    r.onmouseleave=function(){tip.hidden=true;r.setAttribute("fill","transparent");};});
+}
+function hxPaintSpend(){var ps=document.getElementById("spendsec");if(!ps)return;ps.innerHTML=hxSpend(SPEND);hxWire(ps,function(k,v){if(k==="metric")HX_SP.metric=v;else HX_SP.win=v;hxPaintSpend();});hxDrawDaily(SPEND);}
+window.addEventListener("resize",function(){if(PAGE.route==="host"&&SPEND&&document.getElementById("hx-daily"))hxDrawDaily(SPEND);});
 /* A member's own spend on its Cell, and the fleet's on the Call's plate: the
    last host reading, fetched with the Host tab's or on its own each minute. */
 function spendOf(box){var sp=SPEND||{};return ((sp.by_member||[]).filter(function(m){return m.member.split("/").pop()===box;})[0])||null;}
@@ -11955,24 +12194,8 @@ function renderPolicy(){
     POLICY=p;
     var sec=document.getElementById("polsec"),q=document.getElementById("qsec");if(!sec||!q)return;
     if(!p||p.error){sec.querySelector(".regnote").textContent="The policy could not be read: "+((p&&p.error)||"no answer");q.querySelector(".regnote").textContent="";return;}
-    var b=p.budget||{};
-    sec.innerHTML='<div class="wt"><span class="dot"></span>POLICY <span class="rosst">'+esc(p.file||"host.conf")+'</span></div>'
-      +'<div class="regnote">Boxes awake share <b>'+fmtBytes(b.memory_bytes||0)+'</b> of the host\'s '+fmtBytes(b.host_memory_bytes||0)+' and <b>'+esc(String(b.cpus||0))+'</b> CPUs in time (of '+esc(String(b.host_cpus||0))+'). The next host tick reads what you save.</div>'
-      +'<form id="polform" class="polform">'+(p.keys||[]).map(function(k){
-        var id="pol-"+k.key,src=k.source==="invalid"?'<b class="pend">invalid in the file: '+esc(k.written||"")+'</b>':'<span class="rosst">'+esc(k.source)+'</span>';
-        var choices={PLANNER_AUTONOMY:["propose","direct"],MECHANIC_AUTONOMY:["propose","ring1"]}[k.key];
-        var input=choices?'<select id="'+id+'" data-key="'+esc(k.key)+'" data-was="'+esc(k.value)+'"'+(LIVE?'':' disabled')+'>'+choices.map(function(c){return '<option'+(k.value===c?' selected':'')+'>'+c+'</option>';}).join('')+'</select>':k.key==="PLANNER_AUTONOMY"?'<select id="'+id+'" data-key="'+esc(k.key)+'" data-was="'+esc(k.value)+'"'+(LIVE?'':' disabled')+'><option'+(k.value==="propose"?' selected':'')+'>propose</option><option'+(k.value==="direct"?' selected':'')+'>direct</option></select>'
-          :'<input id="'+id+'" data-key="'+esc(k.key)+'" data-was="'+esc(k.value)+'" value="'+esc(k.value)+'" placeholder="none"'+(LIVE?'':' disabled')+'>';
-        return '<label for="'+id+'"><span>'+esc(POLICY_WORDS[k.key]||k.key)+'<small>'+esc(k.key)+' · '+esc(k.hint||"")+'</small></span>'+input+src+'</label>';}).join('')
-      +'<div class="polacts"><button type="submit" class="lbtn" id="pol-save"'+(LIVE?'':' disabled')+'>Save</button><span class="cnote" id="pol-note">'+(LIVE?'':'Editing needs a served page.')+'</span></div></form>';
-    var sq=p.sched;
-    if(!sq){q.innerHTML='<div class="wt"><span class="dot"></span>THE QUEUE</div><div class="regnote">No host tick has run since this host was set up.</div>';return;}
-    var aw=(sq.awake||[]).map(function(a){return '<tr><td>'+esc(a.box)+'</td><td>'+esc(a.fleet)+'</td><td>'+fmtBytes(a.memory_bytes||0)+'</td><td>'+(a.by_tick?esc(CLASS_WORDS[a.class]||"")+' · p'+esc(String(a.priority)):'<span class="rosst">started by hand</span>')+'</td></tr>';}).join('');
-    var qu=(sq.queue||[]).map(function(c){return '<tr class="'+(c.decision==="held"?"held":"")+'"><td>'+esc(String(c.position))+'</td><td>'+esc(c.box)+'</td><td>'+esc(c.fleet)+'</td><td>'+esc(CLASS_WORDS[c.class]||"")+'</td><td>p'+esc(String(c.effective))+(c.effective!==c.priority?' <span class="rosst">from p'+esc(String(c.priority))+'</span>':'')+'</td><td>'+esc(String(c.waited))+'</td><td>'+(c.decision==="held"?'held — '+esc(c.reason):'<b>started</b>')+'</td><td class="why">'+esc(c.why)+'</td></tr>';}).join('');
-    q.innerHTML='<div class="wt"><span class="dot"></span>THE QUEUE <span class="rosst">'+esc(sq.at||"")+' · '+fmtBytes((sq.memory||{}).awake_bytes||0)+' of '+fmtBytes((sq.memory||{}).budget_bytes||0)+' awake</span></div>'
-      +'<table class="rostbl"><thead><tr><th>awake</th><th>fleet</th><th>memory</th><th>kept for</th></tr></thead><tbody>'+(aw||'<tr><td colspan="4" class="rosst">nothing awake</td></tr>')+'</tbody></table>'
-      +'<table class="rostbl qtbl"><thead><tr><th>#</th><th>member</th><th>fleet</th><th>for</th><th>priority</th><th>waited</th><th>decision</th><th>why</th></tr></thead><tbody>'+(qu||'<tr><td colspan="8" class="rosst">no candidate last tick: nothing stopped had work</td></tr>')+'</tbody></table>'
-      +'<div class="regnote">Ranked by what the work is for, then its priority (priority:p0–p3; a held member gains a step every '+esc(((p.keys||[]).filter(function(k){return k.key==="HOST_AGING_TICKS";})[0]||{}).value||"6")+' ticks), then the fleet furthest under its share. An idle box ranked clearly below is stopped to make room; one in a session never is.</div>';
+    sec.innerHTML=hxPolicy(p);
+    q.innerHTML=hxQueue(p.sched,((p.keys||[]).filter(function(k){return k.key==="HOST_AGING_TICKS";})[0]||{}).value||"6");
   }).catch(function(e){var sec=document.getElementById("polsec");if(sec)sec.querySelector(".regnote").textContent="The policy could not be read: "+e.message;});
 }
 document.getElementById("stage").addEventListener("submit",function(e){

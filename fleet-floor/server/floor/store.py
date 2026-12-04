@@ -1065,7 +1065,7 @@ def spend(stores, now=None):
     c24, c7 = _since_iso("24h", now), _since_iso("7d", now)
     acc = {"fleet": {}, "member": {}, "kind": {}, "account": {}}
     total = {"24h": _zero(), "7d": _zero()}
-    limits, dying = {}, []
+    limits, dying, daily = {}, [], {}
     def add(bucket, key, w, r):
         b = acc[bucket].setdefault(key, {"24h": _zero(), "7d": _zero()})
         _fold(b[w], r)
@@ -1088,6 +1088,9 @@ def spend(stores, now=None):
         except Exception:                                   # noqa: BLE001
             rows, hist = [], []
         for r in rows:
+            # One bucket a day per fleet (#944): the Host tab's daily columns.
+            day = daily.setdefault(r["ts_end"][:10], {})
+            _fold(day.setdefault(fleet, _zero()), r)
             for w, cut in (("7d", c7), ("24h", c24)):
                 if r["ts_end"] < cut:
                     continue
@@ -1141,7 +1144,9 @@ def spend(stores, now=None):
     return {"at": _iso_from_epoch(now), "total": total,
             "by_fleet": listing("fleet", "fleet"), "by_member": listing("member", "member"),
             "by_kind": listing("kind", "kind"), "by_account": accounts,
-            "dying_at_launch": sorted(dying, key=lambda d: -d["n"])}
+            "dying_at_launch": sorted(dying, key=lambda d: -d["n"]),
+            "daily": [{"day": d, "by_fleet": daily.get(d, {})}
+                      for d in (time.strftime("%Y-%m-%d", time.gmtime(now - k * 86400)) for k in range(7, -1, -1))]}
 
 
 def _zero():
