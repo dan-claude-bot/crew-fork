@@ -1167,3 +1167,51 @@ i.sw{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}
 .hostroom .hbar i{border-radius:4px}
 .mcred.st-stale{background:#e766240f;border-color:#e7662440;color:#f0915c!important}
 .mcred.st-wait{background:#d28e050f;border-color:#d28e0540;color:#e3aa3a!important}
+/* the Cell's NOW column: a grid, so the chips and spend never squeeze to 8px */
+.console .cs-fx{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;align-content:start;row-gap:5px;column-gap:8px}
+.console .cs-fx .cellhd{grid-column:1/-1}
+.console .cs-fx .now{grid-column:1/-1;margin:0}
+.console .cs-fx .fx{grid-column:1;max-height:none;overflow:hidden;flex-wrap:nowrap;min-width:0;height:auto}
+.console .cs-fx .spendchip{grid-column:2;align-self:center;height:auto;overflow:visible;white-space:nowrap;font:9.5px var(--mono);color:#7f97b0}
+.console .cs-fx .spendchip b{color:#dbe6f2}
+.console .cs-fx .spendchip:empty{display:none}
+.console .cs-fx .fx{grid-row:3;height:auto!important;max-height:none!important;align-self:center}
+.console .cs-fx .spendchip{grid-row:3}
+/* the Cell's day at a glance (#934) */
+.celltoday{flex:none}
+.celltoday .ctnums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 10px}
+.celltoday .ctnums div{background:#0a121d;border:1px solid #142230;border-radius:6px;padding:6px 8px;min-width:0}
+.celltoday .ctnums b{display:block;font:700 15px/1.1 var(--mono);color:#e4eef8;font-variant-numeric:tabular-nums}
+.celltoday .ctnums span{font:8.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#5a6f86}
+.ctstrip{position:relative;height:22px;border-radius:5px;background:#070c14;border:1px solid #142230;overflow:hidden}
+.ctstrip i.g{position:absolute;top:0;bottom:0;width:1px;background:#ffffff0d}
+.ctstrip b{position:absolute;top:4px;bottom:4px;min-width:3px;border-radius:2px;background:#0aac23;box-shadow:0 0 6px #0aac2366}
+.ctstrip b.noop{background:#5a6f86;box-shadow:none}
+.ctstrip b.bad{background:#eb6263;box-shadow:0 0 6px #eb626366}
+.ctstrip b.now{width:3px;background:var(--cyan);box-shadow:0 0 8px var(--cyan);animation:ctpulse 1.6s ease-in-out infinite}
+@keyframes ctpulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.ctstrip b.now{animation:none}}
+.ctax{display:flex;justify-content:space-between;font:8.5px var(--mono);color:#46566a;margin:3px 1px 8px}
+.ctsplit{display:flex;gap:2px;height:6px}
+.ctsplit i{border-radius:3px}
+.ctleg{display:flex;gap:12px;margin-top:6px;font:9.5px var(--mono);color:#7f97b0}
+.ctleg span{display:inline-flex;align-items:center;gap:5px}.ctleg i{width:7px;height:7px;border-radius:2px}
+.ctleg b{color:#dbe6f2}
+.htiles{margin:2px 0 12px}
+.lgsum{margin:4px 0 10px}
+.lgsum .ctleg .r{margin-left:auto;color:#5a6f86}
+.lgsum .ctsplit{height:8px}
+#dfeed .fev{padding:6px 8px;border-radius:6px;border:1px solid transparent}
+#dfeed .fev.session-log:hover{background:#5fd6ff0a;border-color:#1d4560}
+.console .cs-fx .fx{flex-wrap:wrap!important;row-gap:3px}
+/* a member's Logins: one row — service, kind, the secret, Set */
+.pgsec[data-tab="logins"] .rostbl tbody,.pgsec[data-tab="logins"] .rostbl{display:block}
+.pgsec[data-tab="logins"] tr.credrow{display:grid;grid-template-columns:minmax(80px,120px) minmax(90px,140px) minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px 0}
+.pgsec[data-tab="logins"] tr.credrow td{display:contents;border:0;padding:0}
+.pgsec[data-tab="logins"] tr.credrow .rosin{height:32px;box-sizing:border-box;width:100%}
+.pgsec[data-tab="logins"] tr.credrow .credverdict{grid-column:3}
+.pgsec[data-tab="logins"] tr.credrow .lbtn{height:32px}
+.pgsec[data-tab="logins"] tr.credrow .lbtn{grid-row:1;grid-column:4}
+.pgsec[data-tab="logins"] tr.credrow .credverdict{grid-row:2;grid-column:1/-1}
+.pgsec[data-tab="logins"] tr.credrow .credverdict:empty{display:none}
+.pgsec[data-tab="logins"] tr.credrow select.rosin{margin:0}

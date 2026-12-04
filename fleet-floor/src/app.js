@@ -2353,7 +2353,7 @@ function populateDash(){
     +'<div class="mcell"><div class="mv">'+fmtDur(d.avg)+'</div><div class="ml">Avg session</div></div>'
     +'<div class="mcell"><div class="mv">'+d.today+'</div><div class="ml">Runs today</div></div>'
     +'<div class="mcell"><div class="mv" style="color:'+(d.success>85?"#5fce9b":"#f7bd4e")+'">'+d.success+'%</div><div class="ml">Success rc0</div></div></div>';
-  var sh='<div class="wt"><span class="dot"></span>SESSION HISTORY</div><div class="feed" id="dfeed">';
+  var sh='<div class="wt"><span class="dot"></span>SESSION HISTORY</div>'+logsSummary(d.sessions||[])+'<div class="feed" id="dfeed">';
   d.sessions.forEach(function(s,i){var label=(s.acted==="no"?"no-op":s.out)+(s.reply?" — "+s.reply:"");var cls=sessionClass(s),why=s.log_unavailable==="start-aged-out"?"start aged out":s.log_unavailable==="log-reaped"?"log reaped":"log unavailable";sh+='<div class="fev k-'+s.kind+(s.log?' session-log':' session-log-off')+'"'+(s.log?' role="button" tabindex="0" data-session="'+i+'" title="View transcript · last 500 lines"':' title="Transcript unavailable · '+why+'"')+'><span class="ago">'+s.ago+'m</span><span class="kd">'+s.kind+'</span><span class="'+cls+'" style="flex:1;overflow:hidden;text-overflow:ellipsis">'+esc(label)+'</span>'+(s.peak?'<span style="color:#46566a">'+fmtKiB(s.peak)+'</span>':'')+'<span style="color:#46566a">'+fmtDur(s.dur)+'</span><span class="transcript">'+(s.log?'▤ transcript':'— '+why)+'</span></div>';});
   sh+='</div>';
   var floorEvents=d.floorEvents||[],limitDropped=d.limitDropped||0;
@@ -10187,12 +10187,48 @@ function paintCellHUD(){paintSpendChips();
   });
   var rcEl=document.getElementById("cellrecent");
   if(rcEl)rcEl.innerHTML='<div class="qh">Recent <b>· '+(d.today||0)+' today</b><small>'+(LIVE?'from its duty log':'placeholder sessions')+'</small></div>'+(rc||'<div class="qi empty">no sessions yet</div>');
+  paintCellToday(d);
   /* the hotbar's dots: what needs the operator, on the tab that fixes it */
   var bar=document.getElementById("cellbar");
   var dot={size:!!(hbx&&hbx.pending),logins:LIVE&&(d.gh==="missing"||d.vendor==="missing"||!!(d.authfail&&d.authfail.length)),settings:LIVE&&d.integrity==="modified"};
   [].forEach.call(bar.querySelectorAll("[data-tab]"),function(b){b.classList.toggle("alert",!!dot[b.dataset.tab]);});
   pollHost(false);
 }
+/* paintCellToday D — the Cell's day at a glance (#934): every session of the
+   last 24 h as a tick on one strip, coloured by how it ended, beside how
+   many, how long they usually take and what they cost. Its own sessions and
+   spend; nothing new is fetched. */
+function paintCellToday(d){
+  var el=document.getElementById("celltoday");if(!el)return;
+  var ses=(d.sessions||[]).filter(function(x){return (x.ago||0)<24*60;});
+  var kind=function(x){var c=sessionClass(x);return c==="cr"||c==="terminal"?"bad":c==="noop"?"noop":"ok";};
+  var n={ok:0,noop:0,bad:0};ses.forEach(function(x){n[kind(x)]++;});
+  var durs=ses.map(function(x){return +x.dur||0;}).filter(function(v){return v>0;}).sort(function(a,b){return a-b;});
+  var med=durs.length?durs[Math.floor(durs.length/2)]:null,m=spendOf(BOX),col={ok:"#0aac23",noop:"#5a6f86",bad:"#eb6263"};
+  var strip='<div class="ctstrip" role="img" aria-label="'+ses.length+' sessions in the last 24 hours">'
+    +[0,6,12,18].map(function(h){return '<i class="g" style="left:'+(h/24*100)+'%"></i>';}).join('')
+    +ses.map(function(x){var at=1-Math.min(1,(x.ago||0)/(24*60)),w=Math.max(0.4,Math.min(30,(+x.dur||0)/864));
+      return '<b class="'+kind(x)+'" style="left:'+(at*100-w).toFixed(2)+'%;width:'+w.toFixed(2)+'%" title="'+esc((x.kind||"")+' '+(x.key||"")+' · '+(x.out||kind(x))+(x.dur?' · '+fmtDur(x.dur):'')+' · '+((x.ago||0)>=60?Math.floor(x.ago/60)+'h':(x.ago||0)+'m')+' ago')+'"></b>';}).join('')
+    +(STATE==="working"&&d.cur?'<b class="now" style="left:calc(100% - 3px)"></b>':'')+'</div>'
+    +'<div class="ctax"><span>24h ago</span><span>12h</span><span>now</span></div>';
+  var tot=ses.length||1;
+  var split=ses.length?'<div class="ctsplit">'+["ok","noop","bad"].filter(function(k){return n[k];}).map(function(k){return '<i style="flex:'+n[k]+';background:'+col[k]+'"></i>';}).join('')+'</div>'
+    +'<div class="ctleg">'+[["ok","done"],["noop","no-op"],["bad","failed"]].map(function(k){return '<span><i style="background:'+col[k[0]]+'"></i>'+k[1]+' <b>'+n[k[0]]+'</b></span>';}).join('')+'</div>':'';
+  el.innerHTML='<div class="qh">Today <b>· '+ses.length+' session'+(ses.length===1?'':'s')+'</b><small>the last 24 hours</small></div>'
+    +'<div class="ctnums"><div><b>'+(ses.length?Math.round(n.ok/tot*100)+'%':'—')+'</b><span>done</span></div><div><b>'+(med?fmtDur(med):'—')+'</b><span>usual length</span></div><div><b>'+(m?fmtTok(m["24h"].tokens):'—')+'</b><span>tokens</span></div></div>'
+    +strip+split;
+}
+/* logsSummary SESSIONS — the Logs tab's header (#934): how its sessions
+   ended, as one split bar, with the count and the usual length. */
+function logsSummary(ses){
+  if(!ses.length)return '';
+  var n={ok:0,noop:0,bad:0};
+  ses.forEach(function(x){var c=sessionClass(x);n[c==="cr"||c==="terminal"?"bad":c==="noop"?"noop":"ok"]++;});
+  var d=ses.map(function(x){return +x.dur||0;}).filter(function(v){return v>0;}).sort(function(a,b){return a-b;});
+  var col={ok:"#0aac23",noop:"#5a6f86",bad:"#eb6263"},w={ok:"done",noop:"no-op",bad:"failed"};
+  return '<div class="lgsum"><div class="ctsplit">'+["ok","noop","bad"].filter(function(k){return n[k];}).map(function(k){return '<i style="flex:'+n[k]+';background:'+col[k]+'"></i>';}).join('')+'</div>'
+    +'<div class="ctleg">'+["ok","noop","bad"].map(function(k){return '<span><i style="background:'+col[k]+'"></i>'+w[k]+' <b>'+n[k]+'</b></span>';}).join('')
+    +'<span class="r">'+ses.length+' session'+(ses.length===1?'':'s')+(d.length?' · usually <b>'+fmtDur(d[Math.floor(d.length/2)])+'</b>':'')+'</span></div></div>';}
 /* ---- hotbars ---- */
 function paintHotbars(){
   [].forEach.call(document.querySelectorAll(".hotbar [data-tab]"),function(b){
@@ -10730,7 +10766,10 @@ function paintSpendChips(){
   var f=fleetSpend(),c=document.getElementById("c-spend");
   if(c)c.innerHTML=f?'<b>'+fmtTok(f["24h"].tokens)+'</b> tokens · '+fmtUsd(f["24h"].cost_usd,0)+' today':'';
   var m=VIEW==="room"?spendOf(BOX):null,w=document.getElementById("w-spend");
-  if(w)w.innerHTML=m?'<b>'+fmtTok(m["24h"].tokens)+'</b> today · '+fmtTok(m["7d"].tokens)+' this week · '+fmtUsd(m["7d"].cost_usd,m["7d"].unpriced):'';
+  /* the plate is narrow: today's tokens and the week's cost; the rest on hover */
+  if(m&&!(m["24h"].tokens||m["7d"].tokens))m=null;   /* nothing spent: say nothing */
+  if(w){w.innerHTML=m?'<b>'+fmtTok(m["24h"].tokens)+'</b> today · '+hxUsd(m["7d"].cost_usd)+' /wk':'';
+    w.title=m?fmtTok(m["24h"].tokens)+' tokens today · '+fmtTok(m["7d"].tokens)+' this week · $'+(+m["7d"].cost_usd||0).toFixed(2)+' by the rate card'+(m["7d"].unpriced?' (+'+m["7d"].unpriced+' unpriced)':'')+' (#944)':'';}
 }
 setInterval(loadSpend,60000);setTimeout(loadSpend,2500);
 /* ---- the host's policy and the scheduler's queue (#935, #936) ----
@@ -11619,7 +11658,7 @@ function renderHealth(el,h){
   Object.keys(h.totals||{}).forEach(function(st){var f=healthFam(st);tot[f.k]=(tot[f.k]||0)+h.totals[st];});
   var first=!el.querySelector(".hlth");
   if(first){
-    el.innerHTML='<div class="hlth">'+HEALTH_FAM.map(function(f){
+    el.innerHTML='<div class="hxtiles four htiles"></div><div class="hlth">'+HEALTH_FAM.map(function(f){
       return '<span class="hl" data-f="'+f.k+'"><i style="background:'+f.c+'"></i>'+esc(f.label)+'</span>'
         +'<span class="hb" data-f="'+f.k+'"><i style="background:'+f.c+'"></i></span><span class="hv" data-f="'+f.k+'"></span>';
     }).join('')+'</div><div class="hstrip" role="img"></div><div class="haxis"><span>24h ago</span><span>12h</span><span>now</span></div>'
@@ -11634,6 +11673,13 @@ function renderHealth(el,h){
     val.textContent=sec?healthDur(sec)+" · "+Math.round(pct)+"%":"—";
     [].forEach.call(el.querySelectorAll('[data-f="'+f.k+'"]'),function(x){if(!x.classList.contains("hb"))x.classList.toggle("dim",!sec);});
   });
+  /* the day in four numbers (#934): of the time the floor saw it */
+  var pc=function(k){return cov?Math.round(100*(tot[k]||0)/cov):null;},dark=(tot.dark||0)+(tot.blocked||0);
+  var tl=el.querySelector(".htiles");
+  if(tl)tl.innerHTML=prTile("Working",pc("working")==null?"—":pc("working")+'<small>%</small>',(tot.working?'<b>'+healthDur(tot.working)+'</b>':'none')+' of it')
+    +prTile("Reachable",cov?Math.round(100*(1-dark/cov))+'<small>%</small>':"—",dark?'<b>'+healthDur(dark)+'</b> dark':'never dark',dark?"warm":"")
+    +prTile("Held back",pc("limited")==null?"—":pc("limited")+'<small>%</small>','limited',tot.limited?"warm":"")
+    +prTile("Seen for",cov?healthDur(cov):"—",'of the last <b>24h</b>');
   var w=h.window_s||86400,strip=el.querySelector(".hstrip");
   strip.innerHTML=(h.segments||[]).map(function(sg){
     var f=healthFam(sg[2]);
