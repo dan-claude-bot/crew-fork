@@ -195,7 +195,8 @@ policy_show() {
     jq -s --arg f "$(policy_file)" --argjson mb "$mb" --argjson cb "$cb" \
       --argjson mt "$(host_mem_bytes total || echo 0)" --argjson cpus "$(host_cpus || echo 0)" \
       --slurpfile q <(cat "$last" 2>/dev/null) \
-      '{file:$f, keys:., budget:{memory_bytes:$mb, cpus:$cb, host_memory_bytes:$mt, host_cpus:$cpus}, sched:($q[0] // null)}' <<<"$rows"
+      --arg sd "$(sched_dir 2>/dev/null)" \
+      '{file:$f, keys:., budget:{memory_bytes:$mb, cpus:$cb, host_memory_bytes:$mt, host_cpus:$cpus}, sched_dir:$sd, sched:($q[0] // null)}' <<<"$rows"
     return 0
   fi
   echo "host policy: $(policy_file)$([ -f "$(policy_file)" ] || echo ' (not written yet: every value is its default)')"

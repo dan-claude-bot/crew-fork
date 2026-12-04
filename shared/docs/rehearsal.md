@@ -839,8 +839,15 @@ moves the round's boxes, and before `teardown`.
   box's crontab and the pause markers untouched; that a roster save in the
   second fleet listing a round box is refused naming the round's fleet; that
   `crew --fleet second up --dry-run` would refuse that box and plans nothing
-  for it; that the second fleet's tick counts the round's running boxes
-  against the host cap; that the served page is the HUD (#930); and that a
+  for it; that the second fleet's tick weighs the round's running boxes in
+  the host pass (#935), each at the memory incus says it carries — the figure
+  `crew host` reads; that the floor sets the host's policy (`POST
+  /api/policy`, read back from `host.conf` by `crew policy`) and refuses a
+  value its key does not take, the policy put back after; that `crew lead
+  init` makes the host's lead (#938), a fleet apart that the floor lists as the
+  lead, reading the round's repository beside its own, which the floor's dock
+  finds (the lead fleet is removed again: no lead box is minted, and no lead
+  session runs); that the served page is the HUD (#930); and that a
   **message** from the floor to a running, hired round box starts a session
   naming its log, that the poll reports that session ended `ok`, and that its
   reply (the prompt asks for one word, PONG) reads back over `/api/logs` — the
@@ -851,7 +858,9 @@ moves the round's boxes, and before `teardown`.
   `FAIL (…)`, `INCOMPLETE (…)`, `SKIPPED (blocked by role install: no
   installed drill box)`, or `skip (--no-workspaces-drill)`.
 - **A failure means** one fleet's console, actions or roster can reach another
-  fleet's boxes, or the host cap does not see the other fleet.
+  fleet's boxes, the host pass does not weigh the other fleet's boxes at their
+  real size, or the host's policy or lead cannot be set from where the
+  operator sets them.
 
 ### floor-provision — `drill/rehearsal-workspaces.sh`
 
