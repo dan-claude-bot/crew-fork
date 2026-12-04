@@ -103,7 +103,10 @@ mkdir -p "$XDG_CONFIG_HOME"
   t rank-a-heavier-share-lifts-a-fleet 1 "$([[ "$(k "$lb")" < "$(k "$la")" ]] && echo 1 || echo 0)"
   FM[a]=0
   # Held passes lift a candidate past an equal one that just arrived.
-  FS[b]=1; FM[b]=0
+  # shellcheck disable=SC2034  # FS and FM are read through sched_rank_key's namerefs
+  FS[b]=1
+  # shellcheck disable=SC2034  # read through the nameref, as above
+  FM[b]=0
   mkdir -p "$(sched_dir)/held"; echo 6 >"$(sched_dir)/held/x2"
   t rank-a-held-candidate-ages-ahead 1 "$([[ "$(k "$lb")" < "$(k "$la")" ]] && echo 1 || echo 0)"
   t held-count-bump 7 "$(sched_held_count x2 bump)"
@@ -228,8 +231,8 @@ t start-really-starts 1 "$(calls 'start b-build')"
 t start-notes-why-it-is-awake 1 "$(grep -c ' b ' "$CREW_HOST_STATE_DIR/sched/awake/b-build" 2>/dev/null)"
 t held-a-pass-is-counted 1 "$(cat "$CREW_HOST_STATE_DIR/sched/held/a-build" 2>/dev/null)"
 t start-hands-the-box-its-reason 1 "$(calls 'wake b-build')"
-t start-records-the-digest-on-admission 1 "$(ls "$FLEETS/b/store/wake/" | grep -c '^b-build.o_b.digest$')"
-t held-records-no-digest 0 "$(ls "$FLEETS/a/store/wake/" 2>/dev/null | grep -c '^a-build.')"
+t start-records-the-digest-on-admission 1 "$([ -f "$FLEETS/b/store/wake/b-build.o_b.digest" ] && echo 1 || echo 0)"
+t held-records-no-digest 0 "$(find "$FLEETS/a/store/wake" -name 'a-build.*' 2>/dev/null | wc -l | tr -d ' ')"
 
 # (4) Making room: b-build is awake on a p3 item (class 2, p3), idle, past its
 # stay; a p0 review in fleet a arrives... a has no reviewer, so: a's builder on
@@ -330,7 +333,7 @@ unset CREW_HOST_CONF
 # ── the lead's duty, offline (#938) ─────────────────────────────────────────
 (
   DUTY_DIR="$TMP/lead-duty"; WORK_DIR="$TMP/lead-work"; mkdir -p "$DUTY_DIR" "$WORK_DIR"
-  PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME=lead-bot
+  PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME="lead-bot"
   TIMEOUT_LEAD=60; TIMEOUT_PLAN=60
   printf 'o/log\n' >"$REPOS_FILE"; printf 'o/a\no/b\n' >"$DUTY_DIR/lead-repos.txt"
   # shellcheck source=shared/lib/common/conf.sh

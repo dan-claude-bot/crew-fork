@@ -136,7 +136,8 @@ sched_weight() {
 # wakes it; a box with no note (started by hand) is never stopped for room.
 sched_awake_note() {
   mkdir -p "$(sched_dir)/awake" 2>/dev/null || return 0
-  local f="$(sched_dir)/awake/$1" started
+  local f started
+  f="$(sched_dir)/awake/$1"
   started="$(awk '{print $1; exit}' "$f" 2>/dev/null)"
   [ "${6:-}" = restart ] || [ -z "$started" ] && started="$(date +%s)"
   printf '%s %s %s %s %s\n' "$started" "$2" "$3" "$4" "$5" >"$f"
@@ -146,7 +147,7 @@ sched_awake_drop() { rm -f "$(sched_dir)/awake/$1" 2>/dev/null || true; }
 # sched_awake — one line per awake box on the host:
 #   box fleet dir cpu mem_bytes class prio started noted(0|1)
 sched_awake() {
-  local id dir name st cpu mem note started fleet class prio
+  local id dir name st cpu mem note started class prio
   while IFS=$'\t' read -r id dir; do
     [ -n "$dir" ] || continue
     while read -r name; do
@@ -155,7 +156,7 @@ sched_awake() {
       case "$st" in running|frozen) ;; *) continue ;; esac
       read -r cpu mem <<<"$(sched_weight "$dir" "$name" "$st")"
       note="$(sched_dir)/awake/$name"
-      if [ -f "$note" ] && read -r started fleet class prio _ <"$note"; then
+      if [ -f "$note" ] && read -r started _fl class prio _ <"$note"; then
         printf '%s %s %s %s %s %s %s %s 1\n' "$name" "$id" "$dir" "$cpu" "$mem" "$class" "$prio" "$started"
       else
         printf '%s %s %s %s %s 0 0 0 0\n' "$name" "$id" "$dir" "$cpu" "$mem"
@@ -211,7 +212,7 @@ sched_host_pass() {
   [ -f "$run/candidates" ] && mapfile -t C <"$run/candidates"
   mapfile -t A < <(sched_awake)
   # Totals, per fleet and for the host, of what is awake.
-  local -A FMEM=() FRUN=() FSHARE=() USED=()
+  local -A FMEM=() FRUN=() FSHARE=()
   local amem=0 acpu=0 arun=0 lmem=0 b fl d cpu mem cls pr st nt
   for line in "${A[@]}"; do
     read -r b fl d cpu mem cls pr st nt <<<"$line"
