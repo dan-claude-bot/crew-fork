@@ -5542,7 +5542,8 @@ tick_run() { # DRY_RUN
         running)
           echo "  $name: woke (running) why=$why"
           [ "$dry" -eq 1 ] || { tick_restage "$name" || true; tick_wake "$name" "$why"; tick_woken_record "$name" "$surviving" "$idle" "$login"
-            sched_awake_note "$name" "$fleet_id" "$(sched_why_class "$why")" "$(tick_member_prio "$surviving")" "$why"; }
+            sched_awake_note "$name" "$fleet_id" "$(sched_why_class "$why")" "$(tick_member_prio "$surviving")" "$why"
+            printf '%s\n' "$name" >>"$run/woke"; }
           woke=$((woke + 1)) ;;
         stopped)
           # A candidate (#935): ranked by the host pass with every fleet's,

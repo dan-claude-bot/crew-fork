@@ -202,7 +202,7 @@ sched_host_pass() {
   local run="$1" dry="$2" budget cpub cap aging stay retry total_share=0
   local -a C=() A=()
   local line i best key bkey f
-  SCHED_STARTED=0; SCHED_HELD=0; SCHED_EVICTED=0
+  SCHED_STARTED=0; SCHED_HELD=0; SCHED_EVICTED=0; SCHED_RUN_DIR="$run"
   budget="$(policy_memory_budget)"; cpub="$(policy_cpu_budget)"
   cap="$(policy_value HOST_MAX_RUNNING)"
   aging="$(policy_value HOST_AGING_TICKS)"; stay="$(policy_value HOST_MIN_STAY_TICKS)"
@@ -380,6 +380,9 @@ sched_make_room() {
     [ "$fl" != "$SCHED_LEAD_FLEET" ] || continue    # the lead's slot
     [ "$b" != "$for" ] || continue
     [ $((now - st)) -ge $((stay * 300)) ] || continue
+    # Woken by its own fleet's pass this very tick: its session may be about
+    # to take the lock, and stopping it now would race that.
+    ! grep -qxF -- "$b" "${SCHED_RUN_DIR:-/nonexistent}/woke" 2>/dev/null || continue
     if [ -n "$for" ]; then
       # Clearly below: a class lower, or two priority steps in the same class.
       { [ "$cls" -gt "$ccls" ] || { [ "$cls" -eq "$ccls" ] && [ $((pr - cpr)) -ge 2 ]; }; } || continue
@@ -414,7 +417,7 @@ sched_limited_wait() {
   local box="$1" dir="$2" retry="$3" rec lane reset now last f
   rec="$(CONFIG_DIR="$dir" store_py limited --box "$box" 2>/dev/null | head -1)"
   [ -n "$rec" ] || return 1
-  IFS=$'\t' read -r lane reset <<<"$rec"
+  IFS=$'\t' read -r lane reset _why <<<"$rec"
   now="$(date +%s)"
   if [[ "${reset:-}" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then
     SCHED_LIMITED_WHY="its login is LIMITED on the $lane lane until $(date -u -d "@$reset" +%Y-%m-%dT%H:%MZ 2>/dev/null || echo "$reset")"

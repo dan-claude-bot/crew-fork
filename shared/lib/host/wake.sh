@@ -24,7 +24,9 @@ wake_store() { store_py "$@"; }
 # and 1 when any read failed (an unreadable board is "no change": the next
 # tick reads again, and nothing starts on a guess).
 #   I <num> <updatedAt> <labels,csv|-> <assignees,csv|->
-#   P <num> <updatedAt> <author> <draft 0|1> <requested,csv|-> <conflict|ok|unknown> <red|ok>
+#   P <num> <updatedAt> <author> <draft 0|1> <requested,csv|-> <conflict|ok|unknown> <red|ok> <labels,csv|-> <closes|->
+# The PR's own labels and the first issue its body closes ride last (#936):
+# the scheduler reads a PR's priority off them at no extra call.
 # A PR's merge state and whether its checks are red ride its row (#763
 # round 6): a rebase owed (main moved, the PR conflicts) or a head gone red
 # changes no `updatedAt`, so without them the board would not move for the
@@ -45,8 +47,8 @@ wake_board_rows() {
     --jq '.[] | "I \(.number) \(.updatedAt) \(([.labels[].name] | join(",")) | if . == "" then "-" else . end) \(([.assignees[].login] | join(",")) | if . == "" then "-" else . end)"' 2>"$err")" \
     || { wake_read_failed issues "$err"; return 1; }
   prs="$(wake_gh pr list -R "$repo" --state open --limit 100 \
-    --json number,updatedAt,author,isDraft,reviewRequests,mergeable,statusCheckRollup \
-    --jq '.[] | "P \(.number) \(.updatedAt) \(.author.login // "-") \(if .isDraft then 1 else 0 end) \(([.reviewRequests[]?.login // .reviewRequests[]?.name // empty] | join(",")) | if . == "" then "-" else . end) \(if .mergeable == "CONFLICTING" then "conflict" elif .mergeable == "MERGEABLE" then "ok" else "unknown" end) \([.statusCheckRollup[]? | ((.conclusion // .state // "") | ascii_upcase)] as $c | if any($c[]; . == "FAILURE" or . == "ERROR" or . == "CANCELLED" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "STARTUP_FAILURE") then "red" else "ok" end)"' 2>"$err")" \
+    --json number,updatedAt,author,isDraft,reviewRequests,mergeable,statusCheckRollup,labels,body \
+    --jq '.[] | "P \(.number) \(.updatedAt) \(.author.login // "-") \(if .isDraft then 1 else 0 end) \(([.reviewRequests[]?.login // .reviewRequests[]?.name // empty] | join(",")) | if . == "" then "-" else . end) \(if .mergeable == "CONFLICTING" then "conflict" elif .mergeable == "MERGEABLE" then "ok" else "unknown" end) \([.statusCheckRollup[]? | ((.conclusion // .state // "") | ascii_upcase)] as $c | if any($c[]; . == "FAILURE" or . == "ERROR" or . == "CANCELLED" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "STARTUP_FAILURE") then "red" else "ok" end) \(([.labels[]?.name] | join(",")) | if . == "" then "-" else . end) \((.body // "") | (first(capture("(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s+#(?<n>[0-9]+)")) | .n) // "-")"' 2>"$err")" \
     || { wake_read_failed "pull requests" "$err"; return 1; }
   discs="$(wake_gh api graphql -f owner="$owner" -f name="$name" -f query='
     query($owner:String!,$name:String!){ repository(owner:$owner,name:$name){
@@ -94,7 +96,9 @@ wake_reasons() {
       I)
         case ",$a," in *",${LABEL_ATTENTION:-attention},"*) case ",$b," in *",$login,"*) [ -n "$login" ] && echo "attention#$repo#$num $ts" ;; esac ;; esac
         case " $roles " in *" builder "*)
-          case ",$a," in *",${LABEL_READY:-ready},"*) [ "$b" = - ] && echo "ready#$repo#$num $ts" ;; esac ;;
+          # `blocked` wins over `ready` (#937): an issue that carries both is
+          # not work, and a builder is never woken for it.
+          case ",$a," in *",${LABEL_BLOCKED:-blocked},"*) ;; *",${LABEL_READY:-ready},"*) [ "$b" = - ] && echo "ready#$repo#$num $ts" ;; esac ;;
         esac
         case " $roles " in *" triage "*)
           wake_untriaged "$a" && echo "triage#$repo#$num $ts" ;;

@@ -1,0 +1,317 @@
+#!/usr/bin/env bash
+# shared/test/host-sched.sh — the host's policy and its scheduler (#935, #936),
+# offline.
+#
+# Two halves. The first sources policy.sh and sched.sh beside stand-ins for
+# the host's readings and drives the pure rules: host.conf read and written,
+# the budget it yields, a priority off a board row, the ranking key, aging.
+# The second runs `crew tick` across two fleets in a fixture index with shims
+# for box and gh, and reads what the host pass decided: who starts first, who
+# is stopped to make room and who never is, the lead's reserved slot.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=shared/test/lib.sh
+source "$HERE/lib.sh"
+unset CREW_CONFIG_DIR CREW_EXPECT_OPERATOR_CONFIG
+unset CREW_FLEET CREW_FLEETS_DIR CREW_ROSTER CREW_FLOOR_STORE CREW_FLEET_WALK CREW_SCHED_RUN CREW_SCHED_INTERNAL
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+export XDG_CONFIG_HOME="$TMP/xdg-empty"
+mkdir -p "$XDG_CONFIG_HOME"
+
+# ── the pure rules ─────────────────────────────────────────────────────────
+(
+  HOST_STATE_DIR="$TMP/pure"; SERVICE_ON=0; CREW_DATA_DIR="$TMP/pure-data"
+  export CREW_HOST_CONF="$TMP/pure/host.conf"
+  mkdir -p "$HOST_STATE_DIR"
+  # shellcheck source=shared/lib/host/size.sh
+  source "$ROOT/shared/lib/host/size.sh"
+  # shellcheck source=shared/lib/host/policy.sh
+  source "$ROOT/shared/lib/host/policy.sh"
+  # shellcheck source=shared/lib/host/sched.sh
+  source "$ROOT/shared/lib/host/sched.sh"
+  export CREW_HOST_MEM_BYTES=$((40 * 1024 ** 3)) CREW_HOST_CPUS=8
+
+  # host.conf: defaults, a write, a hand edit that is not a value.
+  t policy-default-reserve 2GiB "$(policy_value HOST_MEMORY_RESERVE)"
+  t policy-default-source default "$(policy_source HOST_CPU_RATIO_PCT)"
+  # 40 GiB less 2 GiB less 10% (4 GiB): 34 GiB for boxes; 8 CPUs × 200%.
+  t policy-memory-budget $((34 * 1024 ** 3)) "$(policy_memory_budget)"
+  t policy-cpu-budget 16 "$(policy_cpu_budget)"
+  printf '# kept\nHOST_CPU_RATIO_PCT=150\n' >"$CREW_HOST_CONF"
+  policy_set HOST_MEMORY_RESERVE=4GiB 'HOST_SHARES=lf=3 dev=1'
+  t policy-set-rc 0 "$?"
+  t policy-set-keeps-comments 1 "$(grep -c '^# kept$' "$CREW_HOST_CONF")"
+  t policy-set-keeps-other-keys 150 "$(policy_value HOST_CPU_RATIO_PCT)"
+  t policy-set-writes 4GiB "$(policy_value HOST_MEMORY_RESERVE)"
+  t policy-share-named 3 "$(policy_share lf)"
+  t policy-share-unnamed-is-1 1 "$(policy_share other)"
+  policy_set HOST_MEMORY_RESERVE=8GiB
+  t policy-set-rewrites-in-place 1 "$(grep -c '^HOST_MEMORY_RESERVE=' "$CREW_HOST_CONF")"
+  policy_set HOST_CPU_RATIO_PCT=abc 2>/dev/null
+  t policy-set-refuses-a-bad-value 2 "$?"
+  policy_set NOPE=1 2>/dev/null
+  t policy-set-refuses-an-unknown-key 2 "$?"
+  policy_set HOST_MEMORY_RESERVE=1GiB HOST_AGING_TICKS=x 2>/dev/null
+  t policy-set-is-all-or-nothing 8GiB "$(policy_value HOST_MEMORY_RESERVE)"
+  echo 'HOST_AGING_TICKS=soon' >>"$CREW_HOST_CONF"
+  t policy-an-invalid-file-value-reads-as-default 6 "$(policy_value HOST_AGING_TICKS)"
+  t policy-an-invalid-file-value-is-said invalid "$(policy_source HOST_AGING_TICKS)"
+  t policy-show-says-invalid 1 "$(policy_show | grep -c 'HOST_AGING_TICKS .*INVALID in the file (soon)')"
+  t policy-lead-autonomy-default propose "$(policy_value LEAD_AUTONOMY)"
+  t policy-valid-minters 0 "$(policy_valid TRUSTED_MINTERS 'dan-claude-bot,lead-bot[bot]'; echo $?)"
+  t policy-invalid-minters 1 "$(policy_valid TRUSTED_MINTERS 'not a login'; echo $?)"
+
+  # Classes and priorities.
+  t class-attention 0 "$(sched_why_class 'attention#o/r#1')"
+  t class-finishing-work 1 "$(sched_why_class 'ready#o/r#2,review#o/r#3')"
+  t class-new-work 2 "$(sched_why_class 'ready#o/r#2')"
+  t class-board-sweep 3 "$(sched_why_class 'board#o/r')"
+  t class-lead-reasons-finish 1 "$(sched_why_class 'escalation#o/r#4')"
+  t prio-of-labels 0 "$(sched_prio_of_labels 'ready,priority:p1,priority:p0')"
+  t prio-of-no-label "" "$(sched_prio_of_labels 'ready')"
+  rows=$'I 12 t ready,priority:p0 -\nI 13 t ready -\nP 20 t me 0 - ok ok - 12\nP 21 t me 0 - ok ok priority:p3 12\nP 22 t me 0 - ok ok - -\nP 23 t me 0 - ok ok'
+  t prio-issue-label 0 "$(sched_item_prio "$rows" ready 12)"
+  t prio-issue-unlabelled-is-p2 2 "$(sched_item_prio "$rows" ready 13)"
+  t prio-pr-takes-its-closing-issues 0 "$(sched_item_prio "$rows" review 20)"
+  t prio-pr-own-label-wins 3 "$(sched_item_prio "$rows" pr 21)"
+  t prio-pr-nothing-known-is-p2 2 "$(sched_item_prio "$rows" review 22)"
+  t prio-pr-old-row-shape-is-p2 2 "$(sched_item_prio "$rows" review 23)"
+  t prio-board-is-p2 2 "$(sched_item_prio "$rows" board "")"
+
+  # Aging: one step per AGING held passes, never past p0; 0 is off.
+  t aging-none-yet 2 "$(sched_effective_prio 2 5 6)"
+  t aging-one-step 1 "$(sched_effective_prio 2 6 6)"
+  t aging-floors-at-p0 0 "$(sched_effective_prio 3 60 6)"
+  t aging-off 3 "$(sched_effective_prio 3 60 0)"
+
+  # The ranking key: the lead, then class, then priority, then the share.
+  declare -A FM=([a]=0 [b]=$((16 * 1024 ** 3))) FS=([a]=1 [b]=1)
+  k() { sched_rank_key "$1" 6 $((32 * 1024 ** 3)) 2 FM FS; }
+  la=$'a\td\tx1\t2\t2\t1001\t4\t1\t2\t0\tready#o/r#1'
+  lb=$'b\td\tx2\t2\t2\t2001\t4\t1\t2\t0\tready#o/r#2'
+  lc=$'b\td\tx3\t1\t3\t2002\t4\t1\t2\t0\treview#o/r#3'
+  ld=$'lead\td\tx4\t3\t3\t3001\t4\t1\t2\t0\tplan#daily'
+  lp=$'b\td\tx5\t2\t0\t2003\t4\t1\t2\t0\tready#o/r#5'
+  t rank-the-fleet-under-its-share-goes-first 1 "$([[ "$(k "$la")" < "$(k "$lb")" ]] && echo 1 || echo 0)"
+  t rank-class-beats-the-share 1 "$([[ "$(k "$lc")" < "$(k "$la")" ]] && echo 1 || echo 0)"
+  t rank-priority-beats-the-share 1 "$([[ "$(k "$lp")" < "$(k "$la")" ]] && echo 1 || echo 0)"
+  t rank-the-lead-first 1 "$([[ "$(k "$ld")" < "$(k "$lc")" ]] && echo 1 || echo 0)"
+  # Both fleets awake: a with 8 GiB on a weight of 1, b with 16 GiB on 4 —
+  # b is further under its share, so it goes first.
+  FM[a]=$((8 * 1024 ** 3)); FS[b]=4
+  t rank-a-heavier-share-lifts-a-fleet 1 "$([[ "$(k "$lb")" < "$(k "$la")" ]] && echo 1 || echo 0)"
+  FM[a]=0
+  # Held passes lift a candidate past an equal one that just arrived.
+  FS[b]=1; FM[b]=0
+  mkdir -p "$(sched_dir)/held"; echo 6 >"$(sched_dir)/held/x2"
+  t rank-a-held-candidate-ages-ahead 1 "$([[ "$(k "$lb")" < "$(k "$la")" ]] && echo 1 || echo 0)"
+  t held-count-bump 7 "$(sched_held_count x2 bump)"
+  t held-count-clear 0 "$(sched_held_count x2 clear)"
+
+  # LIMITED: a reset in the future holds; none named, one try per retry window.
+  store_py() { [ "$1" = limited ] && printf '%s\n' "${SP_LIMITED:-}"; }
+  SP_LIMITED=$'build\t'"$(( $(date +%s) + 3600 ))"$'\tterminal'
+  SCHED_LIMITED_WHY=""
+  sched_limited_wait bx "$TMP" 3600; t limited-until-reset 0 "$?"
+  t limited-says-until 1 "$(grep -c 'LIMITED on the build lane until ' <<<"$SCHED_LIMITED_WHY")"
+  SP_LIMITED=$'build\t\tterminal'
+  sched_limited_wait by "$TMP" 3600; t limited-no-reset-first-try-goes 1 "$?"
+  sched_limited_wait by "$TMP" 3600; t limited-no-reset-waits-for-the-window 0 "$?"
+  SP_LIMITED=""
+  sched_limited_wait bz "$TMP" 3600; t limited-none 1 "$?"
+  suite_finish >"$TMP/pure.result"
+) | grep -v '^$' | grep -v '^passed '
+PURE_FAIL="$(grep -c '^FAIL' "$TMP/pure.out" 2>/dev/null || true)"
+
+# ── the host pass, end to end ──────────────────────────────────────────────
+# shellcheck source=shared/lib/platform.sh
+source "$ROOT/shared/lib/platform.sh"
+export CREW_PLATFORM_BOX_MIN
+CLI="$ROOT/cli/crew"
+SHIM="$TMP/shim"; STATE="$TMP/state"; mkdir -p "$SHIM" "$STATE"
+export HS_STATE="$STATE"
+export CREW_DATA_DIR="$TMP/data" CREW_ETC_DIR="$TMP/etc" CREW_HOST_STATE_DIR="$TMP/hoststate"
+export CREW_HOST_CPUS=32 CREW_HOST_MEM_AVAILABLE_BYTES=$((256 * 1024 ** 3))
+FLEETS="$CREW_DATA_DIR/fleets"
+# The boxes: every one of the fixture's members; a box's state is
+# <box>.state (stopped when absent); <box>.lock makes it busy.
+cat >"$SHIM/box" <<'EOF'
+#!/usr/bin/env bash
+set -u
+cmd="${1:-}"; shift || true
+boxes="a-build a-tri b-rev b-build lead-1"
+state_of() { cat "$HS_STATE/$1.state" 2>/dev/null || echo stopped; }
+case "$cmd" in
+  --version|-V) printf 'box %s (/opt/box/versions/%s)\n' "$CREW_PLATFORM_BOX_MIN" "$CREW_PLATFORM_BOX_MIN" ;;
+  list)
+    if [ "${1:-}" = --json ]; then
+      printf '['; sep=""; for n in $boxes; do printf '%s{"name":"%s","state":"%s"}' "$sep" "$n" "$(state_of "$n")"; sep=,; done; printf ']\n'
+    else printf 'NAME\n'; printf '%s\n' $boxes; fi ;;
+  info) printf '[{"name":"%s","status":"%s"}]\n' "$1" "$(state_of "$1")" ;;
+  start) echo "start $1" >>"$HS_STATE/calls"; echo running >"$HS_STATE/$1.state" ;;
+  down) echo "down $1" >>"$HS_STATE/calls"; echo stopped >"$HS_STATE/$1.state" ;;
+  exec)
+    name="$1"; script="${*: -1}"; cat >/dev/null 2>&1 || true
+    [ "$(state_of "$name")" = running ] || exit 1
+    case "$script" in
+      true) exit 0 ;;
+      *'flock -n "$lock" true'*) if [ -s "$HS_STATE/$name.lock" ]; then echo "busy $(cat "$HS_STATE/$name.lock")"; else echo "idle 0"; fi ;;
+      *'echo "::logstart"'*) echo "drain $name" >>"$HS_STATE/calls"; printf '::engine 9.9.9\n::now 2026-12-04T10:00:00Z\n::logstart\n::logend\n' ;;
+      *'.wake-reason'*) echo "wake $name" >>"$HS_STATE/calls" ;;
+      *'.idle-ticks'*) cat "$HS_STATE/$name.idle" 2>/dev/null || echo 0 ;;
+      *) exit 1 ;;
+    esac ;;
+  *) exit 0 ;;
+esac
+EOF
+chmod +x "$SHIM/box"
+cat >"$SHIM/gh" <<'EOF'
+#!/usr/bin/env bash
+repo=""; prev=""; for a in "$@"; do [ "$prev" = -R ] && repo="$a"; prev="$a"; done
+f="$HS_STATE/board.$(printf '%s' "$repo" | tr '/' '_')"
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "issue list") grep '^I ' "$f" 2>/dev/null; exit 0 ;;
+  "pr list") grep '^P ' "$f" 2>/dev/null; exit 0 ;;
+  "api graphql") exit 0 ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$SHIM/gh"
+export PATH="$SHIM:$PATH"
+capture() { OUT="$(bash "$CLI" "$@" 2>&1)"; RC=$?; [ -z "${HS_DEBUG:-}" ] || printf '### crew %s (rc %s)\n%s\n' "$*" "$RC" "$OUT" >>"$HS_DEBUG"; }
+calls() { grep -c "^$1" "$STATE/calls" 2>/dev/null || true; }
+
+bash "$CLI" init --fleet a >/dev/null 2>&1; bash "$CLI" init --fleet b >/dev/null 2>&1
+printf 'a-build claude builder\na-tri claude triage\n' >>"$FLEETS/a/fleet.roster"
+printf 'b-rev codex reviewer\nb-build claude builder\n' >>"$FLEETS/b/fleet.roster"
+echo o/a >"$FLEETS/a/repos.txt"; echo o/b >"$FLEETS/b/repos.txt"
+for f in a b; do printf 'FLEET_MAX_RUNNING=4\nIDLE_TICKS_BEFORE_STOP=3\nHOST_TICK_READY_S=5\n' >>"$FLEETS/$f/fleet.conf"; done
+# Every member's login and an empty record, so the tick reads whose work is whose.
+for b in a-build a-tri; do CREW_CONFIG_DIR="$FLEETS/a" python3 "$ROOT/fleet-floor/server/floor/store.py" init >/dev/null; done
+for b in b-rev b-build; do CREW_CONFIG_DIR="$FLEETS/b" python3 "$ROOT/fleet-floor/server/floor/store.py" init >/dev/null; done
+login_of() {  # login_of FLEET BOX LOGIN
+  printf '::engine 9.9.9\n::now 2026-12-04T09:00:00Z\n::statefiles .identity\n::filestart .identity\n%s\n::fileend\n::logstart\n::logend\n' "$3" \
+    | CREW_CONFIG_DIR="$FLEETS/$1" python3 "$ROOT/fleet-floor/server/floor/store.py" ingest --box "$2" >/dev/null
+}
+login_of a a-build a-bot; login_of a a-tri a-tri-bot; login_of b b-rev b-rev-bot; login_of b b-build b-bot
+
+reset_world() { rm -rf "$CREW_HOST_STATE_DIR/sched" "$FLEETS"/*/store/wake; : >"$STATE/calls"; rm -f "$STATE"/*.state "$STATE"/*.lock; }
+
+# (1) Class across fleets: fleet a sorts first, but its only candidate is the
+# triage sweep (class 3) while b's reviewer has a review (class 1). The budget
+# holds one m box: b's review starts, a's sweep waits. 12 GiB → 8.8 GiB.
+export CREW_HOST_MEM_BYTES=$((12 * 1024 ** 3))
+reset_world
+printf 'I 7 2026-12-04T08:00:00Z needs-triage -\n' >"$STATE/board.o_a"
+printf 'P 30 2026-12-04T08:00:00Z someone 0 b-rev-bot ok ok - -\n' >"$STATE/board.o_b"
+capture tick --dry-run
+t class-review-in-the-later-fleet-starts 1 "$(grep -c '^  b-rev: starting why=review#o/b#30$' <<<"$OUT")"
+t class-the-earlier-fleets-sweep-waits 1 "$(grep -c '^  a-tri: held — memory: 8GiB of 8GiB awake, it needs 4GiB' <<<"$OUT")"
+t class-one-host-pass 1 "$(grep -c '^== host$' <<<"$OUT")"
+
+# (2) Priority across fleets, same class: a's ready issue is p2, b's is p0.
+reset_world
+printf 'I 8 2026-12-04T08:00:00Z ready -\n' >"$STATE/board.o_a"
+printf 'I 9 2026-12-04T08:00:00Z ready,priority:p0 -\n' >"$STATE/board.o_b"
+capture tick --dry-run
+t prio-the-p0-builder-starts 1 "$(grep -c '^  b-build: starting why=ready#o/b#9$' <<<"$OUT")"
+t prio-the-p2-builder-waits 1 "$(grep -c '^  a-build: held — memory:' <<<"$OUT")"
+t prio-the-queue-is-written 1 "$(jq -e '.queue | length >= 2' "$CREW_HOST_STATE_DIR/sched/last.dry.json" >/dev/null && echo 1 || echo 0)"
+t prio-the-queue-names-the-order "b-build a-build" "$(jq -r '[.queue[] | select(.box == "b-build" or .box == "a-build") | .box] | join(" ")' "$CREW_HOST_STATE_DIR/sched/last.dry.json")"
+
+# (3) A real start, then a held member's wait is counted, and cleared once it starts.
+reset_world
+capture tick
+t start-really-starts 1 "$(calls 'start b-build')"
+t start-notes-why-it-is-awake 1 "$(grep -c ' b ' "$CREW_HOST_STATE_DIR/sched/awake/b-build" 2>/dev/null)"
+t held-a-pass-is-counted 1 "$(cat "$CREW_HOST_STATE_DIR/sched/held/a-build" 2>/dev/null)"
+t start-hands-the-box-its-reason 1 "$(calls 'wake b-build')"
+t start-records-the-digest-on-admission 1 "$(ls "$FLEETS/b/store/wake/" | grep -c '^b-build.o_b.digest$')"
+t held-records-no-digest 0 "$(ls "$FLEETS/a/store/wake/" 2>/dev/null | grep -c '^a-build.')"
+
+# (4) Making room: b-build is awake on a p3 item (class 2, p3), idle, past its
+# stay; a p0 review in fleet a arrives... a has no reviewer, so: a's builder on
+# a p0 ready issue (class 2, p0) — two steps above p3 — stops it.
+reset_world
+echo running >"$STATE/b-build.state"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
+printf '%s b 2 3 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
+printf 'I 8 2026-12-04T08:00:00Z ready,priority:p0 -\n' >"$STATE/board.o_a"
+: >"$STATE/board.o_b"
+echo 1 >"$STATE/b-build.idle"
+capture tick
+t room-the-idle-p3-box-is-stopped "drain b-build|down b-build" "$(grep -E '^(drain|down) b-build' "$STATE/calls" | paste -sd'|' -)"
+t room-the-p0-candidate-starts 1 "$(calls 'start a-build')"
+t room-is-counted 1 "$(grep -c '^host: started 1, held [0-9]*, stopped for room 1;' <<<"$OUT")"
+t room-the-stopped-box-forgets-its-note 0 "$([ -e "$CREW_HOST_STATE_DIR/sched/awake/b-build" ] && echo 1 || echo 0)"
+
+# ...never a box in a session,
+reset_world
+echo running >"$STATE/b-build.state"; printf 'held 40\n' >"$STATE/b-build.lock"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
+printf '%s b 2 3 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
+capture tick
+t room-never-a-box-in-a-session 0 "$(calls 'down b-build')"
+t room-the-candidate-waits-instead 1 "$(grep -c '^  a-build: held — memory:' <<<"$OUT")"
+rm -f "$STATE/b-build.lock"
+# ...never one just started,
+reset_world
+echo running >"$STATE/b-build.state"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
+printf '%s b 2 3 ready#o/b#9\n' "$(date +%s)" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
+capture tick
+t room-never-one-inside-its-stay 0 "$(calls 'down b-build')"
+# ...never for a step too small (p1 over p2),
+reset_world
+echo running >"$STATE/b-build.state"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
+printf '%s b 2 2 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
+printf 'I 8 2026-12-04T08:00:00Z ready,priority:p1 -\n' >"$STATE/board.o_a"
+capture tick
+t room-not-for-a-single-step 0 "$(calls 'down b-build')"
+# ...and never one started by hand (no note).
+reset_world
+echo running >"$STATE/b-build.state"
+printf 'I 8 2026-12-04T08:00:00Z ready,priority:p0 -\n' >"$STATE/board.o_a"
+capture tick
+t room-never-one-started-by-hand 0 "$(calls 'down b-build')"
+
+# (5) Over the budget with nothing asked: back under, the noted idle box first.
+reset_world
+echo running >"$STATE/a-build.state"; echo running >"$STATE/b-build.state"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
+printf '%s b 2 3 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
+: >"$STATE/board.o_a"; : >"$STATE/board.o_b"
+capture tick
+t over-budget-is-said 1 "$(grep -c 'the host is over its memory budget by' <<<"$OUT")"
+t over-budget-stops-the-noted-idle-box 1 "$(calls 'down b-build')"
+t over-budget-leaves-the-hand-started-one 0 "$(calls 'down a-build')"
+
+# (6) The lead's reserved slot: admitted past the budget, never stopped for room.
+reset_world
+bash "$CLI" init --fleet lead >/dev/null 2>&1
+printf 'lead-1 claude triage\n' >>"$FLEETS/lead/fleet.roster"
+echo o/log >"$FLEETS/lead/repos.txt"
+CREW_CONFIG_DIR="$FLEETS/lead" python3 "$ROOT/fleet-floor/server/floor/store.py" init >/dev/null
+login_of lead lead-1 lead-bot
+printf 'I 1 2026-12-04T08:00:00Z needs-triage -\n' >"$STATE/board.o_log"
+echo running >"$STATE/b-build.state"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
+printf '%s b 2 3 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
+: >"$STATE/board.o_a"; : >"$STATE/board.o_b"
+capture tick
+t lead-is-admitted-past-the-budget 1 "$(calls 'start lead-1')"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
+printf '%s lead 1 2 board#o/log\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/lead-1"
+printf 'I 8 2026-12-04T08:00:00Z ready,priority:p0 -\n' >"$STATE/board.o_a"
+: >"$STATE/calls"
+capture tick
+t lead-is-never-stopped-for-room 0 "$(calls 'down lead-1')"
+
+PURE_RESULT="$(cat "$TMP/pure.result" 2>/dev/null)"
+PASS=$((PASS + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\1/p' <<<"$PURE_RESULT" | tail -1)))
+FAIL=$((FAIL + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\2/p' <<<"$PURE_RESULT" | tail -1)))
+: "$PURE_FAIL"
+suite_finish
