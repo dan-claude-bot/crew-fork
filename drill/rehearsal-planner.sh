@@ -135,7 +135,16 @@ ok "planner: an escalation labelled cross-repo in $A_R (#$ESC)"
 OUT="$("$CREW" --fleet planner tick 2>&1)"
 t "planner: the tick wakes it for the escalation" 1 "$(grep -c "^  $PLANNER_BOX: .*why=.*escalation#$A_R#$ESC" <<<"$OUT")"
 proposed() { [ "$(gh issue list -R "$HOME_R" --label proposal --state open --json number --jq 'length' 2>/dev/null)" -ge 1 ]; }
-until_true "$SESSION_WAIT_S" proposed; t "planner: its session proposes in its home, labelled proposal" 0 "$?"
+until_true "$SESSION_WAIT_S" proposed; rc=$?
+t "planner: its session proposes in its home, labelled proposal" 0 "$rc"
+if [ "$rc" -ne 0 ]; then
+  # rc31's round read only "no proposal" and tore the evidence down: say what
+  # the session did, from its box and its home, before teardown does.
+  echo "  read: issues in $HOME_R: $(gh issue list -R "$HOME_R" --state all --json number,title,labels --jq '[.[] | "#\(.number) \(.title) [\([.labels[].name] | join(","))]"] | join("; ")' 2>/dev/null)"
+  echo "  read: comments on $A_R#$ESC: $(gh api "repos/$A_R/issues/$ESC/comments" --jq 'length' 2>/dev/null)"
+  echo "  read: $PLANNER_BOX's duty.log, last lines:"
+  box_in "$PLANNER_BOX" -- bash -lc 'tail -n 25 ~/duty/duty.log' </dev/null 2>/dev/null | sed 's/^/    /'
+fi
 PROP="$(gh issue list -R "$HOME_R" --label proposal --state open --json number --jq '.[0].number' 2>/dev/null)"
 t "planner: ...and files nothing in $B_R before it is approved" 0 "$(gh issue list -R "$B_R" --state all --json number --jq 'length' 2>/dev/null)"
 t "planner: ...and leaves the escalation labelled until then" 1 "$(gh issue view "$ESC" -R "$A_R" --json labels --jq '[.labels[].name] | index("cross-repo") != null' 2>/dev/null | grep -c true)"

@@ -57,6 +57,13 @@ const [, , url, user, pass] = process.argv;
       text: (el.textContent || '').replace(/\s+/g, ' ').trim(),
     };
   });
+  // Since the HUD (#930) the chips sit behind the console's filter toggle:
+  // open it first, or every click waits on a hidden chip (rc31's round).
+  const chip = page.locator('.fchip[data-f="state"][data-v="all"]');
+  if (!(await chip.isVisible()) && (await page.locator('#ftog').count()) > 0) {
+    await page.locator('#ftog').click();
+    await chip.waitFor({ state: 'visible', timeout: 10000 });
+  }
   const group = async (v) => {
     await page.locator(`.fchip[data-f="state"][data-v="${v}"]`).click();
     return (await page.evaluate(() => window.FLOORDEV.matched().slice())).sort();
