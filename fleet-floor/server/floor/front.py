@@ -152,7 +152,9 @@ def fleets_listing(children):
         except OSError:
             pass
         out.append({"id": fid, "dir": d, "home": fid == hid, "url": "/f/%s/" % fid,
-                    "members": len(roster_names(d)), "schedule": sched})
+                    "members": len(roster_names(d)), "schedule": sched,
+                    # The reserved fleet of the host's lead (#938): not a project fleet.
+                    "lead": fid == "lead"})
     return {"home": hid, "fleets_dir": fleets_dir(), "fleets": out}
 
 

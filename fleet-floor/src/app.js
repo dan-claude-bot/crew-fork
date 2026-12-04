@@ -7452,15 +7452,55 @@ function loadFleets(){
 function paintFleets(){
   var sel=document.getElementById("fleetsel");if(!sel||!FLEETS)return;
   var cur=homeFleet();
-  sel.innerHTML=FLEETS.fleets.map(function(f){
+  /* The host's lead (#938) sits above the project fleets, apart from them. */
+  var lead=FLEETS.fleets.filter(function(f){return f.lead;}),proj=FLEETS.fleets.filter(function(f){return !f.lead;});
+  sel.innerHTML=lead.map(function(f){return '<option value="'+esc(f.id)+'"'+(f.id===cur?' selected':'')+' title="the host\'s lead of fleets">◆ the lead</option>';}).join('')
+    +proj.map(function(f){
     return '<option value="'+esc(f.id)+'"'+(f.id===cur?' selected':'')+' title="'+f.members+' member'+(f.members===1?'':'s')
       +(f.schedule==="off"?', off the host schedule':'')+'">'+esc(f.id)+' ('+f.members+')'+(f.schedule==="off"?' ·off':'')+'</option>';
   }).join('')+'<option value="+new">+ New fleet…</option>';
+  loadLead();
   sel.style.display="";
   if(sel.parentNode)sel.parentNode.classList.add("fleets");
   sel.title="this page's fleet — switching opens that fleet's page (/f/<id>/)";
   document.title="Fleet Floor · "+cur;
 }
+/* ---- the host's lead in every fleet's dock (#938) ----
+   GET /api/lead: its home repository, the proposals waiting for an operator
+   (open issues labelled `proposal`, not yet `approved`), what is approved and
+   waiting for its next wake, and its latest decision records. Approve labels
+   the proposal `approved` through the engine's App; the lead carries it out. */
+var LEAD=null;
+function loadLead(){
+  if(!LIVE)return;
+  jobFetch("/api/lead").then(function(r){LEAD=r;paintLead();}).catch(function(){});
+}
+function paintLead(){
+  var el=document.getElementById("leadlog");if(!el)return;
+  if(!LEAD||!LEAD.present){el.style.display="none";return;}
+  el.style.display="";
+  var props=LEAD.proposals||[],dec=(LEAD.decisions||[])[0],appr=LEAD.approved||[];
+  el.innerHTML='<div class="qh">◆ The lead <b>'+esc(String(props.length))+'</b><small>'+esc(LEAD.home||"")+'</small></div>'
+    +(LEAD.error?'<div class="lnote">'+esc(LEAD.error)+'</div>':'')
+    +'<div class="olist">'+(props.length?props.map(function(p){
+        return '<div class="lprop"><a href="'+esc(p.url)+'" target="_blank" rel="noopener">#'+esc(String(p.number))+' '+esc(p.title)+'</a>'
+          +'<button class="lbtn" data-approve="'+esc(String(p.number))+'"'+(LIVE?'':' disabled')+'>Approve</button></div>';}).join('')
+      :'<div class="lnote">No proposal waiting.</div>')
+    +(appr.length?'<div class="lnote">'+esc(String(appr.length))+' approved, carried out on its next wake.</div>':'')
+    +(dec?'<div class="ldec">last decision: <a href="'+esc(dec.url)+'" target="_blank" rel="noopener">'+esc(dec.title)+'</a></div>':'')
+    +'</div>';
+}
+document.addEventListener("click",function(e){
+  var b=e.target.closest("#leadlog [data-approve]");if(!b)return;
+  var n=b.dataset.approve;
+  if(!confirm("Approve the lead's proposal #"+n+"? It is labelled approved, and the lead carries it out as written on its next wake."))return;
+  b.disabled=true;setStatus("approving the lead's proposal #"+n+"…",false);
+  fetch(apiURL("/api/lead/approve"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({number:+n})})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:"HTTP "+r.status};});})
+    .then(function(r){if(!r.ok){b.disabled=false;setStatus("not approved: "+(r.error||"no reason given"),true);return;}
+      setStatus("proposal #"+n+" approved — the lead carries it out on its next wake",false);loadLead();})
+    .catch(function(e){b.disabled=false;setStatus("not approved: "+e.message,true);});
+});
 function onFleetSelect(){
   var sel=document.getElementById("fleetsel"),v=sel.value;
   if(v==="+new"){sel.value=homeFleet();newFleet();return;}

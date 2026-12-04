@@ -111,6 +111,21 @@ class Handler(BaseHTTPRequestHandler):
         """The host's policy and the scheduler's queue (#935): host-wide,
         like the engine — one host.conf whatever fleet the page is on."""
         path = urlparse(self.path).path
+        if path in ("/api/lead", "/api/lead/approve"):
+            # The host's lead (#938): host-wide, like the policy.
+            from floor import lead as host_lead
+            if method == "GET" and path == "/api/lead":
+                self.send_json(200, host_lead.snapshot(fresh="fresh=1" in urlparse(self.path).query.split("&")))
+                return True
+            if method == "POST" and path == "/api/lead/approve":
+                body = self.read_json_body()
+                if body is None:
+                    return True
+                status, result = host_lead.approve(body.get("number"), self.actor())
+                self.send_json(status, result)
+                return True
+            self.send_bytes(405, "text/plain; charset=utf-8", b"method not allowed\n")
+            return True
         if path != "/api/policy":
             return False
         from floor import policy as host_policy

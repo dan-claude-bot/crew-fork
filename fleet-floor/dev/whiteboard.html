@@ -948,6 +948,17 @@ body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20p
 .qtbl tr.held td{color:#9fb1c4}
 .qtbl td.why{font:11px "IBM Plex Mono",monospace;color:#7f98b2;word-break:break-all}
 @media (max-width:700px){.polform label{grid-template-columns:1fr}}
+
+/* The host's lead in the dock (#938): command brass, no vendor colour. */
+.leadlog{border-color:rgba(201,162,92,.55)}
+.leadlog .qh{color:#e3c68a}
+.leadlog .qh b{color:#f2d79c}
+.leadlog .lprop{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(201,162,92,.15)}
+.leadlog .lprop a{flex:1;min-width:0;color:#e9dcc0;text-decoration:none;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leadlog .lprop .lbtn{border-color:#8a6d3b;color:#f2d79c}
+.leadlog .lnote{font-size:11px;color:#a8977a;padding:4px 0}
+.leadlog .ldec{font-size:11px;color:#a8977a;padding-top:6px}
+.leadlog .ldec a{color:#d9c7a0}
 /* fleet-floor/dev/whiteboard.css — chrome for the asset map.
    Layout only. Nothing here touches how a robot or a room is drawn; that is
    src/app.js, and it stays the single copy. */
@@ -1006,6 +1017,9 @@ body { margin: 0; background: #05080f; color: #cfe0f2; font-family: var(--mono);
   <!-- The Call's dock (#930): the board as a quest log, then the activity
        feed, on the right. A tab opens in its place; Esc brings it back. -->
   <aside class="sidebar dock" id="callside">
+  <!-- The host's lead (#938): what it proposes for the operator to approve,
+       and its latest decision. Hidden on a host with no lead. -->
+  <div class="hudf brk quest leadlog" id="leadlog" style="display:none"></div>
   <div class="hudf brk quest boardlog" id="boardlog">
     <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
     <div class="olist" id="opslist"></div>
@@ -8695,15 +8709,55 @@ function loadFleets(){
 function paintFleets(){
   var sel=document.getElementById("fleetsel");if(!sel||!FLEETS)return;
   var cur=homeFleet();
-  sel.innerHTML=FLEETS.fleets.map(function(f){
+  /* The host's lead (#938) sits above the project fleets, apart from them. */
+  var lead=FLEETS.fleets.filter(function(f){return f.lead;}),proj=FLEETS.fleets.filter(function(f){return !f.lead;});
+  sel.innerHTML=lead.map(function(f){return '<option value="'+esc(f.id)+'"'+(f.id===cur?' selected':'')+' title="the host\'s lead of fleets">◆ the lead</option>';}).join('')
+    +proj.map(function(f){
     return '<option value="'+esc(f.id)+'"'+(f.id===cur?' selected':'')+' title="'+f.members+' member'+(f.members===1?'':'s')
       +(f.schedule==="off"?', off the host schedule':'')+'">'+esc(f.id)+' ('+f.members+')'+(f.schedule==="off"?' ·off':'')+'</option>';
   }).join('')+'<option value="+new">+ New fleet…</option>';
+  loadLead();
   sel.style.display="";
   if(sel.parentNode)sel.parentNode.classList.add("fleets");
   sel.title="this page's fleet — switching opens that fleet's page (/f/<id>/)";
   document.title="Fleet Floor · "+cur;
 }
+/* ---- the host's lead in every fleet's dock (#938) ----
+   GET /api/lead: its home repository, the proposals waiting for an operator
+   (open issues labelled `proposal`, not yet `approved`), what is approved and
+   waiting for its next wake, and its latest decision records. Approve labels
+   the proposal `approved` through the engine's App; the lead carries it out. */
+var LEAD=null;
+function loadLead(){
+  if(!LIVE)return;
+  jobFetch("/api/lead").then(function(r){LEAD=r;paintLead();}).catch(function(){});
+}
+function paintLead(){
+  var el=document.getElementById("leadlog");if(!el)return;
+  if(!LEAD||!LEAD.present){el.style.display="none";return;}
+  el.style.display="";
+  var props=LEAD.proposals||[],dec=(LEAD.decisions||[])[0],appr=LEAD.approved||[];
+  el.innerHTML='<div class="qh">◆ The lead <b>'+esc(String(props.length))+'</b><small>'+esc(LEAD.home||"")+'</small></div>'
+    +(LEAD.error?'<div class="lnote">'+esc(LEAD.error)+'</div>':'')
+    +'<div class="olist">'+(props.length?props.map(function(p){
+        return '<div class="lprop"><a href="'+esc(p.url)+'" target="_blank" rel="noopener">#'+esc(String(p.number))+' '+esc(p.title)+'</a>'
+          +'<button class="lbtn" data-approve="'+esc(String(p.number))+'"'+(LIVE?'':' disabled')+'>Approve</button></div>';}).join('')
+      :'<div class="lnote">No proposal waiting.</div>')
+    +(appr.length?'<div class="lnote">'+esc(String(appr.length))+' approved, carried out on its next wake.</div>':'')
+    +(dec?'<div class="ldec">last decision: <a href="'+esc(dec.url)+'" target="_blank" rel="noopener">'+esc(dec.title)+'</a></div>':'')
+    +'</div>';
+}
+document.addEventListener("click",function(e){
+  var b=e.target.closest("#leadlog [data-approve]");if(!b)return;
+  var n=b.dataset.approve;
+  if(!confirm("Approve the lead's proposal #"+n+"? It is labelled approved, and the lead carries it out as written on its next wake."))return;
+  b.disabled=true;setStatus("approving the lead's proposal #"+n+"…",false);
+  fetch(apiURL("/api/lead/approve"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({number:+n})})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:"HTTP "+r.status};});})
+    .then(function(r){if(!r.ok){b.disabled=false;setStatus("not approved: "+(r.error||"no reason given"),true);return;}
+      setStatus("proposal #"+n+" approved — the lead carries it out on its next wake",false);loadLead();})
+    .catch(function(e){b.disabled=false;setStatus("not approved: "+e.message,true);});
+});
 function onFleetSelect(){
   var sel=document.getElementById("fleetsel"),v=sel.value;
   if(v==="+new"){sel.value=homeFleet();newFleet();return;}

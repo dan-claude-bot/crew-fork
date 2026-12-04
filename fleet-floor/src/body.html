@@ -9,6 +9,9 @@
   <!-- The Call's dock (#930): the board as a quest log, then the activity
        feed, on the right. A tab opens in its place; Esc brings it back. -->
   <aside class="sidebar dock" id="callside">
+  <!-- The host's lead (#938): what it proposes for the operator to approve,
+       and its latest decision. Hidden on a host with no lead. -->
+  <div class="hudf brk quest leadlog" id="leadlog" style="display:none"></div>
   <div class="hudf brk quest boardlog" id="boardlog">
     <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
     <div class="olist" id="opslist"></div>

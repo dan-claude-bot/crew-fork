@@ -942,3 +942,14 @@ body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20p
 .qtbl tr.held td{color:#9fb1c4}
 .qtbl td.why{font:11px "IBM Plex Mono",monospace;color:#7f98b2;word-break:break-all}
 @media (max-width:700px){.polform label{grid-template-columns:1fr}}
+
+/* The host's lead in the dock (#938): command brass, no vendor colour. */
+.leadlog{border-color:rgba(201,162,92,.55)}
+.leadlog .qh{color:#e3c68a}
+.leadlog .qh b{color:#f2d79c}
+.leadlog .lprop{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(201,162,92,.15)}
+.leadlog .lprop a{flex:1;min-width:0;color:#e9dcc0;text-decoration:none;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leadlog .lprop .lbtn{border-color:#8a6d3b;color:#f2d79c}
+.leadlog .lnote{font-size:11px;color:#a8977a;padding:4px 0}
+.leadlog .ldec{font-size:11px;color:#a8977a;padding-top:6px}
+.leadlog .ldec a{color:#d9c7a0}
