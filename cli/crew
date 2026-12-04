@@ -1667,6 +1667,14 @@ stage_fleet_definition() { # BOX
     cat "$FLEET_CONF"
     printf '\n# Resolved from the selected fleet directory doctrine.conf.\n'
     cat "$DOCTRINE_CONF"
+    # The host's trusted minters (#937): the lead's login, and any the
+    # operator named in host.conf, over whatever this fleet set itself.
+    local minters
+    minters="$(policy_value TRUSTED_MINTERS)"
+    if [ -n "$minters" ]; then
+      printf '\n# Staged from the host policy (host.conf TRUSTED_MINTERS, #937).\n'
+      printf 'TRUSTED_MINTERS="%s"\n' "$minters"
+    fi
   } >"$runtime_conf"
   # Resolved ONCE and held in a variable, not called inline twice. A box with a
   # selection gets a generated file (registry_seed, above), so an inline call

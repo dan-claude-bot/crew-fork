@@ -738,6 +738,45 @@ if grep -Fq 'Possibly unblockable issues' "$TR_PROMPT.triage"; then
 t triage632-crossrepo-board-prompt-has-no-unblockable-lead held "$r1"
 t triage632-crossrepo-board-ledgers-no-fabricated-edge 0 "$(grep -c '#421' "$TRD/.seen-graph")"
 
+# --- #937: a blocker in another repository resolves against that repository ---
+# The same body, with the foreign state read by `gh api` (stubbed): CLOSED
+# releases #40, OPEN holds it, a failed read holds it, a merged PR releases,
+# owner/repo#N naming this repository reads as #N, and past the cap nothing
+# is read and the item stays held.
+tr937() {  # tr937 FUNCTION ARGS... — the module with a gh that answers fixtures
+  ( DUTY_DIR="$TRD"
+    # shellcheck disable=SC1091
+    . "$SHARED/lib/duty-triage.sh"
+    warn() { printf 'WARN %s\n' "$*" >&2; }
+    gh() {
+      case "$1 $2" in
+        "api repos/heavy-duty/incubator/issues/421") [ -z "${G937_FAIL:-}" ] || return 1; printf '%s\n' "${G937_STATE:-closed}" ;;
+        "api repos/o/x/issues/5") echo "PR closed" ;;
+        "api repos/o/x/pulls/5") echo MERGED ;;
+        *) return 1 ;;
+      esac
+    }
+    "$@" )
+}
+tr937_unblock() {  # tr937_unblock BODY_JSON — the unblockable verdict with foreign states read
+  local edges states
+  edges="$(tr937 _triage_graph_edges o/r "$1")"
+  states="$(tr937 _triage_foreign_states o/r "$edges" '{"38":"CLOSED","39":"CLOSED"}' 2>/dev/null)"
+  tr937 _triage_unblockable_items o/r "$1" "$states"
+}
+t triage937-foreign-closed-releases "o/r#40 2026-09-01T07:00:00Z" "$(tr937_unblock "$TR632_LS40")"
+t triage937-foreign-open-holds "" "$(G937_STATE=open tr937_unblock "$TR632_LS40")"
+t triage937-foreign-failed-read-holds "" "$(G937_FAIL=1 tr937_unblock "$TR632_LS40")"
+TR937_PR='[{"number":40,"body":"Blocked by #38, o/x#5.","updatedAt":"2026-09-01T07:00:00Z"}]'
+t triage937-foreign-merged-pr-releases "o/r#40 2026-09-01T07:00:00Z" "$(tr937_unblock "$TR937_PR")"
+TR937_SELF='[{"number":40,"body":"Blocked by o/r#38.","updatedAt":"2026-09-01T07:00:00Z"}]'
+t triage937-own-repo-full-ref-reads-as-local "o/r#40 2026-09-01T07:00:00Z" "$(tr937_unblock "$TR937_SELF")"
+TR937_CAP="$(tr937 _triage_foreign_states o/r "$(tr937 _triage_graph_edges o/r "$TR632_LS40")" '{"38":"CLOSED"}' 2>&1 >/dev/null; true)"
+t triage937-the-cap-is-said 0 "$(grep -c 'not read this session' <<<"$TR937_CAP")"
+TR937_CAP="$(TRIAGE_FOREIGN_BLOCKERS_MAX=0 tr937 _triage_foreign_states o/r "$(tr937 _triage_graph_edges o/r "$TR632_LS40")" '{"38":"CLOSED"}' 2>&1 >/dev/null; true)"
+t triage937-past-the-cap-is-said 1 "$(grep -c '1 blocker(s) in other repositories not read this session' <<<"$TR937_CAP")"
+t triage937-past-the-cap-holds "" "$(TRIAGE_FOREIGN_BLOCKERS_MAX=0 tr937_unblock "$TR632_LS40")"
+
 # --- #359: successful triage sessions settle ledgers at their exit state ---
 TR359_T1='2026-08-05T10:00:00Z'
 TR359_T2='2026-08-05T10:05:00Z'
@@ -1057,9 +1096,17 @@ t operator-configured-prompt-renders-clause rendered "$r1"
 # byte-for-byte; an unlisted value renders only the local refusal and warns.
 DOCTRINE463_BASE="$(DOCTRINE_REPO='' PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt \
   ME=me-bot REPO=o/r SIGNAL_BLOCK='signals')"
-DOCTRINE463_TODAY="$(sed 's/{{ME}}/me-bot/g; s|{{REPO}}|o/r|g; s/{{SIGNAL_BLOCK}}/signals/g; s/{{DOCTRINE_OUTCOME}}//g; s/{{DOCTRINE_ENTRYPOINT}}/AGENTS.md/g; s/{{DOCTRINE_TRIAGE}}/TRIAGE.md/g' \
+ESC937="$(sed 's/{{LABEL_LEAD}}/lead/g' "$SHARED/prompts/fragment-escalate.txt")"
+DOCTRINE463_TODAY="$(sed 's/{{ME}}/me-bot/g; s|{{REPO}}|o/r|g; s/{{SIGNAL_BLOCK}}/signals/g; s/{{DOCTRINE_OUTCOME}}//g; s/{{DOCTRINE_ENTRYPOINT}}/AGENTS.md/g; s/{{DOCTRINE_TRIAGE}}/TRIAGE.md/g; s/{{TRUSTED_MINTERS_CLAUSE}}//g' \
   "$SHARED/prompts/triage.txt")"
+DOCTRINE463_TODAY="${DOCTRINE463_TODAY//"{{ESCALATE_CLAUSE}}"/"$ESC937"}"
 t doctrine-upstream-empty-is-byte-identical "$DOCTRINE463_TODAY" "$DOCTRINE463_BASE"
+# #937: the escalation to the lead, and the trusted minters, both rendered.
+t escalate-clause-rendered 1 "$(grep -Fc 'Put `lead` on the item here and comment once' <<<"$DOCTRINE463_BASE")"
+t escalate-clause-takes-the-label-name 1 "$(LABEL_LEAD=chief PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt ME=m REPO=o/r SIGNAL_BLOCK=s | grep -Fc 'Put `chief` on the item')"
+t minters-clause-absent-when-none 0 "$(grep -c 'trusted minter' <<<"$DOCTRINE463_BASE")"
+t minters-clause-names-them 1 "$(TRUSTED_MINTERS=lead-bot,ops-bot PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt ME=m REPO=o/r SIGNAL_BLOCK=s | grep -Fc 'anything not minted by you or by a trusted minter (lead-bot, ops-bot), whose issues count as yours')"
+t lead-slots-are-filled 0 "$(grep -c '{{ESCALATE_CLAUSE}}\|{{TRUSTED_MINTERS_CLAUSE}}' <<<"$DOCTRINE463_BASE")"
 if grep -Eq 'DOCTRINE_REPO|owner/repo|upstream duty|consumer guide' <<<"$DOCTRINE463_BASE"; then
   r1=LEAKED
 else
