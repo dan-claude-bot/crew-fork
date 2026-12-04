@@ -238,6 +238,15 @@ v="${DRILL_SVC_VERDICT:-ok a scratch service}"; [ "$v" = - ] && v=""
 exit "${DRILL_SVC_RC:-0}"
 SERVICE
 chmod +x "$HARNESS/rehearsal-service.sh"
+# The lead leg (#938): its status channel gets the verdict its env names.
+cat >"$HARNESS/rehearsal-lead.sh" <<'LEAD'
+#!/usr/bin/env bash
+[ -z "${DRILL_LEAD_LOG:-}" ] || printf '%s|creds=%s\n' "$*" "${REHEARSAL_CREDS:-}" >>"$DRILL_LEAD_LOG"
+v="${DRILL_LEAD_VERDICT:-ok a lead proposed, approved, filed}"; [ "$v" = - ] && v=""
+[ -z "${REHEARSAL_LEAD_STATUS:-}" ] || [ -z "$v" ] || printf '%s\n' "$v" >>"$REHEARSAL_LEAD_STATUS"
+exit "${DRILL_LEAD_RC:-0}"
+LEAD
+chmod +x "$HARNESS/rehearsal-lead.sh"
 
 round_run() {  # <script> <roles> <ref>
   local script="$1" roles="$2" ref="$3"

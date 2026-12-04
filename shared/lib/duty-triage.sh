@@ -94,9 +94,9 @@ _triage_foreign_states() {
     else
       if [ "$n" -ge "$max" ]; then skipped=$((skipped + 1)); continue; fi
       n=$((n + 1))
-      st="$(gh api "repos/$frepo/issues/$num" --jq 'if .pull_request then "PR " + .state else .state end' 2>/dev/null)" || st=""
+      st="$(gh api "repos/$frepo/issues/$num" --jq 'if .pull_request then "PR " + .state else .state end' 2>/dev/null)" || st="" # Decision-path empty fallback: an unread foreign blocker adds nothing to the map, which blockers.jq reads as still open
       case "$st" in
-        "PR closed") st="$(gh api "repos/$frepo/pulls/$num" --jq 'if .merged then "MERGED" else "CLOSED" end' 2>/dev/null)" || st="" ;;
+        "PR closed") st="$(gh api "repos/$frepo/pulls/$num" --jq 'if .merged then "MERGED" else "CLOSED" end' 2>/dev/null)" || st="" ;; # Decision-path empty fallback: a closed PR whose merge state is unread stays open
         "PR open"|open) st=OPEN ;;
         closed) st=CLOSED ;;
         *) st="" ;;

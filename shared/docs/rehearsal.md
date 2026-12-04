@@ -392,7 +392,7 @@ against it.
 The declared legs are: `hygiene`, `breaker`, `resume`, `attention`,
 `attention-audit`, `release`, `notify`, `installer`, `config`, `app`,
 `browser`, `app-armed`, `fleet`, `workspaces`, `floor-provision`,
-`service`, `teardown`. Each has an entry below, headed by its row name —
+`service`, `lead`, `teardown`. Each has an entry below, headed by its row name —
 that heading IS the leg's name, and CI diffs the set of them against the
 harness's own declaration in both directions, so this runbook cannot fall a
 release behind the harness again without a red check.
@@ -937,6 +937,38 @@ It runs after the workspaces legs and needs no role box.
 - **It always purges** what it made, `--keep` or not: a scratch service on the
   host is not a fixture to inspect, and the next round tears down a stale one
   under the same names before it starts.
+
+### lead — `drill/rehearsal-lead.sh`
+
+The host's **lead of fleets** (#938) on a real box, with real sessions. It
+stands on its own, like `service`: a scratch index under the leg's own
+`XDG_CONFIG_HOME` and host state, three sandboxes on the round's GitHub account
+— the lead's home `crew-drill-log`, and `crew-drill-lead-a` and `-b` behind two
+project fleets — and the lead made by `crew lead init`, minted, hired on the
+drilled tree and logged in from the round's pool, on the round's model
+(`model=` from `drill/model.sh`), with `LEAD_AUTONOMY=propose`. Today's daily
+plan is marked done on both sides, so the leg reads the event lane alone.
+
+- **Needs** `--creds` with two `gh` entries (#835: the box files as the first,
+  the round owns the sandboxes as the second) and an agent login. Without them
+  its readings are skips naming it and the row is INCOMPLETE. `--fast` leaves
+  it out (it mints a box). Two lead sessions on the round's model.
+- **Reads** that `crew lead init` makes the lead, reading both fleets'
+  repositories beside its home; that its box is minted, hired and logged in,
+  and its login can write issues in all three; that an issue labelled `lead`
+  in `-a` wakes it (`escalation#`); that its session **proposes** in its home
+  (an issue labelled `proposal`), files nothing in `-b` and leaves the
+  escalation labelled; that the round's `approved` label wakes it from its own
+  repository (`log#`); and that it then **files** the work in `-b` labelled
+  `needs-triage`, routes the escalation back (`lead` removed, a comment naming
+  `-b`), leaves a `decision` record, and makes nothing `ready` and assigns
+  nobody. Each session is given `REHEARSAL_LEAD_WAIT_S` (2400 s).
+- **Produces** the `lead` row: `ok (an escalation proposed on …)`, `FAIL (…)`,
+  `INCOMPLETE (leg skipped a reading: …)`, or `skip (--no-lead-drill)` / `skip
+  (--fast: mints a box of its own)`.
+- **Teardown:** its box and three sandboxes are removed unless the round is
+  kept; a sandbox that exists before the leg (a kept round's) is a FAIL that
+  names it, never reused.
 
 ### teardown — `drill/teardown.sh`
 

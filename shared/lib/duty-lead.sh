@@ -72,11 +72,10 @@ duty_lead() {
   fresh="$(printf '%s\n' "$items" | awk 'NF' | ledger_filter "$ledger")"
   if [ -n "$fresh" ]; then
     log "lead: $(printf '%s\n' "$fresh" | awk 'NF' | wc -l | tr -d ' ') item(s) moved — launching lead session"
-    prompt="$(render_prompt lead.txt ME="$ME" HOME="$home" REPOS="${repos[*]}" \
-      AUTONOMY="${LEAD_AUTONOMY:-propose}" AUTONOMY_RULES="$(_lead_autonomy_rules)" \
-      ITEMS="$(printf '%s\n' "$fresh" | awk 'NF { id=$1; kind=$3; $1=$2=$3=""; sub(/^ +/, ""); printf "- %s %s: %s\n", kind, id, $0 }')" \
-      LABEL_LEAD="${LABEL_LEAD:-lead}" LABEL_NEEDS_TRIAGE="${LABEL_NEEDS_TRIAGE:-needs-triage}" \
-      PRIORITY_PREFIX="${LABEL_PRIORITY_PREFIX:-priority:}")"
+    local rules items_block
+    rules="$(_lead_autonomy_rules)"
+    items_block="$(printf '%s\n' "$fresh" | awk 'NF { id=$1; kind=$3; $1=$2=$3=""; sub(/^ +/, ""); printf "- %s %s: %s\n", kind, id, $0 }')"
+    prompt="$(render_prompt lead.txt ME="$ME" HOME="$home" REPOS="${repos[*]}" AUTONOMY="${LEAD_AUTONOMY:-propose}" AUTONOMY_RULES="$rules" ITEMS="$items_block" LABEL_LEAD="${LABEL_LEAD:-lead}" LABEL_NEEDS_TRIAGE="${LABEL_NEEDS_TRIAGE:-needs-triage}" PRIORITY_PREFIX="${LABEL_PRIORITY_PREFIX:-priority:}")"
     run_session lead "$home" "$dir" "${TIMEOUT_LEAD:-1800}" "$prompt"
     if [ "${RUN_SESSION_RC:-1}" = 0 ]; then
       printf '%s\n' "$fresh" | awk 'NF { print $1, $2 }' | ledger_commit "$ledger"
@@ -90,10 +89,9 @@ duty_lead() {
     local digest=""
     [ "$(date +%u)" != 1 ] || digest="It is Monday: write the weekly digest as an issue in $home titled \"Digest — week of $(date +%F)\" (what moved in each repository, what is blocked on what, the order of the next week), and close the previous digest."
     log "lead: the daily planning pass"
-    prompt="$(render_prompt plan.txt ME="$ME" HOME="$home" REPOS="${repos[*]}" \
-      AUTONOMY="${LEAD_AUTONOMY:-propose}" AUTONOMY_RULES="$(_lead_autonomy_rules)" DIGEST="$digest" \
-      LABEL_LEAD="${LABEL_LEAD:-lead}" LABEL_NEEDS_TRIAGE="${LABEL_NEEDS_TRIAGE:-needs-triage}" \
-      PRIORITY_PREFIX="${LABEL_PRIORITY_PREFIX:-priority:}")"
+    local rules
+    rules="$(_lead_autonomy_rules)"
+    prompt="$(render_prompt plan.txt ME="$ME" HOME="$home" REPOS="${repos[*]}" AUTONOMY="${LEAD_AUTONOMY:-propose}" AUTONOMY_RULES="$rules" DIGEST="$digest" LABEL_LEAD="${LABEL_LEAD:-lead}" LABEL_NEEDS_TRIAGE="${LABEL_NEEDS_TRIAGE:-needs-triage}" PRIORITY_PREFIX="${LABEL_PRIORITY_PREFIX:-priority:}")"
     run_session plan "$home" "$dir" "${TIMEOUT_PLAN:-2700}" "$prompt"
     [ "${RUN_SESSION_RC:-1}" != 0 ] || date +%F >"$DUTY_DIR/.plan-last"
   fi

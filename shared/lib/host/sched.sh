@@ -451,7 +451,7 @@ sched_forget_absent() {
   for f in "$(sched_dir)"/held/*; do
     [ -e "$f" ] || continue
     b="$(basename "$f")"
-    cut -f3 "$1/candidates" 2>/dev/null | grep -qxF -- "$b" || rm -f "$f"
+    grep -qxF -- "$b" <<<"$(cut -f3 "$1/candidates" 2>/dev/null)" || rm -f "$f"
   done
 }
 
