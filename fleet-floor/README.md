@@ -41,13 +41,18 @@ put whatever is open, so health is always in view:
 The dock holds, on the Call, the **board** (who is doing what, then what is
 queued) and the **activity** feed, newest first; on the Cell, the member's
 **quest log** and its **recent** sessions (a click opens the transcript).
-On a host with a planner (#938), every Call's dock opens on **the planner**: the
-proposals waiting for an operator, each with **Approve**, and its latest
-decision. The fleet switcher lists the planner first, apart from the project
+Every Call's dock opens on **Needs you** (#943): the planner's proposals, the
+mechanic's remedies waiting for approval and the sentinel's findings that need
+a person, one list with **Approve** or **Dismiss**, and the planner's latest
+decision under it. The fleet switcher lists the planner first, apart from the project
 fleets; its own page is its Cell, where it wears **ADMIRAL** — the leader
 prototype (`dev/prototypes/leader/`) ported as `buildAdmiral()`, a role droid in
-command brass with no vendor colour. Its FLAG-1 bridge room is not ported yet:
-it stands in the triage room.
+command brass with no vendor colour, on its FLAG-1 bridge. The fleet switcher
+lists every chair (#941, #942): the sentinel wears **SQUIDDY** in the static
+gallery (`dev/prototypes/sentinel/`), and the mechanic claude's droid until its
+own art lands. The Host tab adds **Sentinel** (the open findings) and **Spend**
+(tokens and cost by fleet, member, role and account, and each account's limit
+history); a member's Cell and the Call's plate carry their own spend.
 
 The seats lay themselves out by count: a gallery, then a grid, then smaller
 tiles that scroll; past sixteen, **squads** by role, with the grid one toggle
@@ -301,6 +306,10 @@ no build step, no dependencies.
 | `/api/policy` | GET, POST | GET is `crew policy --json`: every `host.conf` key with its value, source and hint, the budget it yields, and the last host pass (`sched`: who is awake and why, the queue in rank order). POST `{"set": {KEY: VALUE}}` runs `crew policy set`, which validates every pair before writing any; host-wide (#935, #936) |
 | `/api/planner` | GET | The host's planner (#938): its home repository, open proposals, approved ones waiting for its wake, its latest decision records — read through the engine's App; cached 60 s, `?fresh=1` reads again |
 | `/api/planner/approve` | POST | `{"number": n}`: labels the planner's proposal `approved` (and says so in a comment) through the engine's App; the planner carries it out on its next wake. An App without issue write answers the issue's link to label it there |
+| `/api/queue` | GET | Needs you (#943): planner proposals, mechanic remedies awaiting approval, findings that need a person, newest first, each with its source |
+| `/api/queue/approve`, `/api/queue/dismiss` | POST | `{"source", "ref"}`: label a proposal or a remedy `approved`; `{"ref"}`: dismiss a finding until it clears and opens again |
+| `/api/spend` | GET | `crew usage --json` (#944): every fleet's spend, 24 h and 7 d, by fleet, member, kind and account |
+| `/api/sentinel` | GET | `crew sentinel --json` (#941): the instruments' open findings |
 | `/api/fleets` | GET | the host's fleets: id, directory, member count, whether the host schedule walks it, and its page `/f/<id>/` (#814) |
 | `/api/fleets` | POST | `{"id": "<id>"}`: a new, empty fleet, made with the CLI's `init --fleet` (#814) |
 | `/f/<id>/…` | any | fleet `<id>`'s page and API: the same routes as above, for that fleet (#814) |

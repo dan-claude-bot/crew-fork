@@ -607,6 +607,8 @@ command.
 | `PLANNER_AUTONOMY` | `propose` | the planner proposes (`propose`) or acts (`direct`) |
 | `PLANNER_PLAN_HOUR` | `06` | the planner's daily pass, host time |
 | `TRUSTED_MINTERS` | none | logins every triage treats as its own (the planner's) |
+| `MECHANIC_AUTONOMY` | `propose` | the mechanic's remedies wait for approval, or ring 1 runs at once (`ring1`) |
+| `FLEET_DAILY_TOKENS` | none | `<fleet>=<tokens> …`: a daily token ceiling per fleet |
 
 **Admission.** A candidate starts when, with it awake, the memory limits of
 every awake box — running or frozen, every fleet — fit the budget, CPUs fit the
@@ -663,6 +665,33 @@ touches a box, a credential or the policy.
   makes leaves a `decision` issue: what, why, what it read.
 - **Trusted:** `--login` adds its login to `TRUSTED_MINTERS`, staged to every
   fleet's boxes, so triage brings its issues to the contract.
+
+## The sentinel, the mechanic, and what needs you (#941–#944)
+
+The planner's two siblings, chairs like it (`crew sentinel init`, `crew
+mechanic init`; `shared/docs/roles.md` has the whole cast). After every host
+pass the tick runs the sentinel's **instruments** (`fleet-floor/server/floor/
+sentinel.py`): ten detectors over every fleet's store and the scheduler, no
+session. A finding opens once, alerts once through the fleet's
+`FLEET_FLOOR_ALERT_CHANNEL`, and clears once; `crew sentinel` lists what is
+open. A new finding wakes the **sentinel** chair, which is staged the finding's
+evidence and writes a read-only **diagnosis**; one labelled `needs-action`
+wakes the **mechanic**, which reads that diagnosis alone and answers with one
+`crew-action:` line. **The host runs it** (`remedy_pass`, after the
+sentinel): only `hold`, `restart`, `restage` or `drain`, only on a box a
+project fleet lists, once the issue is `approved` — or at once under
+`MECHANIC_AUTONOMY=ring1` — and it comments the outcome and closes the issue.
+
+**Needs you** gathers what waits on the operator — planner proposals, mechanic
+remedies, findings that need a person — at the top of every fleet's dock, with
+Approve and Dismiss.
+
+**Spend.** `crew usage --json` reads every fleet's store: 24 h and 7 d by
+fleet, member, role and account, tokens by class, cost by the rate card, each
+account's limit history. The floor shows it on the Host tab; the planner's
+weekly digest carries it. `FLEET_DAILY_TOKENS="<fleet>=<tokens> …"` in
+`host.conf`, off by default, holds a fleet's candidates once its last 24 h pass
+the ceiling, never an `attention`.
 
 ### A member's intent (#898)
 

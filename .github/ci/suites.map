@@ -44,6 +44,7 @@ shared/lib/duty-hygiene.sh	hygiene,triage
 shared/lib/duty-reaper.sh	reaper
 shared/lib/duty-release.sh	release,builder
 shared/lib/duty-planner.sh	host-sched
+shared/lib/duty-chairs.sh	host-sched
 shared/lib/jq/*	builder,review,triage,builder-flow
 shared/lib/box-entry.sh	box-entry,cli-lifecycle,cli-reset,cli-store,cli-fleets,common,rehearsal-legs,rehearsal-notify,host-engine,drill-install,builder-flow,cli-host,install-manifest,install-lifecycle,install-drill,drill,drill-teardown,floor-no-browser
 shared/lib/box-mint.sh	cli-lifecycle,cli-reset,common,rehearsal-legs,rehearsal-notify,host-engine,drill-install,builder-flow,cli-host,install-manifest,box-entry
@@ -52,6 +53,8 @@ shared/lib/platform.sh	common,rehearsal-legs,rehearsal-notify,host-engine,drill-
 shared/lib/version-skew.sh	common,rehearsal-legs,rehearsal-notify,host-engine,drill-install,builder-flow,cli-host,install-manifest,cli-lifecycle,boot-gate,box-entry,install-lifecycle
 shared/bin/*	full
 shared/prompts/planner.txt	host-sched
+shared/prompts/sentinel.txt	host-sched
+shared/prompts/mechanic.txt	host-sched
 shared/prompts/plan.txt	host-sched
 shared/prompts/fragment-escalate.txt	triage,host-sched
 shared/prompts/*	builder,review,triage,hygiene,release
@@ -77,6 +80,7 @@ install.sh	install-lifecycle,artifact,install-drill,service,install-manifest
 shared/install.sh	install-lifecycle,artifact,install-drill,boot-gate,host-engine,install-manifest,drill-install
 dist/*	artifact,install-lifecycle
 fleet-floor/server/floor/boxentry.py	floor-no-browser,box-entry
+fleet-floor/server/floor/sentinel.py	host-sched,floor-no-browser
 fleet-floor/server/floor/store.py	floor-no-browser,host-tick,host-sched,cli-reset,cli-store,cli-lifecycle
 fleet-floor/*	floor-no-browser
 examples/*	conf,cli-lifecycle,cli-reset
