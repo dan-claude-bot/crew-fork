@@ -316,12 +316,17 @@ CREW_CONFIG_DIR="$FLEETS/planner" python3 "$ROOT/fleet-floor/server/floor/store.
 login_of planner planner-1 planner-bot
 export CREW_HOST_CONF="$CREW_HOST_STATE_DIR/host.conf"
 bash "$CLI" policy set PLANNER_PLAN_HOUR=23 >/dev/null
+# "Before its hour" is 12:00 on a clock the test holds: at 23:xx UTC the real
+# one has reached 23 and the plan is due (#951: CI at 23:30 read it).
+mkdir -p "$TMP/clock"
+printf '#!/bin/sh\n[ "$*" = "+%%H" ] && { echo 12; exit 0; }\nexec %s "$@"\n' "$(command -v date)" >"$TMP/clock/date"
+chmod +x "$TMP/clock/date"
 printf 'I 3 2026-12-04T08:00:00Z needs-triage,cross-repo -\n' >"$STATE/board.o_a"
 : >"$STATE/board.o_b"; printf 'I 1 2026-12-04T08:00:00Z - -\n' >"$STATE/board.o_log"
 echo running >"$STATE/b-build.state"
 mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
 printf '%s b 2 3 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
-capture tick --dry-run
+PATH="$TMP/clock:$PATH" capture tick --dry-run
 t planner-reads-every-fleets-board 1 "$(grep -c '^  planner-1: starting why=.*escalation#o/a#3' <<<"$OUT")"
 t planner-reads-its-own-repo 1 "$(grep -c '^  planner-1: starting why=.*log#o/log#1' <<<"$OUT")"
 t planner-plan-not-due-before-its-hour 0 "$(grep -c 'plan#daily' <<<"$OUT")"
@@ -526,6 +531,7 @@ FAIL=$((FAIL + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\2/p' <<<"$CHA
 # ── the planner's duty, offline (#938) ─────────────────────────────────────────
 (
   PASS=0 FAIL=0   # this subshell's own count; the parent adds it once
+  PATH="$TMP/clock:$PATH"   # 12:00, before PLANNER_PLAN_HOUR=23 (#951)
   DUTY_DIR="$TMP/lead-duty"; WORK_DIR="$TMP/lead-work"; mkdir -p "$DUTY_DIR" "$WORK_DIR"
   PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME="planner-bot"
   TIMEOUT_PLANNER=60; TIMEOUT_PLAN=60
