@@ -19,6 +19,7 @@
 # Every reading is the lead's own output on GitHub, not the engine's log.
 # Usage: drill/rehearsal-lead.sh <agent>. Needs --creds (a gh entry for the box
 # and an agent login) and the round's gh login (the sandboxes' owner).
+# shellcheck disable=SC2317  # cleanup and the until_true predicates are called by name (the EXIT trap, until_true)
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AGENT="${1:-claude}"
@@ -78,7 +79,7 @@ command -v box >/dev/null || { skip "lead: the leg ran" "no 'box' on PATH: a box
 gh_entry="$(tr ',' '\n' <<<"$REHEARSAL_CREDS" | sed -n 's/^gh://p' | head -1)"
 BOT="$(sed -n 's/^login=//p' "${CREW_CREDENTIALS_DIR:-}/entries/gh--$gh_entry/meta" 2>/dev/null | head -1)"
 OWNER="$(gh api user --jq .login 2>/dev/null | tr -d '\r')"
-[ -n "$BOT" ] && [ -n "$OWNER" ] || { skip "lead: the leg ran" "the box's login (gh:$gh_entry) or the round's own gh login is unreadable"; exit 0; }
+if [ -z "$BOT" ] || [ -z "$OWNER" ]; then skip "lead: the leg ran" "the box's login (gh:$gh_entry) or the round's own gh login is unreadable"; exit 0; fi
 [ "$BOT" != "$OWNER" ] || { skip "lead: the leg ran" "the box and the round are one GitHub account (#835): two gh entries in --creds"; exit 0; }
 HOME_R="$OWNER/crew-drill-log"; A_R="$OWNER/crew-drill-lead-a"; B_R="$OWNER/crew-drill-lead-b"
 
@@ -96,8 +97,9 @@ done
 ok "lead: three sandboxes, the lead's home and two fleets' repositories"
 
 # --- two project fleets and the lead, in a scratch index ---
-"$CREW" init --fleet proj-a >/dev/null 2>&1 && "$CREW" init --fleet proj-b >/dev/null 2>&1 \
-  || { fail "lead: the project fleets made by crew init"; exit 0; }
+if ! "$CREW" init --fleet proj-a >/dev/null 2>&1 || ! "$CREW" init --fleet proj-b >/dev/null 2>&1; then
+  fail "lead: the project fleets made by crew init"; exit 0
+fi
 echo "$A_R" >"$CREW_FLEETS_DIR/proj-a/repos.txt"; echo "$B_R" >"$CREW_FLEETS_DIR/proj-b/repos.txt"
 "$CREW" lead init --repo "$HOME_R" --name "$LEAD_BOX" --agent "$AGENT" --login "$BOT" >"$TMP/init.out" 2>&1
 t "lead: crew lead init makes the lead" 0 "$?"

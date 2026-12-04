@@ -5795,7 +5795,7 @@ sched_fleet_index() {
 tick_admit() {
   local name="$1" run="${CREW_SCHED_RUN:-}" p why
   p="$run/payload/$name"
-  [ -n "$run" ] && [ -f "$p" ] || { echo "  $name: nothing to admit (no candidate in this run)"; return 1; }
+  if [ -z "$run" ] || [ ! -f "$p" ]; then echo "  $name: nothing to admit (no candidate in this run)"; return 1; fi
   tick_conf_knobs
   why="$(sed -n 's/^why //p' "$p" | head -1)"
   echo "  $name: starting why=$why"

@@ -8,6 +8,7 @@
 # The second runs `crew tick` across two fleets in a fixture index with shims
 # for box and gh, and reads what the host pass decided: who starts first, who
 # is stopped to make room and who never is, the lead's reserved slot.
+# shellcheck disable=SC2030,SC2031,SC2119  # each half runs in its own subshell on purpose, and policy_show is called bare
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=shared/test/lib.sh

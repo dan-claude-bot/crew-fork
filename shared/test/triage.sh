@@ -743,6 +743,7 @@ t triage632-crossrepo-board-ledgers-no-fabricated-edge 0 "$(grep -c '#421' "$TRD
 # releases #40, OPEN holds it, a failed read holds it, a merged PR releases,
 # owner/repo#N naming this repository reads as #N, and past the cap nothing
 # is read and the item stays held.
+# shellcheck disable=SC2317  # warn and gh are the module's, called by it
 tr937() {  # tr937 FUNCTION ARGS... — the module with a gh that answers fixtures
   ( DUTY_DIR="$TRD"
     # shellcheck disable=SC1091
@@ -1102,7 +1103,9 @@ DOCTRINE463_TODAY="$(sed 's/{{ME}}/me-bot/g; s|{{REPO}}|o/r|g; s/{{SIGNAL_BLOCK}
 DOCTRINE463_TODAY="${DOCTRINE463_TODAY//"{{ESCALATE_CLAUSE}}"/"$ESC937"}"
 t doctrine-upstream-empty-is-byte-identical "$DOCTRINE463_TODAY" "$DOCTRINE463_BASE"
 # #937: the escalation to the lead, and the trusted minters, both rendered.
+# shellcheck disable=SC2016  # the backticks are the prompt's literal prose
 t escalate-clause-rendered 1 "$(grep -Fc 'Put `lead` on the item here and comment once' <<<"$DOCTRINE463_BASE")"
+# shellcheck disable=SC2016,SC2317  # literal prose backticks, as above
 t escalate-clause-takes-the-label-name 1 "$(LABEL_LEAD=chief PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt ME=m REPO=o/r SIGNAL_BLOCK=s | grep -Fc 'Put `chief` on the item')"
 t minters-clause-absent-when-none 0 "$(grep -c 'trusted minter' <<<"$DOCTRINE463_BASE")"
 t minters-clause-names-them 1 "$(TRUSTED_MINTERS=lead-bot,ops-bot PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt ME=m REPO=o/r SIGNAL_BLOCK=s | grep -Fc 'anything not minted by you or by a trusted minter (lead-bot, ops-bot), whose issues count as yours')"
