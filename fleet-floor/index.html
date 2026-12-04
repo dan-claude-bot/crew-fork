@@ -3782,7 +3782,10 @@ function cavity(c,x,y,w,h,a){
 function buildRobo(t,st){
   /* The planner (#938) is a role droid: ADMIRAL whatever agent drives it. */
   var stg=chairStage(ROOM);
-  var info=stg?stg.unit(t,st):AGENT==="codex"?buildCodex(t,st):AGENT==="grok"?buildGrok(t,st):AGENT==="kimi"?buildKimi(t,st):buildClaude(t,st);
+  /* The mechanic (#942) wears claude's droid whatever agent drives it, until
+     its own art lands (the operator, 2026-12-04). */
+  var mech=String(ROOM||"").split(",").indexOf("mechanic")>=0;
+  var info=stg?stg.unit(t,st):mech?buildClaude(t,st):AGENT==="codex"?buildCodex(t,st):AGENT==="grok"?buildGrok(t,st):AGENT==="kimi"?buildKimi(t,st):buildClaude(t,st);
   /* Here rather than in drawRobot, because camStill renders the god-view
      portraits through this same function and would otherwise show four units
      lit differently from the four in the console. */
@@ -3793,7 +3796,7 @@ function isPlannerRoom(r){return String(r||"").split(",").indexOf("planner")>=0;
 /* The chairs' own stages (#938, #941): a chair is a role droid in a room of
    its own, composed around it — its unit builder, its room's back and front
    layers, and where its full-scale buffer lands. The mechanic (#942) has no
-   prototype yet and stands as its agent's droid in a project room. */
+   prototype yet: it wears claude's droid in a project room until its art lands. */
 function chairStage(r){
   var roles=String(r||"").split(",");
   if(roles.indexOf("planner")>=0)return {unit:buildAdmiral,back:BRIDGE.back,front:BRIDGE.front,x:250,y:80};
