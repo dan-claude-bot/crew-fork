@@ -466,3 +466,22 @@ sched_last_write() { # RUN AMEM BUDGET ACPU CPUB DRY
       '{at:$at, memory:{awake_bytes:$am, budget_bytes:$bm}, cpu:{awake:$ac, budget:$bc}, awake:., queue:$d}' >"$out.tmp" 2>/dev/null \
     && mv -f "$out.tmp" "$out" || rm -f "$out.tmp"
 }
+
+# sched_start_note BOX — said before a start the operator asked for (`crew
+# start`, the floor's Start, `up`, a restart that applies a larger size):
+# where the host stands with BOX awake. Past the budget the start goes ahead
+# (#935 D4) and the next host tick makes room. Never refuses.
+sched_start_note() {
+  local box="$1" amem=0 b _fl _d _cpu mem _r want budget
+  while read -r b _fl _d _cpu mem _r; do
+    [ -n "$b" ] && [ "$b" != "$box" ] || continue
+    amem=$((amem + mem))
+  done < <(sched_awake)
+  read -r _cpu want <<<"$(sched_want_in "$CONFIG_DIR" "$box" || echo "0 0")"
+  budget="$(policy_memory_budget)"
+  if [ $((amem + want)) -gt "$budget" ]; then
+    echo "  $box: past the host's memory budget — $(size_human $((amem + want))) of $(size_human "$budget") awake with it; started anyway, and the next host tick stops idle boxes ranked lowest to get back under (crew policy)"
+  else
+    echo "  $box: the host's memory budget holds — $(size_human $((amem + want))) of $(size_human "$budget") awake with it"
+  fi
+}

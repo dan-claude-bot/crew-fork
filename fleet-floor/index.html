@@ -946,6 +946,18 @@ body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20p
 .celldock .cellquest,.celldock .cellrecent{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#1d3a52 transparent}
 .celldock .cellquest::after,.celldock .cellrecent::after{content:"";position:sticky;bottom:-12px;flex:none;height:24px;margin:-24px -12px -12px;background:linear-gradient(rgba(6,11,19,0),rgb(6,11,19) 85%);pointer-events:none}
 
+/* The host's policy and the queue (#935, #936), on the Host tab. */
+.polform{display:grid;gap:6px;margin-top:8px}
+.polform label{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,220px) minmax(70px,auto);gap:10px;align-items:center;padding:5px 8px;border:1px solid #13263a;border-radius:6px;background:rgba(10,20,32,.55)}
+.polform label span{display:flex;flex-direction:column;gap:2px;font-size:12px;color:#cfe0f0}
+.polform label small{font-size:10px;color:#6d86a0;letter-spacing:.02em}
+.polform input,.polform select{background:#06101b;border:1px solid #1d3a52;border-radius:4px;color:#e6f0fa;font:12px "IBM Plex Mono",monospace;padding:5px 7px;min-width:0}
+.polform input:focus,.polform select:focus{outline:none;border-color:var(--cyan)}
+.polacts{display:flex;gap:10px;align-items:center;margin-top:4px}
+.qtbl tr.held td{color:#9fb1c4}
+.qtbl td.why{font:11px "IBM Plex Mono",monospace;color:#7f98b2;word-break:break-all}
+@media (max-width:700px){.polform label{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -8346,9 +8358,63 @@ function renderHost(){
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>EVERY BOX <span class="rosst">what it carries, what its line asks</span></div>'
       +'<table class="rostbl"><thead><tr><th>box</th><th>state</th><th>carries</th><th>asks</th></tr></thead><tbody>'
       +boxes.map(function(b){return '<tr><td>'+(b.member?'<a href="#/m/'+encodeURIComponent(b.box)+'/size">'+esc(b.box)+'</a>':esc(b.box)+' <span class="rosst">off the roster</span>')+'</td><td>'+esc(b.state||"")+'</td><td>'+esc(sizeText(b))+'</td><td>'+(b.want?esc(sizeText(b.want))+(b.pending?' <b class="pend">pending</b>':''):'—')+'</td></tr>';}).join('')
-      +'</tbody></table><div class="regnote">A member\'s size is changed on its Cell (Size, 3). A box off this roster is shown for the room it takes.</div></div>';
+      +'</tbody></table><div class="regnote">A member\'s size is changed on its Cell (Size, 3). A box off this roster is shown for the room it takes.</div></div>'
+      +'<div class="pgsec" id="polsec"><div class="wt"><span class="dot"></span>POLICY <span class="rosst">the host\'s, every fleet on it</span></div><div class="regnote">reading…</div></div>'
+      +'<div class="pgsec" id="qsec"><div class="wt"><span class="dot"></span>THE QUEUE <span class="rosst">the last host tick</span></div><div class="regnote">reading…</div></div>';
+    return renderPolicy();
   });
 }
+/* ---- the host's policy and the scheduler's queue (#935, #936) ----
+   GET /api/policy is `crew policy --json`: every host.conf key with its value,
+   where it came from and what it takes, the budget it yields, and the last
+   host pass (who is awake and why, every candidate in rank order, admitted
+   or held and why). Save posts only the keys that changed; the CLI validates
+   every pair before it writes any, and its refusal is shown as it said it. */
+var POLICY=null;
+var POLICY_WORDS={HOST_MEMORY_RESERVE:"Memory the host keeps for itself",HOST_MEMORY_RESERVE_PCT:"…plus this share of its memory (%)",
+  HOST_CPU_RATIO_PCT:"CPUs shared in time, up to (%)",HOST_DISK_RESERVE:"Disk kept free on the pool",HOST_MAX_RUNNING:"At most this many awake boxes (empty: memory decides)",
+  HOST_SHARES:"Shares per fleet (fleet=weight …)",HOST_AGING_TICKS:"Held ticks per priority step gained",HOST_MIN_STAY_TICKS:"A started box is not stopped for room before (ticks)",
+  HOST_LIMITED_RETRY_S:"A LIMITED login with no reset is tried every (s)",LEAD_AUTONOMY:"The lead proposes or acts",LEAD_PLAN_HOUR:"The lead's daily plan, at (hour)",
+  TRUSTED_MINTERS:"Logins every triage treats as its own"};
+var CLASS_WORDS=["a person waits","finishing work","new work","board sweep"];
+function renderPolicy(){
+  return api("/api/policy").then(function(p){
+    if(PAGE.route!=="host")return;
+    POLICY=p;
+    var sec=document.getElementById("polsec"),q=document.getElementById("qsec");if(!sec||!q)return;
+    if(!p||p.error){sec.querySelector(".regnote").textContent="The policy could not be read: "+((p&&p.error)||"no answer");q.querySelector(".regnote").textContent="";return;}
+    var b=p.budget||{};
+    sec.innerHTML='<div class="wt"><span class="dot"></span>POLICY <span class="rosst">'+esc(p.file||"host.conf")+'</span></div>'
+      +'<div class="regnote">Boxes awake share <b>'+fmtBytes(b.memory_bytes||0)+'</b> of the host\'s '+fmtBytes(b.host_memory_bytes||0)+' and <b>'+esc(String(b.cpus||0))+'</b> CPUs in time (of '+esc(String(b.host_cpus||0))+'). The next host tick reads what you save.</div>'
+      +'<form id="polform" class="polform">'+(p.keys||[]).map(function(k){
+        var id="pol-"+k.key,src=k.source==="invalid"?'<b class="pend">invalid in the file: '+esc(k.written||"")+'</b>':'<span class="rosst">'+esc(k.source)+'</span>';
+        var input=k.key==="LEAD_AUTONOMY"?'<select id="'+id+'" data-key="'+esc(k.key)+'" data-was="'+esc(k.value)+'"'+(LIVE?'':' disabled')+'><option'+(k.value==="propose"?' selected':'')+'>propose</option><option'+(k.value==="direct"?' selected':'')+'>direct</option></select>'
+          :'<input id="'+id+'" data-key="'+esc(k.key)+'" data-was="'+esc(k.value)+'" value="'+esc(k.value)+'" placeholder="none"'+(LIVE?'':' disabled')+'>';
+        return '<label for="'+id+'"><span>'+esc(POLICY_WORDS[k.key]||k.key)+'<small>'+esc(k.key)+' · '+esc(k.hint||"")+'</small></span>'+input+src+'</label>';}).join('')
+      +'<div class="polacts"><button type="submit" class="lbtn" id="pol-save"'+(LIVE?'':' disabled')+'>Save</button><span class="cnote" id="pol-note">'+(LIVE?'':'Editing needs a served page.')+'</span></div></form>';
+    var sq=p.sched;
+    if(!sq){q.innerHTML='<div class="wt"><span class="dot"></span>THE QUEUE</div><div class="regnote">No host tick has run since this host was set up.</div>';return;}
+    var aw=(sq.awake||[]).map(function(a){return '<tr><td>'+esc(a.box)+'</td><td>'+esc(a.fleet)+'</td><td>'+fmtBytes(a.memory_bytes||0)+'</td><td>'+(a.by_tick?esc(CLASS_WORDS[a.class]||"")+' · p'+esc(String(a.priority)):'<span class="rosst">started by hand</span>')+'</td></tr>';}).join('');
+    var qu=(sq.queue||[]).map(function(c){return '<tr class="'+(c.decision==="held"?"held":"")+'"><td>'+esc(String(c.position))+'</td><td>'+esc(c.box)+'</td><td>'+esc(c.fleet)+'</td><td>'+esc(CLASS_WORDS[c.class]||"")+'</td><td>p'+esc(String(c.effective))+(c.effective!==c.priority?' <span class="rosst">from p'+esc(String(c.priority))+'</span>':'')+'</td><td>'+esc(String(c.waited))+'</td><td>'+(c.decision==="held"?'held — '+esc(c.reason):'<b>started</b>')+'</td><td class="why">'+esc(c.why)+'</td></tr>';}).join('');
+    q.innerHTML='<div class="wt"><span class="dot"></span>THE QUEUE <span class="rosst">'+esc(sq.at||"")+' · '+fmtBytes((sq.memory||{}).awake_bytes||0)+' of '+fmtBytes((sq.memory||{}).budget_bytes||0)+' awake</span></div>'
+      +'<table class="rostbl"><thead><tr><th>awake</th><th>fleet</th><th>memory</th><th>kept for</th></tr></thead><tbody>'+(aw||'<tr><td colspan="4" class="rosst">nothing awake</td></tr>')+'</tbody></table>'
+      +'<table class="rostbl qtbl"><thead><tr><th>#</th><th>member</th><th>fleet</th><th>for</th><th>priority</th><th>waited</th><th>decision</th><th>why</th></tr></thead><tbody>'+(qu||'<tr><td colspan="8" class="rosst">no candidate last tick: nothing stopped had work</td></tr>')+'</tbody></table>'
+      +'<div class="regnote">Ranked by what the work is for, then its priority (priority:p0–p3; a held member gains a step every '+esc(((p.keys||[]).filter(function(k){return k.key==="HOST_AGING_TICKS";})[0]||{}).value||"6")+' ticks), then the fleet furthest under its share. An idle box ranked clearly below is stopped to make room; one in a session never is.</div>';
+  }).catch(function(e){var sec=document.getElementById("polsec");if(sec)sec.querySelector(".regnote").textContent="The policy could not be read: "+e.message;});
+}
+document.getElementById("stage").addEventListener("submit",function(e){
+  var f=e.target.closest("#polform");if(!f)return;e.preventDefault();
+  var set={},n=0;f.querySelectorAll("[data-key]").forEach(function(el){if(el.value!==el.dataset.was){set[el.dataset.key]=el.value;n++;}});
+  var note=document.getElementById("pol-note"),btn=document.getElementById("pol-save");
+  if(!n){note.textContent="Nothing changed.";return;}
+  btn.disabled=true;note.textContent="Saving "+Object.keys(set).join(", ")+"…";
+  fetch(apiURL("/api/policy"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({set:set})})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:"HTTP "+r.status};});})
+    .then(function(r){btn.disabled=false;
+      if(!r.ok){note.textContent="Refused: "+(r.error||"no reason given");return;}
+      note.textContent="Saved. The next host tick reads it.";renderPolicy();})
+    .catch(function(e){btn.disabled=false;note.textContent="Not saved: "+e.message;});
+});
 function renderJobs(){
   pollJobs();
   return Promise.resolve().then(function(){

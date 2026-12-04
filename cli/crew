@@ -732,7 +732,7 @@ version() { echo "crew $(crew_version 2>/dev/null || echo unknown) ($CREW_ROOT)"
 # or thin-wrapper action to encode. Copying box's shape here would have been
 # five empty columns.
 CMDS=(
-  "new^<roster-name> | --role <r> --agent <a> [--name <n>] [--from <box>[/<snap>]]^Create one box — infrastructure only; it does nothing until hired^cmd_new"
+  "new^<roster-name> | --role <r> --agent <a> [--name <n>] [--from <box>[/<snap>]] [--force]^Create one box — infrastructure only; it does nothing until hired^cmd_new"
   "create-all^^Create every roster box that does not exist yet^cmd_create_all"
   "hire^<box> [--role <r> --agent <a>] [--ref <version-or-git-ref>] [--pool <p>] [--force] [--allow-offroster]^Put a box on duty: engine installed, cron armed. Idempotent^cmd_hire"
   "hire-all^[--ref <version-or-git-ref>]^Hire every created roster box; skips those already at this version^cmd_hire_all"
@@ -1927,6 +1927,22 @@ create_box() {
       || die "$name: the roster's size=$line_size is not a size (s, m, l, xl, or <cpu>/<memory>/<disk> like 6/12GiB/80GiB)"
     read -r BOX_CPU BOX_MEMORY BOX_DISK <<<"$line_resolved"
   fi
+  # The pool keeps its reserve (#935): a disk it cannot hold with it is
+  # refused before anything is minted. --force (crew new) mints anyway.
+  local pt pu _pn free reserve want_disk
+  read -r pt pu _pn <<<"$(host_pool_bytes)"
+  if [ -n "$pt" ] && [ -n "$pu" ] && [ -z "$from" ]; then
+    reserve="$(size_bytes "$(policy_value HOST_DISK_RESERVE)" 2>/dev/null || echo 0)"
+    want_disk="$(size_bytes "$BOX_DISK" 2>/dev/null || echo 0)"
+    free=$((pt - pu - reserve))
+    if [ "$want_disk" -gt "$free" ]; then
+      if [ "${CREW_DISK_FORCE:-0}" = 1 ]; then
+        echo "  $name: a $BOX_DISK disk is past the pool's free $(size_human $((pt - pu))) less its $(policy_value HOST_DISK_RESERVE) reserve — minted anyway (--force)"
+      else
+        die "refusing to mint $name: a $BOX_DISK disk is past the pool's free $(size_human $((pt - pu))) less its $(policy_value HOST_DISK_RESERVE) reserve (host.conf HOST_DISK_RESERVE); nothing created — a smaller size= on its line, room on the pool, or crew new $name --force"
+      fi
+    fi
+  fi
   # </dev/null on both: create_box runs inside the create-all and up roster
   # loops, which read from a FIFO any stdin-inheriting `box` call would drain
   # (#48). Neither form takes input — every argument is on the command line.
@@ -2934,7 +2950,8 @@ cmd_new() {
       --agent) need_value "$@"; agent="$2"; shift 2 ;;
       --name)  need_value "$@"; name="$2";  shift 2 ;;
       --from)  need_value "$@"; from="$2";  shift 2 ;;
-      *) usage_error "unknown argument '$1' (usage: crew new <roster-name> | crew new --role <r> --agent <a> [--name <n>] [--from <box>/<snap>])" ;;
+      --force) CREW_DISK_FORCE=1; shift ;;
+      *) usage_error "unknown argument '$1' (usage: crew new <roster-name> | crew new --role <r> --agent <a> [--name <n>] [--from <box>/<snap>] [--force])" ;;
     esac
   done
   if [ -n "$name" ] && [ -z "$role$agent" ]; then
@@ -3252,6 +3269,7 @@ cmd_up() {
           echo "$name: WOULD start"
           would_start=$((would_start + 1))
         else
+          sched_start_note "$name"
           box start "$name" </dev/null
           echo "$name: started"
         fi
@@ -3428,6 +3446,7 @@ cycle_box() {
   # before the start (#922). A failure is said and does not stop the restart:
   # the box comes back at the size it had.
   size_converge_stopped "$name" || true
+  sched_start_note "$name"
   if ! box start "$name" </dev/null; then
     echo "  restart FAILED on $name — start command failed"
     return 1
@@ -5827,6 +5846,7 @@ member_bring_up() {
   case "$st" in
     frozen) member_thaw "$b" || { echo "  $b: it was frozen, and the thaw FAILED"; return 1; } ;;
     stopped)
+      sched_start_note "$b"
       box start "$b" </dev/null || { echo "  $b: start FAILED"; return 1; }
       tick_box_ready "$b" "$HOST_TICK_READY_S" || { echo "  $b: started, but its guest did not answer within ${HOST_TICK_READY_S}s"; return 1; } ;;
   esac

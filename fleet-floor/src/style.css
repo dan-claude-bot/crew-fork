@@ -930,3 +930,15 @@ body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20p
 /* the Cell dock's lists scroll under a soft fade instead of cutting a row in half */
 .celldock .cellquest,.celldock .cellrecent{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#1d3a52 transparent}
 .celldock .cellquest::after,.celldock .cellrecent::after{content:"";position:sticky;bottom:-12px;flex:none;height:24px;margin:-24px -12px -12px;background:linear-gradient(rgba(6,11,19,0),rgb(6,11,19) 85%);pointer-events:none}
+
+/* The host's policy and the queue (#935, #936), on the Host tab. */
+.polform{display:grid;gap:6px;margin-top:8px}
+.polform label{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,220px) minmax(70px,auto);gap:10px;align-items:center;padding:5px 8px;border:1px solid #13263a;border-radius:6px;background:rgba(10,20,32,.55)}
+.polform label span{display:flex;flex-direction:column;gap:2px;font-size:12px;color:#cfe0f0}
+.polform label small{font-size:10px;color:#6d86a0;letter-spacing:.02em}
+.polform input,.polform select{background:#06101b;border:1px solid #1d3a52;border-radius:4px;color:#e6f0fa;font:12px "IBM Plex Mono",monospace;padding:5px 7px;min-width:0}
+.polform input:focus,.polform select:focus{outline:none;border-color:var(--cyan)}
+.polacts{display:flex;gap:10px;align-items:center;margin-top:4px}
+.qtbl tr.held td{color:#9fb1c4}
+.qtbl td.why{font:11px "IBM Plex Mono",monospace;color:#7f98b2;word-break:break-all}
+@media (max-width:700px){.polform label{grid-template-columns:1fr}}

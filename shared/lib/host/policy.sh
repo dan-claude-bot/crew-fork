@@ -188,9 +188,14 @@ policy_show() {
       rows="$rows$(jq -cn --arg k "$k" --arg v "$v" --arg s "$src" --arg raw "$(policy_raw "$k" 2>/dev/null)" --arg h "$(policy_hint "$k")" \
         '{key:$k, value:$v, source:$s, hint:$h} + (if $s == "invalid" then {written:$raw} else {} end)')"$'\n'
     done
+    # The last host pass's decisions ride along (#936): the floor's Host tab
+    # reads policy and queue in one call. null before the first tick.
+    local last
+    last="$(sched_dir 2>/dev/null)/last.json"
     jq -s --arg f "$(policy_file)" --argjson mb "$mb" --argjson cb "$cb" \
       --argjson mt "$(host_mem_bytes total || echo 0)" --argjson cpus "$(host_cpus || echo 0)" \
-      '{file:$f, keys:., budget:{memory_bytes:$mb, cpus:$cb, host_memory_bytes:$mt, host_cpus:$cpus}}' <<<"$rows"
+      --slurpfile q <(cat "$last" 2>/dev/null) \
+      '{file:$f, keys:., budget:{memory_bytes:$mb, cpus:$cb, host_memory_bytes:$mt, host_cpus:$cpus}, sched:($q[0] // null)}' <<<"$rows"
     return 0
   fi
   echo "host policy: $(policy_file)$([ -f "$(policy_file)" ] || echo ' (not written yet: every value is its default)')"
