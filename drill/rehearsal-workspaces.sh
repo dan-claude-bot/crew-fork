@@ -208,7 +208,18 @@ if want workspaces; then
   t "workspaces: ...that reads the round's repositories beside its own" 1 \
     "$("$CREW" planner | grep -c "reads beside it: .*$(registry_entries_first "$DEF/repos.txt")")"
   t "workspaces: ...and the floor's dock finds it" "True" "$(api GET /api/planner | bodyof | jf "d.get('present')")"
-  rm -rf -- "$FLEETS/planner"
+  # The other chairs (#941, #942), the instruments on the round's real
+  # stores, Needs you and spend (#943, #944). No chair box is minted here.
+  "$CREW" sentinel init --repo "$(registry_entries_first "$DEF/repos.txt")" --name crew-drill-sentinel >/dev/null 2>&1
+  "$CREW" mechanic init --repo "$(registry_entries_first "$DEF/repos.txt")" --name crew-drill-mechanic >/dev/null 2>&1
+  t "workspaces: crew sentinel init and crew mechanic init make the other chairs, listed apart (#941, #942)" "mechanic planner sentinel" \
+    "$(api GET /api/fleets | bodyof | jf "' '.join(sorted(f['id'] for f in d['fleets'] if f.get('chair')))")"
+  t "workspaces: the instruments read the round's real stores (#941)" 0 "$("$CREW" sentinel --json >/dev/null 2>&1; echo $?)"
+  t "workspaces: crew usage --json reads the round's fleet (#944)" 1 \
+    "$("$CREW" --fleet default usage --json 2>/dev/null | jf "int(any(f['fleet'] == 'default' for f in d['by_fleet']) or d['total']['7d']['sessions'] == 0)")"
+  t "workspaces: Needs you answers (#943)" 200 "$(api GET /api/queue | codeof)"
+  t "workspaces: the floor's spend answers (#944)" 200 "$(api GET /api/spend | codeof)"
+  rm -rf -- "$FLEETS/planner" "$FLEETS/sentinel" "$FLEETS/mechanic"
   # The floor is the HUD (#930), and a member's Messages tab reads a reply back:
   # a message from the floor runs one session of the box's own CLI, the poll
   # reports that session ended (matched by the log the message named), and the

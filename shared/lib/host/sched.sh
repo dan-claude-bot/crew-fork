@@ -604,7 +604,7 @@ remedy_pass() { # DRY
       hold) if ! [[ "${lane:-}" =~ ^[a-z][a-z-]{0,19}$ ]] || [ "${_until:-}" != until ]; then
               remedy_refuse "$home" "$n" "a hold reads: hold <box> <lane> until <YYYY-MM-DDTHH:MMZ>"; continue
             fi
-            epoch="$(date -u -d "${when%Z}" +%s 2>/dev/null)" || epoch=""
+            epoch="$(date -u -d "${when%Z}" +%s 2>/dev/null)" || epoch="" # Decision-path empty fallback: an unreadable time is refused just below
             { [ -n "$epoch" ] && [ "$epoch" -gt "$(date +%s)" ] && [ "$epoch" -lt $(( $(date +%s) + 8 * 86400 )) ]; } \
               || { remedy_refuse "$home" "$n" "the hold's time must be within the next 8 days"; continue; } ;;
       restart|restage|drain) ;;

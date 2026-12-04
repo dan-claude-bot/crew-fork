@@ -847,7 +847,11 @@ moves the round's boxes, and before `teardown`.
   init` makes the host's planner (#938), a fleet apart that the floor lists as the
   planner, reading the round's repository beside its own, which the floor's dock
   finds (the planner fleet is removed again: no planner box is minted, and no planner
-  session runs); that the served page is the HUD (#930); and that a
+  session runs); that `crew sentinel init` and `crew mechanic init` make the
+  other chairs (#941, #942), listed apart; that the sentinel's instruments run
+  over the round's real stores; that `crew usage --json` reads the round's
+  fleet (#944) and the floor's Needs you and spend answer (#943); that the
+  served page is the HUD (#930); and that a
   **message** from the floor to a running, hired round box starts a session
   naming its log, that the poll reports that session ended `ok`, and that its
   reply (the prompt asks for one word, PONG) reads back over `/api/logs` — the
