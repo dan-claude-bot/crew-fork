@@ -1137,3 +1137,33 @@ i.sw{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}
 .hxpol .cnote{font:10px var(--mono);color:#5a6f86}
 @container (max-width:900px){.prtiles{grid-template-columns:repeat(5,1fr)}}
 @container (max-width:520px){.hxtiles{grid-template-columns:1fr 1fr}.hxtiles>:first-child{grid-column:1/-1}.hxb .n{max-width:11em}}
+/* ---- the fleet's pages, in the Host tab's system (#934) ---- */
+.hxtiles.four{grid-template-columns:repeat(4,1fr)}
+@container (max-width:520px){.hxtiles.four{grid-template-columns:1fr 1fr}.hxtiles.four>:first-child{grid-column:auto}}
+.hxalert.warn{background:#fbb3150a;border-color:#fbb31540}
+.hxalert a{color:var(--cyan)}
+.hxquiet.idle{background:#5fd6ff08;border-color:#1d4560}
+.hxquiet.idle .ok{background:#5fd6ff18;color:var(--cyan)}
+.hxchip kbd{font:700 9px var(--mono);color:#062033;background:var(--cyan);border-radius:3px;padding:1px 4px;margin-right:2px}
+/* member cards: a state stripe in the health family's colour */
+.mcard{position:relative;border-left:3px solid var(--st,#1d3346)!important}
+/* logins as pills, a lit dot for flowing */
+.mcred{display:inline-flex;align-items:center;gap:6px;font:10px/1 var(--mono)!important;padding:4px 8px 4px 7px;border-radius:20px;background:#dc3c3d12;border:1px solid #dc3c3d40;color:#ff8a8a!important;margin:2px 4px 2px 0;white-space:nowrap}
+.mcred::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.mcred.ok{background:#0aac230f;border-color:#0aac2340;color:#53c556!important}
+.mcred.ok::before{box-shadow:0 0 6px #0aac23}
+.mcred.zz{background:#00a8880f;border-color:#00a88840;color:#3fc9ac!important}
+/* repositories: quiet rows, a quiet remove */
+.regblk .reporow{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #101b29}
+.regblk .reporow .repo{flex:1;min-width:0;font:11.5px var(--mono);color:#dbe6f2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.regblk .rosdrop{background:transparent!important;border:1px solid #1d3346!important;color:#5a6f86!important;width:26px;height:26px;padding:0!important;border-radius:6px;display:grid;place-items:center}
+.regblk .rosdrop:hover{border-color:#dc3c3d!important;color:#ff6b6b!important;background:#dc3c3d14!important}
+.regpath{font:9.5px var(--mono);color:#46566a;margin:-2px 0 6px}
+/* the host block under a member's Size */
+.hostroom{background:#070c14;border:1px solid #122030;border-radius:8px;padding:10px 12px;display:grid;gap:5px}
+.hostroom .mline{font:10.5px/1.5 var(--mono);color:#9fb2c6}
+.hostroom .mline b{color:#dbe6f2;font-weight:600}
+.hostroom .hbar{width:120px;height:8px;border:0;border-radius:4px;background:#338ced1f}
+.hostroom .hbar i{border-radius:4px}
+.mcred.st-stale{background:#e766240f;border-color:#e7662440;color:#f0915c!important}
+.mcred.st-wait{background:#d28e050f;border-color:#d28e0540;color:#e3aa3a!important}

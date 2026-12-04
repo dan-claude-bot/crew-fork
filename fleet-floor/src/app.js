@@ -10776,9 +10776,9 @@ function renderJobs(){
     var body=document.getElementById("pagebody"),c=JOBS.current;
     var row=function(j){return '<tr><td>'+esc(jobDesc(j))+'</td><td>'+esc(j.fleet||"")+'</td><td>'+esc(j.state||"running")+(j.rc!==undefined&&j.rc!==null?' · exit '+esc(String(j.rc)):'')+'</td><td>'+esc(j.actor||"")+'</td><td><button class="lbtn" data-jobopen="'+esc(j.id)+'">output</button></td></tr>';};
     body.innerHTML='<div class="pgsec"><div class="wt"><span class="dot"></span>RUNNING</div>'
-      +(c?'<table class="rostbl"><tbody>'+row(c)+'</tbody></table>':'<div class="regnote">No job is running. Up (U), Down (D), Create, Hire, Upgrade and Resize each run one at a time on this host; their plans are confirmed from the output.</div>')+'</div>'
+      +(c?'<table class="rostbl"><tbody>'+row(c)+'</tbody></table>':'<div class="hxquiet idle"><span class="ok">◇</span><div><b>No job is running.</b> These run one at a time on this host, and each one\'s plan is confirmed from its output:<div class="hxchips">'+[["U","Up"],["D","Down"],["","Create"],["","Hire"],["","Upgrade"],["","Resize"]].map(function(v){return '<span class="hxchip">'+(v[0]?'<kbd>'+v[0]+'</kbd>':'')+v[1]+'</span>';}).join('')+'</div></div></div>')+'</div>'
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>RECENT</div>'
-      +(JOBS.recent.length?'<table class="rostbl"><thead><tr><th>job</th><th>fleet</th><th>state</th><th>by</th><th></th></tr></thead><tbody>'+JOBS.recent.slice(0,12).map(row).join('')+'</tbody></table>':'<div class="regnote">none yet</div>')+'</div>';
+      +(JOBS.recent.length?'<table class="rostbl"><thead><tr><th>job</th><th>fleet</th><th>state</th><th>by</th><th></th></tr></thead><tbody>'+JOBS.recent.slice(0,12).map(row).join('')+'</tbody></table>':'<div class="hxdim hxnote">No job has run on this host yet.</div>')+'</div>';
     var met=document.getElementById("metbox");if(met)body.appendChild(met);
   });
 }
@@ -11580,8 +11580,11 @@ function liveCreds(u,agent,box){
       +(pend.length?' <span class="rosst">assigned: '+esc(pend.join(", "))+', delivered at its next wake</span>':'');
   }
   var ok=function(v){return /flowing|ok/.test(v||"");};
-  return '<span class="mcred'+(ok(u.gh)?' ok':'')+'">gh: '+esc(u.gh||"unknown")+'</span> '
-    +'<span class="mcred'+(ok(u.vendor)?' ok':'')+'">'+esc(agent||"agent")+': '+esc(u.vendor||"unknown")+'</span>';
+  /* the pill's colour by its word: flowing, then stale and waiting apart from
+     unknown or missing, so a slow probe is not painted as a lost login */
+  var cls=function(v){v=v||"";return ok(v)?' ok':/stale/.test(v)?' st-stale':/waiting/.test(v)?' st-wait':'';};
+  return '<span class="mcred'+cls(u.gh)+'">gh: '+esc(u.gh||"unknown")+'</span> '
+    +'<span class="mcred'+cls(u.vendor)+'">'+esc(agent||"agent")+': '+esc(u.vendor||"unknown")+'</span>';
 }
 function liveHTML(what,box,agent){
   var u=unitOf(box);
@@ -11671,6 +11674,53 @@ function pageOnPoll(){
 function live(what,box,agent){
   return '<span data-live="'+what+'" data-box="'+esc(box)+'"'+(agent?' data-agent="'+esc(agent)+'"':'')+'>'+liveHTML(what,box,agent)+'</span>';
 }
+/* ---- summaries for the fleet's pages, in the Host tab's system (#934) ---- */
+function hxCrewSum(members){
+  var fams={},agents={},roles={},look=0,n=members.length;
+  members.forEach(function(m){var u=unitOf(m.box),f=u?healthFam(fleetState(u)):null,k=f?f.k:"none";
+    fams[k]=(fams[k]||0)+1;agents[m.agent]=(agents[m.agent]||0)+1;
+    String(m.room||"").split(",").filter(Boolean).forEach(function(x){roles[x]=(roles[x]||0)+1;});
+    if(f&&(f.k==="blocked"||f.k==="dark"||f.k==="limited"))look++;});
+  var parts=HEALTH_FAM.map(function(f){return {name:f.label,v:fams[f.k]||0,col:f.c};}).filter(function(p){return p.v;});
+  if(fams.none)parts.push({name:"no box yet",v:fams.none,col:"#2a3a4c"});
+  var cnt=function(v){return String(v);};
+  var list=function(o){return Object.keys(o).sort(function(a,b){return o[b]-o[a];}).map(function(k){return {name:k,v:o[k],note:Math.round(o[k]/n*100)+'%'};});};
+  return hxHead("THE CREW",n+" members · now")
+    +'<div class="hxtiles four">'
+    +prTile("Working",String(fams.working||0),'of <b>'+n+'</b> members')
+    +prTile("Idle or asleep",String((fams.idle||0)+(fams.asleep||0)),'awake with nothing, or stopped')
+    +prTile("Needs a look",String(look),'limited, stuck, silent or offline',look?"warm":"")
+    +prTile("Held",String((fams.held||0)+(fams.waiting||0)),'by the operator, or on a person')
+    +'</div>'
+    +'<div class="prch"><div class="prct">BY STATE <span>every member, as the floor reads it now</span></div>'+hxSeg(parts,cnt)+hxLegend(parts,cnt)+'</div>'
+    +'<div class="prrow"><div class="prch"><div class="prct">BY AGENT</div>'+hxBars(list(agents),cnt)+'</div>'
+    +'<div class="prch"><div class="prct">BY ROLE</div>'+hxBars(list(roles),cnt)+'</div></div>';}
+function hxCredSum(members){
+  var st={ok:0,stale:0,waiting:0,bad:0,asleep:0},n=0;
+  members.forEach(function(m){var u=unitOf(m.box);
+    [u&&u.gh,u&&u.vendor].forEach(function(v){n++;v=String(v||"unknown");
+      if(u&&u.state==="asleep")st.asleep++;else if(/flowing|ok/.test(v))st.ok++;else if(/stale/.test(v))st.stale++;else if(/waiting/.test(v))st.waiting++;else st.bad++;});});
+  var parts=[{name:"flowing",v:st.ok,col:"#0aac23"},{name:"asleep",v:st.asleep,col:"#00a888"},{name:"waiting",v:st.waiting,col:"#d28e05"},{name:"stale",v:st.stale,col:"#e76624"},{name:"unknown or missing",v:st.bad,col:"#eb6263"}].filter(function(p){return p.v;});
+  var cnt=function(v){return String(v);};
+  return hxHead("LOGINS AT A GLANCE",members.length+" members · a GitHub and an agent login each")
+    +'<div class="hxtiles four">'
+    +prTile("Flowing",String(st.ok),'of <b>'+n+'</b> logins')
+    +prTile("Stale",String(st.stale),'read, but old',st.stale?"warm":"")
+    +prTile("Waiting",String(st.waiting),'for a valid probe')
+    +prTile("Unknown or missing",String(st.bad),'the box did not answer, or no login',st.bad?"hot":"")
+    +'</div>'+hxSeg(parts,cnt)+hxLegend(parts,cnt);}
+function hxRepoSum(r,eng){
+  var work=(r.fleet.work||r.fleet[REGKINDS[0][0]]||{entries:[]}).entries||[],all={},owners={};
+  REGKINDS.forEach(function(k){((r.fleet[k[0]]||{}).entries||[]).forEach(function(e){all[e]=1;owners[e.split("/")[0]]=1;});});
+  var ok=(eng.owners||[]).filter(function(o){return o.ok;}).length,narrow=Object.keys(r.boxes||{}).filter(function(b){return REGKINDS.some(function(k){return r.boxes[b][k[0]]&&!r.boxes[b][k[0]].inherited;});}).length;
+  return hxHead("AT A GLANCE")
+    +'<div class="hxtiles four">'
+    +prTile("Repositories",String(Object.keys(all).length),'across <b>'+Object.keys(owners).length+'</b> owners')
+    +prTile("Worked on",String(work.length),'in the work registry')
+    +prTile("Engine reads",eng.configured?String(ok)+'<small> of '+(eng.owners||[]).length+'</small>':'—',eng.configured?'owners the App is on':'no GitHub App',eng.configured?"":"warm")
+    +prTile("Narrowed",String(narrow),'members with their own scope')
+    +'</div>'
+    +(eng.configured?'':'<div class="hxalert warn"><span class="hxtag warn">▲ no GitHub App</span>The host has no engine App, so the tick reads these boards with the host\'s own gh login, if it has one. <a href="#/credentials">Credentials</a> sets one up.</div>');}
 /* ---- #/members --------------------------------------------------------------- */
 function defaultName(agent,roles){return (agent||"agent")+"-"+(roles[0]||"member");}
 function renderMembers(){
@@ -11692,8 +11742,10 @@ function renderMembers(){
       +'<div class="regnote">Adding writes the line to <code>fleet.roster</code> and nothing else. The member\'s page then offers its next step: <b>Create</b> mints, starts and hires the box.</div>'
       +'<div class="regacts"><button class="lbtn" data-pg="add-save">Add</button><button class="lbtn" data-pg="add-cancel">Cancel</button></div></div>';
     if(!r.members.length)h+='<div class="regnote">No member yet: <b>Add member</b> names the first.</div>';
+    else h+='<div class="pgsec prsec" id="crewsum">'+hxCrewSum(r.members)+'</div>';
     h+='<div class="mgrid">'+r.members.map(function(m){
-      return '<div class="mcard" data-box="'+esc(m.box)+'">'
+      var mu=unitOf(m.box),mf=mu?healthFam(fleetState(mu)):null;
+      return '<div class="mcard" data-box="'+esc(m.box)+'"'+(mf?' style="--st:'+mf.c+'"':'')+'>'
         +'<div class="mhead"><a href="#/member/'+encodeURIComponent(m.box)+'"><b>'+esc(m.box)+'</b></a><span class="rosst">'+esc(m.agent)+(modelLabel(m)?' · '+esc(modelLabel(m)):'')+' · '+esc((m.room||"").split(",").join(", ")||"no role")+'</span></div>'
         +'<div class="mline">'+live("state",m.box)+'</div>'
         +'<div class="mline">'+live("creds",m.box,m.agent)+'</div>'
@@ -11809,7 +11861,7 @@ function hostRoom(h){
     +(pool?' · pool '+esc(pool.name)+' '+fmtBytes(pool.total_bytes)+' ('+fmtBytes(pool.used_bytes)+' used)':' · pool: not readable from this account')+'</div>'
     +'<div class="mline"><b>allotted</b>, every box: cpu '+esc(String(A.all.cpu||0))+' of '+esc(String(H.cpus))+' · memory '+fmtBytes(A.all.memory_bytes)+' · disk '+fmtBytes(A.all.disk_bytes)+(pool?' of '+fmtBytes(pool.total_bytes):'')+'</div>'
     +'<div class="mline"><b>running</b>: cpu '+esc(String(A.running.cpu||0))+' · memory '+fmtBytes(A.running.memory_bytes)+' of '+fmtBytes(H.memory_bytes)
-    +' <span class="hbar"><i style="width:'+Math.min(memPct,100)+'%;background:'+(memPct>90?'var(--bad,#c33)':'var(--ok,#3a3)')+'"></i></span> '+memPct+'%</div>'
+    +' <span class="hbar"><i style="width:'+Math.min(memPct,100)+'%;background:'+(memPct>100?'#dc3c3d':memPct>90?'#fbb315':'#338ced')+'"></i></span> '+(memPct>100?'<b class="hxtag crit">● '+(memPct/100).toFixed(1)+'× the host</b>':memPct+'%')+'</div>'
     +'<div class="regnote">Allotted is not used: incus reserves neither a VM\'s memory nor its disk up front, so the sums can pass the host. Memory is the one that kills: a host out of it OOM-kills a box.</div></div>';
 }
 function sizeSection(box,h){
@@ -11887,13 +11939,14 @@ function renderRepositories(){
     PAGE.data=r;
     var owners={};(eng.owners||[]).forEach(function(o){owners[String(o.owner).toLowerCase()]=o;});
     var reach=function(repo){
-      if(!eng.configured)return '<span class="rosst">engine: no GitHub App (<a href="#/credentials">Credentials</a>)</span>';
+      if(!eng.configured)return '';   /* said once, above the lists */
       var o=owners[repo.split("/")[0].toLowerCase()];
       if(!o)return '<span class="rosst">engine: not read yet</span>';
       return o.ok?'<span class="mcred ok">engine ✓</span>':'<span class="mcred" title="'+esc(o.error)+'">engine ✗ not installed on '+esc(o.owner)+'</span>';
     };
     var h='<div class="pgtitle">Repositories <span class="rosst">this fleet\'s — '+esc(r.config_dir||"")+'</span></div>'
       +'<div class="regnote">What this fleet works on. Each fleet has its own lists; only the engine\'s GitHub App is the host\'s (<a href="#/credentials">Credentials</a>). A member can narrow its scope to some of them on its own page. A change reaches each member at its next wake, when the host tick re-stages it.</div>';
+    h+='<div class="pgsec prsec" id="reposum">'+hxRepoSum(r,eng)+'</div>';
     h+=REGKINDS.map(function(k){
       var kind=k[0],f=r.fleet[kind],note="";
       if(f.present===false&&f.served_from){
@@ -11947,6 +12000,7 @@ function renderCredentials(){
     ENGINE=rs[2]||{configured:false,error:"the engine's App could not be read"};
     var h='<div class="pgtitle">Credentials <span class="rosst">set, never read back</span></div>'
       +'<div class="pgsec" id="engsec"><div class="wt"><span class="dot"></span>ENGINE <span class="rosst">host-wide: every fleet on this host</span></div>'+engineSection()+'</div>'
+      +(r.members.length?'<div class="pgsec prsec" id="credsum">'+hxCredSum(r.members)+'</div>':'')
       +'<div class="pgsec"><div class="wt"><span class="dot"></span>MEMBERS\' LOGINS <span class="rosst">each is set on the member\'s own page</span></div>'
       +(r.members.length?'<table class="rostbl"><thead><tr><th>member</th><th>reads</th><th>from the pool</th></tr></thead><tbody>'
         +r.members.map(function(m){
