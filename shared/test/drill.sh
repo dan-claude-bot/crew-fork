@@ -330,7 +330,7 @@ t drill-tree-record-names-head 1 \
   "$(grep -cF "## drilled source: $SECOND (tree $SOURCE)" <<<"$tree_out")"
 t drill-tree-phase-zero-names-head 1 \
   "$(grep -cF "phase 0: crew at $SECOND (tree $SOURCE), static checks" <<<"$tree_out")"
-t drill-record-enumerates-all-declared-legs 17 \
+t drill-record-enumerates-all-declared-legs 18 \
   "$(grep -c '^## leg \(executed\|not-executed\) ' <<<"$tree_out")"
 t drill-record-names-browser-exclusion 1 \
   "$(grep -c '^## leg not-executed browser  (skip; --no-app)' <<<"$tree_out")"
@@ -440,7 +440,7 @@ t w842-a-serial-round-calls-no-incus 0 "$(grep -c . "$W842_LOG")"
 t w776-parallel-heartbeat-names-who-is-still-running 1 \
   "$(grep -c '^== --parallel: still running: triage' <<<"$w776_out" | awk '{print ($1 >= 1)}')"
 t w776-parallel-wall-time-line 1 \
-  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · reviewer [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s \(roles in parallel\)$' <<<"$w776_out")"
+  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · reviewer [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · lead [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s \(roles in parallel\)$' <<<"$w776_out")"
 t w776-parallel-round-is-green 1 "$(grep -cx 'rc=0' <<<"$w776_out")"
 # #783: each role is told which roles tick alongside it.
 t w783-parallel-each-role-hears-its-siblings "builder:triage reviewer|reviewer:triage builder|triage:builder reviewer" \
@@ -454,7 +454,7 @@ w776_out="$(DRILL_SIBLINGS_LOG="$W783_SIBS" DRILL_SLEEP_triage=0.6 w776_round --
 t w776-sequential-keeps-role-order "triage builder" "$(awk '{print $1}' "$ROLE_LOG" | paste -sd' ' -)"
 t w783-sequential-roles-have-no-siblings "builder:|triage:" "$(sort "$W783_SIBS" | paste -sd'|' -)"
 t w776-sequential-wall-time-line 1 \
-  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s$' <<<"$w776_out")"
+  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · lead [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s$' <<<"$w776_out")"
 
 # #845: the host's memory, read before boxes are minted on it. The functions
 # first, driven directly…
@@ -875,7 +875,7 @@ t drill-phase2-records-app-armed-on-its-own-box 1 \
     <<<"$phase2_out")"
 t drill-phase2-failure-invokes-config-and-app $'config\napp\napp\nworkspaces\nservice' "$(cat "$SECTION_LOG")"
 t drill-phase2-summary-counts-eight-passed 1 \
-  "$(grep -cE '^## section states: 8 passed, 1 failed, [0-9]+ skipped/not-run$' <<<"$phase2_out")"
+  "$(grep -cE '^## section states: 9 passed, 1 failed, [0-9]+ skipped/not-run$' <<<"$phase2_out")"
 
 if armed_out="$(DRILL_ROLE_LOG="$ROLE_LOG" DRILL_INSTALL_LOG="$INSTALL_LOG" \
     DRILL_SECTION_LOG="$SECTION_LOG" DRILL_REMOTE="$REMOTE" \
@@ -1532,7 +1532,7 @@ runbook_prose_legs() {  # the enumerating sentence, read to its blank line
     | grep -oE '`[a-z][a-z-]*`' | tr -d '`' | sort -u
 }
 
-t drill-runbook-harness-declares-legs 17 "$(runbook_harness_legs | n)"
+t drill-runbook-harness-declares-legs 18 "$(runbook_harness_legs | n)"
 t drill-runbook-documents-every-declared-leg '' \
   "$(comm -23 <(runbook_harness_legs) <(runbook_documented_legs) | paste -sd, -)"
 t drill-runbook-documents-no-undeclared-leg '' \
@@ -1547,7 +1547,7 @@ t drill-runbook-prose-list-matches-declaration '' \
 # this issue's own finding. Both the census and the runbook go stale silently,
 # so the assertion above has to red on a declaration it has never seen.
 MUTATED_ALL="$TMP/rehearsal-all-extra-leg.sh"
-sed 's/^  installer config app browser app-armed fleet workspaces floor-provision service teardown$/  installer config app browser app-armed fleet workspaces floor-provision service teardown newleg/' \
+sed 's/^  installer config app browser app-armed fleet workspaces floor-provision service lead teardown$/  installer config app browser app-armed fleet workspaces floor-provision service lead teardown newleg/' \
   "$ROOT/drill/rehearsal-all.sh" >"$MUTATED_ALL"
 t drill-runbook-extra-leg-mutation-applied 1 \
   "$(sed -n '/^declare -a DECLARED_LEGS=(/,/^)/p' "$MUTATED_ALL" \
@@ -5540,7 +5540,7 @@ t w814-one-script-runs-both-legs-once 1 "$(grep -cx workspaces "$SECTION_LOG")"
 t w814-the-leg-is-driven-from-the-drilled-roster 1 \
   "$(grep -cFx -- '--boxes crew-drill-reviewer --agent claude --legs workspaces floor-provision|keep=1|creds=' "$WS_LOG_F")"
 t w814-each-row-once 2 "$(grep -cE '^##   .*  (workspaces|floor-provision)  ' <<<"$ws_out")"
-t w814-the-wall-time-names-the-section 1 "$(grep -cE '^## wall time: .*· workspaces [0-9]+m[0-9]{2}s · (service [0-9]+m[0-9]{2}s · )?total' <<<"$ws_out")"
+t w814-the-wall-time-names-the-section 1 "$(grep -cE '^## wall time: .*· workspaces [0-9]+m[0-9]{2}s · (service [0-9]+m[0-9]{2}s · )?(lead [0-9]+m[0-9]{2}s · )?total' <<<"$ws_out")"
 ws_out="$(DRILL_WS_VERDICT='FAIL a pause reached crew-drill-reviewer' DRILL_WS_RC=0 ws_round)"
 t w814-a-fail-verdict-reds-the-round 1 "$(grep -cx 'rc=1' <<<"$ws_out")"
 t w814-the-fail-names-why 1 "$(grep -c '^## leg executed workspaces  (FAIL; a pause reached crew-drill-reviewer)$' <<<"$ws_out")"

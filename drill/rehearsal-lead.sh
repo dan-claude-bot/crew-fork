@@ -152,7 +152,7 @@ until_true "$SESSION_WAIT_S" filed; t "lead: it files the work in $B_R once appr
 CHILD="$(gh issue list -R "$B_R" --state open --json number --jq '.[0].number' 2>/dev/null)"
 t "lead: ...labelled needs-triage, for that fleet's triage" 1 \
   "$(gh issue view "${CHILD:-0}" -R "$B_R" --json labels --jq '[.labels[].name] | index("needs-triage") != null' 2>/dev/null | grep -c true)"
-routed() { gh issue view "$ESC" -R "$A_R" --json labels,comments --jq "([.labels[].name] | index(\"lead\") == null) and ([.comments[].body] | any(test(\"crew-drill-lead-b\")))" 2>/dev/null | grep -q true; }
+routed() { [ "$(gh issue view "$ESC" -R "$A_R" --json labels,comments --jq "([.labels[].name] | index(\"lead\") == null) and ([.comments[].body] | any(test(\"crew-drill-lead-b\")))" 2>/dev/null)" = true ]; }
 until_true 300 routed; t "lead: the escalation is routed back: lead removed, a comment naming $B_R" 0 "$?"
 t "lead: every call leaves a decision record in its home" 1 \
   "$(gh issue list -R "$HOME_R" --label decision --state all --json number --jq 'length >= 1' 2>/dev/null | grep -c true)"
