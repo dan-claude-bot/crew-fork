@@ -136,7 +136,8 @@ policy_set() {
       BEGIN { line = k "=\"" v "\"" }
       $0 ~ "^[[:space:]]*" k "=" { if (!done) { print line; done = 1 }; next }
       { print }
-      END { if (!done) print line }' "$f" >"$tmp" && mv -f "$tmp" "$f" || { rm -f "$tmp"; return 1; }
+      END { if (!done) print line }' "$f" >"$tmp" || { rm -f "$tmp"; return 1; }
+    mv -f "$tmp" "$f" || { rm -f "$tmp"; return 1; }
   done
   return 0
 }

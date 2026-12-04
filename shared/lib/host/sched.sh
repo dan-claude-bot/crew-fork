@@ -39,6 +39,7 @@
 # Everything the host pass decided lands in $HOST_STATE_DIR/sched/last.json,
 # which the floor's Host tab reads as the queue.
 
+# shellcheck disable=SC2034  # read by cli/crew (is_planner_fleet, tick_run)
 SCHED_PLANNER_FLEET=planner
 # The host's chairs (#938, #941, #942): reserved, host-level fleets of one
 # member each — the planner, the sentinel, the mechanic. Not project fleets:
@@ -477,8 +478,8 @@ sched_last_write() { # RUN AMEM BUDGET ACPU CPUB DRY
       --argjson s "$st" --argjson n "$nt" '{box:$b, fleet:$f, cpu:$cpu, memory_bytes:$m, class:$c, priority:$p, since:$s, by_tick:($n == 1)}'
   done | jq -s --slurpfile d <(cat "$1/decisions" 2>/dev/null) \
       --argjson am "$2" --argjson bm "$3" --argjson ac "$4" --argjson bc "$5" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      '{at:$at, memory:{awake_bytes:$am, budget_bytes:$bm}, cpu:{awake:$ac, budget:$bc}, awake:., queue:$d}' >"$out.tmp" 2>/dev/null \
-    && mv -f "$out.tmp" "$out" || rm -f "$out.tmp"
+      '{at:$at, memory:{awake_bytes:$am, budget_bytes:$bm}, cpu:{awake:$ac, budget:$bc}, awake:., queue:$d}' >"$out.tmp" 2>/dev/null
+  if [ -s "$out.tmp" ]; then mv -f "$out.tmp" "$out"; else rm -f "$out.tmp"; fi
 }
 
 # sched_start_note BOX — said before a start the operator asked for (`crew
@@ -488,7 +489,7 @@ sched_last_write() { # RUN AMEM BUDGET ACPU CPUB DRY
 sched_start_note() {
   local box="$1" amem=0 b _fl _d _cpu mem _r want budget
   while read -r b _fl _d _cpu mem _r; do
-    [ -n "$b" ] && [ "$b" != "$box" ] || continue
+    if [ -z "$b" ] || [ "$b" = "$box" ]; then continue; fi
     amem=$((amem + mem))
   done < <(sched_awake)
   read -r _cpu want <<<"$(sched_want_in "$CONFIG_DIR" "$box" || echo "0 0")"
@@ -600,7 +601,9 @@ remedy_pass() { # DRY
     read -r _ act box lane _until when <<<"$line"
     case "$act" in
       none|"") echo "  mechanic: #$n names no action — left for a person"; continue ;;
-      hold) [[ "${lane:-}" =~ ^[a-z][a-z-]{0,19}$ ]] && [ "${_until:-}" = until ] || { remedy_refuse "$home" "$n" "a hold reads: hold <box> <lane> until <YYYY-MM-DDTHH:MMZ>"; continue; }
+      hold) if ! [[ "${lane:-}" =~ ^[a-z][a-z-]{0,19}$ ]] || [ "${_until:-}" != until ]; then
+              remedy_refuse "$home" "$n" "a hold reads: hold <box> <lane> until <YYYY-MM-DDTHH:MMZ>"; continue
+            fi
             epoch="$(date -u -d "${when%Z}" +%s 2>/dev/null)" || epoch=""
             { [ -n "$epoch" ] && [ "$epoch" -gt "$(date +%s)" ] && [ "$epoch" -lt $(( $(date +%s) + 8 * 86400 )) ]; } \
               || { remedy_refuse "$home" "$n" "the hold's time must be within the next 8 days"; continue; } ;;

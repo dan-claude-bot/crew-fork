@@ -62,6 +62,7 @@ duty_mechanic() {
       --jq '"--- #\(.number) \(.title)\n\(.body)\n"' 2>/dev/null)"$'\n'
   done <<<"$fresh"
   propose=""
+  # shellcheck disable=SC2016  # the backticks are the prompt's literal prose
   [ "${MECHANIC_AUTONOMY:-propose}" = ring1 ] || propose=' and `proposal`'
   rules="$(_mechanic_rules)"
   log "mechanic: $(printf '%s\n' "$fresh" | awk 'NF' | wc -l | tr -d ' ') diagnosis(es) need action — launching mechanic session"

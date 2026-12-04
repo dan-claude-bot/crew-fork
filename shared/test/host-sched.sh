@@ -472,6 +472,7 @@ unset HS_REMEDY_ROWS HS_REMEDY_ACTION
   t mechanic-duty-one-session "SESSION mechanic o/mech" "$(cat "$DUTY_DIR/sessions")"
   t mechanic-duty-is-given-the-diagnosis 1 "$(grep -c 'The login is limited until 13:00. needs-action: hold the build lane.' "$DUTY_DIR/prompt.mechanic")"
   t mechanic-duty-is-given-no-evidence 0 "$(grep -c 'sentinel-evidence' "$DUTY_DIR/prompt.mechanic")"
+  # shellcheck disable=SC2016  # literal backticks, as the prompt writes them
   t mechanic-duty-proposes-by-default 1 "$(grep -c 'remedied` and `proposal`' "$DUTY_DIR/prompt.mechanic")"
   t mechanic-duty-no-slot-left 0 "$(grep -c '{{' "$DUTY_DIR/prompt.mechanic")"
   suite_finish >"$TMP/chair.result"
