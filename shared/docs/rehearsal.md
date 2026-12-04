@@ -392,7 +392,7 @@ against it.
 The declared legs are: `hygiene`, `breaker`, `resume`, `attention`,
 `attention-audit`, `release`, `notify`, `installer`, `config`, `app`,
 `browser`, `app-armed`, `fleet`, `workspaces`, `floor-provision`,
-`service`, `lead`, `teardown`. Each has an entry below, headed by its row name —
+`service`, `planner`, `teardown`. Each has an entry below, headed by its row name —
 that heading IS the leg's name, and CI diffs the set of them against the
 harness's own declaration in both directions, so this runbook cannot fall a
 release behind the harness again without a red check.
@@ -843,10 +843,10 @@ moves the round's boxes, and before `teardown`.
   the host pass (#935), each at the memory incus says it carries — the figure
   `crew host` reads; that the floor sets the host's policy (`POST
   /api/policy`, read back from `host.conf` by `crew policy`) and refuses a
-  value its key does not take, the policy put back after; that `crew lead
-  init` makes the host's lead (#938), a fleet apart that the floor lists as the
-  lead, reading the round's repository beside its own, which the floor's dock
-  finds (the lead fleet is removed again: no lead box is minted, and no lead
+  value its key does not take, the policy put back after; that `crew planner
+  init` makes the host's planner (#938), a fleet apart that the floor lists as the
+  planner, reading the round's repository beside its own, which the floor's dock
+  finds (the planner fleet is removed again: no planner box is minted, and no planner
   session runs); that the served page is the HUD (#930); and that a
   **message** from the floor to a running, hired round box starts a session
   naming its log, that the poll reports that session ended `ok`, and that its
@@ -859,7 +859,7 @@ moves the round's boxes, and before `teardown`.
   installed drill box)`, or `skip (--no-workspaces-drill)`.
 - **A failure means** one fleet's console, actions or roster can reach another
   fleet's boxes, the host pass does not weigh the other fleet's boxes at their
-  real size, or the host's policy or lead cannot be set from where the
+  real size, or the host's policy or planner cannot be set from where the
   operator sets them.
 
 ### floor-provision — `drill/rehearsal-workspaces.sh`
@@ -938,33 +938,33 @@ It runs after the workspaces legs and needs no role box.
   host is not a fixture to inspect, and the next round tears down a stale one
   under the same names before it starts.
 
-### lead — `drill/rehearsal-lead.sh`
+### planner — `drill/rehearsal-planner.sh`
 
-The host's **lead of fleets** (#938) on a real box, with real sessions. It
+The host's **planner** (#938) on a real box, with real sessions. It
 stands on its own, like `service`: a scratch index under the leg's own
 `XDG_CONFIG_HOME` and host state, three sandboxes on the round's GitHub account
-— the lead's home `crew-drill-log`, and `crew-drill-lead-a` and `-b` behind two
-project fleets — and the lead made by `crew lead init`, minted, hired on the
+— the planner's home `crew-drill-log`, and `crew-drill-planner-a` and `-b` behind two
+project fleets — and the planner made by `crew planner init`, minted, hired on the
 drilled tree and logged in from the round's pool, on the round's model
-(`model=` from `drill/model.sh`), with `LEAD_AUTONOMY=propose`. Today's daily
+(`model=` from `drill/model.sh`), with `PLANNER_AUTONOMY=propose`. Today's daily
 plan is marked done on both sides, so the leg reads the event lane alone.
 
 - **Needs** `--creds` with two `gh` entries (#835: the box files as the first,
   the round owns the sandboxes as the second) and an agent login. Without them
   its readings are skips naming it and the row is INCOMPLETE. `--fast` leaves
-  it out (it mints a box). Two lead sessions on the round's model.
-- **Reads** that `crew lead init` makes the lead, reading both fleets'
+  it out (it mints a box). Two planner sessions on the round's model.
+- **Reads** that `crew planner init` makes the planner, reading both fleets'
   repositories beside its home; that its box is minted, hired and logged in,
-  and its login can write issues in all three; that an issue labelled `lead`
+  and its login can write issues in all three; that an issue labelled `cross-repo`
   in `-a` wakes it (`escalation#`); that its session **proposes** in its home
   (an issue labelled `proposal`), files nothing in `-b` and leaves the
   escalation labelled; that the round's `approved` label wakes it from its own
   repository (`log#`); and that it then **files** the work in `-b` labelled
-  `needs-triage`, routes the escalation back (`lead` removed, a comment naming
+  `needs-triage`, routes the escalation back (`cross-repo` removed, a comment naming
   `-b`), leaves a `decision` record, and makes nothing `ready` and assigns
-  nobody. Each session is given `REHEARSAL_LEAD_WAIT_S` (2400 s).
-- **Produces** the `lead` row: `ok (an escalation proposed on …)`, `FAIL (…)`,
-  `INCOMPLETE (leg skipped a reading: …)`, or `skip (--no-lead-drill)` / `skip
+  nobody. Each session is given `REHEARSAL_PLANNER_WAIT_S` (2400 s).
+- **Produces** the `planner` row: `ok (an escalation proposed on …)`, `FAIL (…)`,
+  `INCOMPLETE (leg skipped a reading: …)`, or `skip (--no-planner-drill)` / `skip
   (--fast: mints a box of its own)`.
 - **Teardown:** its box and three sandboxes are removed unless the round is
   kept; a sandbox that exists before the leg (a kept round's) is a FAIL that

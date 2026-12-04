@@ -79,7 +79,7 @@ WORKSPACES_DRILL=1
 PROVISION_DRILL=1
 # crew as one service per machine (#822), under scratch names.
 SERVICE_DRILL=1
-LEAD_DRILL=1
+PLANNER_DRILL=1
 # Section A's installer driver runs once, against the first role box this
 # session actually reached. It acquires the same tree/ref as the role drills.
 # That box is also the config phase's box, on purpose — and the two phases only
@@ -164,7 +164,7 @@ while [ $# -gt 0 ]; do
     --no-workspaces-drill) WORKSPACES_DRILL=0; shift ;;
     --no-floor-provision-drill) PROVISION_DRILL=0; shift ;;
     --no-service-drill) SERVICE_DRILL=0; shift ;;
-    --no-lead-drill) LEAD_DRILL=0; shift ;;
+    --no-planner-drill) PLANNER_DRILL=0; shift ;;
     --app-boxes) APP_ARGS+=(--boxes "$2"); shift 2 ;;
     --app-allow-control) APP_ARGS+=(--allow-control); shift ;;
     --app-roster) APP_ROSTER="$2"; shift 2 ;;
@@ -179,7 +179,7 @@ while [ $# -gt 0 ]; do
     # haiku unless named. Exported, so each section's roster carries it.
     --model) export DRILL_MODEL="$2"; shift 2 ;;
     *) echo "usage: drill/rehearsal-all.sh [--agent <name>] [--roles \"triage builder reviewer\"] [--tree <path>] [--remote <url>] [--ref <git-ref>] [--quick]"
-       echo "         [--reuse] [--keep] [--no-app] [--no-config-drill] [--no-install-drill] [--no-resume-drill] [--no-attention-drill] [--no-attention-audit-drill] [--no-release-drill] [--no-hygiene-drill] [--no-notify-drill] [--no-breaker-drill] [--no-fleet-drill] [--no-workspaces-drill] [--no-floor-provision-drill] [--no-service-drill] [--no-lead-drill] [--app-boxes \"a b\"] [--app-allow-control]"
+       echo "         [--reuse] [--keep] [--no-app] [--no-config-drill] [--no-install-drill] [--no-resume-drill] [--no-attention-drill] [--no-attention-audit-drill] [--no-release-drill] [--no-hygiene-drill] [--no-notify-drill] [--no-breaker-drill] [--no-fleet-drill] [--no-workspaces-drill] [--no-floor-provision-drill] [--no-service-drill] [--no-planner-drill] [--app-boxes \"a b\"] [--app-allow-control]"
        echo "         [--app-roster <path>] [--no-app-armed-self] [--app-shots <dir>] [--parallel] [--fast] [--legs a,b,...] [--only-failed <log>] [--model <name>] [--creds gh:<name>[,gh:<name>],agent:<name>[,tg:<name>]]"; exit 1 ;;
   esac
 done
@@ -231,7 +231,7 @@ fi
 if [ -n "$LEGS" ]; then
   RESUME_DRILL=0 ATTENTION_DRILL=0 ATTENTION_AUDIT_DRILL=0 RELEASE_DRILL=0
   HYGIENE_DRILL=0 BREAKER_DRILL=0 NOTIFY_DRILL=0 INSTALL_DRILL=0
-  CONFIG_DRILL=0 APP=0 FLEET_DRILL=0 WORKSPACES_DRILL=0 PROVISION_DRILL=0 SERVICE_DRILL=0 LEAD_DRILL=0 KEEP=1
+  CONFIG_DRILL=0 APP=0 FLEET_DRILL=0 WORKSPACES_DRILL=0 PROVISION_DRILL=0 SERVICE_DRILL=0 PLANNER_DRILL=0 KEEP=1
   for leg in ${LEGS//,/ }; do
     case "$leg" in
       hygiene) HYGIENE_DRILL=1 ;;
@@ -248,7 +248,7 @@ if [ -n "$LEGS" ]; then
       workspaces) WORKSPACES_DRILL=1 ;;
       floor-provision) PROVISION_DRILL=1 ;;
       service) SERVICE_DRILL=1 ;;
-      lead) LEAD_DRILL=1 ;;
+      planner) PLANNER_DRILL=1 ;;
       teardown) KEEP=0 ;;
       *) echo "drill/rehearsal-all.sh: --legs: '$leg' is not a declared leg" >&2; exit 1 ;;
     esac
@@ -260,7 +260,7 @@ fi
 # reads by itself and acts on no role's box: today only `service`, which
 # stands up its own scratch crew and box. A leg is added to this list only
 # once it is checked to read nothing a role section left behind.
-STANDALONE_LEGS=" service lead "
+STANDALONE_LEGS=" service planner "
 LEGS_STANDALONE=0
 if [ -n "$LEGS" ]; then
   LEGS_STANDALONE=1
@@ -415,7 +415,7 @@ esac
 # resume wake, the attention dispatch — left out by name. Inside each role the
 # stub agent stands in, and the sections that read agent output say so.
 if [ "$FAST" -eq 1 ]; then
-  PARALLEL=1 APP=0 RELEASE_DRILL=0 RESUME_DRILL=0 ATTENTION_DRILL=0 PROVISION_DRILL=0 SERVICE_DRILL=0 LEAD_DRILL=0
+  PARALLEL=1 APP=0 RELEASE_DRILL=0 RESUME_DRILL=0 ATTENTION_DRILL=0 PROVISION_DRILL=0 SERVICE_DRILL=0 PLANNER_DRILL=0
   echo "== --fast: plumbing only — roles in parallel, a zero-action agent, no app pass; NOT a promotion reading"
 fi
 # omitted FLAG — the reason a leg that did not run gives: the operator's flag,
@@ -425,7 +425,7 @@ omitted() {
   elif [ "$FAST" -eq 1 ]; then
     case "$1" in
       --no-app|--no-release-drill|--no-resume-drill|--no-attention-drill) printf -- '--fast: reads a real agent session'"'"'s output' ;;
-      --no-floor-provision-drill|--no-service-drill|--no-lead-drill) printf -- '--fast: mints a box of its own' ;;
+      --no-floor-provision-drill|--no-service-drill|--no-planner-drill) printf -- '--fast: mints a box of its own' ;;
       *) printf '%s' "$1" ;;
     esac
   else printf '%s' "$1"; fi
@@ -514,13 +514,13 @@ FLEET_STATUS="$(mktemp)"
 WORKSPACES_STATUS="$(mktemp)"
 PROVISION_STATUS="$(mktemp)"
 SERVICE_STATUS="$(mktemp)"
-LEAD_STATUS="$(mktemp)"
+PLANNER_STATUS="$(mktemp)"
 # One row per independently runnable leg. The final record is checked against
 # this list before it is printed: adding a leg here without wiring a result is
 # therefore a visible red row, never an absence that looks like coverage.
 declare -a DECLARED_LEGS=(
   hygiene breaker resume attention attention-audit release notify
-  installer config app browser app-armed fleet workspaces floor-provision service lead teardown
+  installer config app browser app-armed fleet workspaces floor-provision service planner teardown
 )
 
 leg_is_declared() {
@@ -1468,32 +1468,32 @@ else
   SUMMARY+=("skip       service  ($(omitted --no-service-drill))")
 fi
 
-# The lead leg (#938): the host's lead on a real box, in a scratch index —
-# three sandboxes, two project fleets over two of them, the lead minted, hired
+# The planner leg (#938): the host's planner on a real box, in a scratch index —
+# three sandboxes, two project fleets over two of them, the planner minted, hired
 # and logged in from the pool; an escalation it proposes on, the round's
 # approval, the work it files. Real sessions, so it needs --creds; like every
 # independent leg it runs once a role reached a box, or alone under --legs.
-if [ "$LEAD_DRILL" -eq 1 ] && [ -z "${DRILLED// /}" ] && [ "$LEGS_STANDALONE" -eq 0 ]; then
-  SUMMARY+=("SKIPPED    lead  (blocked by role install: no installed drill box)")
+if [ "$PLANNER_DRILL" -eq 1 ] && [ -z "${DRILLED// /}" ] && [ "$LEGS_STANDALONE" -eq 0 ]; then
+  SUMMARY+=("SKIPPED    planner  (blocked by role install: no installed drill box)")
   [ "$overall" -eq 1 ] || overall=2
-elif [ "$LEAD_DRILL" -eq 1 ] && LEAD_MEM_SHORT="$(leg_mem_short)" && [ -n "$LEAD_MEM_SHORT" ]; then
-  echo "== lead not run — $LEAD_MEM_SHORT; minting its box would risk the host OOM-killing a box (#845)"
-  SUMMARY+=("INCOMPLETE lead  (not run — $LEAD_MEM_SHORT, #845)")
+elif [ "$PLANNER_DRILL" -eq 1 ] && PLANNER_MEM_SHORT="$(leg_mem_short)" && [ -n "$PLANNER_MEM_SHORT" ]; then
+  echo "== planner not run — $PLANNER_MEM_SHORT; minting its box would risk the host OOM-killing a box (#845)"
+  SUMMARY+=("INCOMPLETE planner  (not run — $PLANNER_MEM_SHORT, #845)")
   [ "$overall" -eq 1 ] || overall=2
-elif [ "$LEAD_DRILL" -eq 1 ]; then
+elif [ "$PLANNER_DRILL" -eq 1 ]; then
   echo
   echo "############################################################"
-  echo "## the lead of fleets — proposes, is approved, files (#938)"
+  echo "## the planner — proposes, is approved, files (#938)"
   echo "############################################################"
   section_start=$SECONDS
-  : >"$LEAD_STATUS"
-  REHEARSAL_LEAD_STATUS="$LEAD_STATUS" REHEARSAL_CREDS="$CREDS_BOX" REHEARSAL_KEEP="$KEEP" "$HERE/rehearsal-lead.sh" "$AGENT"
+  : >"$PLANNER_STATUS"
+  REHEARSAL_PLANNER_STATUS="$PLANNER_STATUS" REHEARSAL_CREDS="$CREDS_BOX" REHEARSAL_KEEP="$KEEP" "$HERE/rehearsal-planner.sh" "$AGENT"
   rc=$?
-  workspaces_row lead "$LEAD_STATUS" "$rc" \
-    "an escalation proposed on in the lead's home, approved, then filed where it belongs and routed back, with a decision record"
-  TIMINGS+=("lead $((SECONDS - section_start))")
+  workspaces_row planner "$PLANNER_STATUS" "$rc" \
+    "an escalation proposed on in the planner's home, approved, then filed where it belongs and routed back, with a decision record"
+  TIMINGS+=("planner $((SECONDS - section_start))")
 else
-  SUMMARY+=("skip       lead  ($(omitted --no-lead-drill))")
+  SUMMARY+=("skip       planner  ($(omitted --no-planner-drill))")
 fi
 
 # Validate the declaration/result agreement before teardown decides whether a

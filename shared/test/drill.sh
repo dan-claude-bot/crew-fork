@@ -238,15 +238,15 @@ v="${DRILL_SVC_VERDICT:-ok a scratch service}"; [ "$v" = - ] && v=""
 exit "${DRILL_SVC_RC:-0}"
 SERVICE
 chmod +x "$HARNESS/rehearsal-service.sh"
-# The lead leg (#938): its status channel gets the verdict its env names.
-cat >"$HARNESS/rehearsal-lead.sh" <<'LEAD'
+# The planner leg (#938): its status channel gets the verdict its env names.
+cat >"$HARNESS/rehearsal-planner.sh" <<'LEAD'
 #!/usr/bin/env bash
-[ -z "${DRILL_LEAD_LOG:-}" ] || printf '%s|creds=%s\n' "$*" "${REHEARSAL_CREDS:-}" >>"$DRILL_LEAD_LOG"
-v="${DRILL_LEAD_VERDICT:-ok a lead proposed, approved, filed}"; [ "$v" = - ] && v=""
-[ -z "${REHEARSAL_LEAD_STATUS:-}" ] || [ -z "$v" ] || printf '%s\n' "$v" >>"$REHEARSAL_LEAD_STATUS"
-exit "${DRILL_LEAD_RC:-0}"
+[ -z "${DRILL_PLANNER_LOG:-}" ] || printf '%s|creds=%s\n' "$*" "${REHEARSAL_CREDS:-}" >>"$DRILL_PLANNER_LOG"
+v="${DRILL_PLANNER_VERDICT:-ok a planner proposed, approved, filed}"; [ "$v" = - ] && v=""
+[ -z "${REHEARSAL_PLANNER_STATUS:-}" ] || [ -z "$v" ] || printf '%s\n' "$v" >>"$REHEARSAL_PLANNER_STATUS"
+exit "${DRILL_PLANNER_RC:-0}"
 LEAD
-chmod +x "$HARNESS/rehearsal-lead.sh"
+chmod +x "$HARNESS/rehearsal-planner.sh"
 
 round_run() {  # <script> <roles> <ref>
   local script="$1" roles="$2" ref="$3"
@@ -440,7 +440,7 @@ t w842-a-serial-round-calls-no-incus 0 "$(grep -c . "$W842_LOG")"
 t w776-parallel-heartbeat-names-who-is-still-running 1 \
   "$(grep -c '^== --parallel: still running: triage' <<<"$w776_out" | awk '{print ($1 >= 1)}')"
 t w776-parallel-wall-time-line 1 \
-  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · reviewer [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · lead [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s \(roles in parallel\)$' <<<"$w776_out")"
+  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · reviewer [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · planner [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s \(roles in parallel\)$' <<<"$w776_out")"
 t w776-parallel-round-is-green 1 "$(grep -cx 'rc=0' <<<"$w776_out")"
 # #783: each role is told which roles tick alongside it.
 t w783-parallel-each-role-hears-its-siblings "builder:triage reviewer|reviewer:triage builder|triage:builder reviewer" \
@@ -454,7 +454,7 @@ w776_out="$(DRILL_SIBLINGS_LOG="$W783_SIBS" DRILL_SLEEP_triage=0.6 w776_round --
 t w776-sequential-keeps-role-order "triage builder" "$(awk '{print $1}' "$ROLE_LOG" | paste -sd' ' -)"
 t w783-sequential-roles-have-no-siblings "builder:|triage:" "$(sort "$W783_SIBS" | paste -sd'|' -)"
 t w776-sequential-wall-time-line 1 \
-  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · lead [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s$' <<<"$w776_out")"
+  "$(grep -cE '^## wall time: triage [0-9]+m[0-9]{2}s · builder [0-9]+m[0-9]{2}s · workspaces [0-9]+m[0-9]{2}s · service [0-9]+m[0-9]{2}s · planner [0-9]+m[0-9]{2}s · total [0-9]+m[0-9]{2}s$' <<<"$w776_out")"
 
 # #845: the host's memory, read before boxes are minted on it. The functions
 # first, driven directly…
@@ -1547,7 +1547,7 @@ t drill-runbook-prose-list-matches-declaration '' \
 # this issue's own finding. Both the census and the runbook go stale silently,
 # so the assertion above has to red on a declaration it has never seen.
 MUTATED_ALL="$TMP/rehearsal-all-extra-leg.sh"
-sed 's/^  installer config app browser app-armed fleet workspaces floor-provision service lead teardown$/  installer config app browser app-armed fleet workspaces floor-provision service lead teardown newleg/' \
+sed 's/^  installer config app browser app-armed fleet workspaces floor-provision service planner teardown$/  installer config app browser app-armed fleet workspaces floor-provision service planner teardown newleg/' \
   "$ROOT/drill/rehearsal-all.sh" >"$MUTATED_ALL"
 t drill-runbook-extra-leg-mutation-applied 1 \
   "$(sed -n '/^declare -a DECLARED_LEGS=(/,/^)/p' "$MUTATED_ALL" \
@@ -5540,7 +5540,7 @@ t w814-one-script-runs-both-legs-once 1 "$(grep -cx workspaces "$SECTION_LOG")"
 t w814-the-leg-is-driven-from-the-drilled-roster 1 \
   "$(grep -cFx -- '--boxes crew-drill-reviewer --agent claude --legs workspaces floor-provision|keep=1|creds=' "$WS_LOG_F")"
 t w814-each-row-once 2 "$(grep -cE '^##   .*  (workspaces|floor-provision)  ' <<<"$ws_out")"
-t w814-the-wall-time-names-the-section 1 "$(grep -cE '^## wall time: .*· workspaces [0-9]+m[0-9]{2}s · (service [0-9]+m[0-9]{2}s · )?(lead [0-9]+m[0-9]{2}s · )?total' <<<"$ws_out")"
+t w814-the-wall-time-names-the-section 1 "$(grep -cE '^## wall time: .*· workspaces [0-9]+m[0-9]{2}s · (service [0-9]+m[0-9]{2}s · )?(planner [0-9]+m[0-9]{2}s · )?total' <<<"$ws_out")"
 ws_out="$(DRILL_WS_VERDICT='FAIL a pause reached crew-drill-reviewer' DRILL_WS_RC=0 ws_round)"
 t w814-a-fail-verdict-reds-the-round 1 "$(grep -cx 'rc=1' <<<"$ws_out")"
 t w814-the-fail-names-why 1 "$(grep -c '^## leg executed workspaces  (FAIL; a pause reached crew-drill-reviewer)$' <<<"$ws_out")"

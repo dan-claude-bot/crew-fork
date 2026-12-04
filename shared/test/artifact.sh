@@ -142,11 +142,14 @@ assert_payload() {  # <case-prefix> <installed tree, symlink or version dir>
   # headroom on its own (fleet-floor/dev 50 MiB, shared/test 2.6 MiB,
   # fleet-floor/test 1 MiB, drill 800 KiB, fleet-floor/src 604 KiB, drills
   # 572 KiB), while the product's own growth no longer reads as a leak.
+  # 4 MiB since #940, at the operator's word (2026-12-04): the scheduler, the
+  # planner with its ADMIRAL and FLAG-1 bridge, the sentinel and the mechanic
+  # left 8 KiB under 3.5 MiB. Still under every furniture directory above.
   kb="$(du -skL "$tree" | cut -f1)"
-  if [ "$kb" -lt 3584 ]; then
-    ok "$prefix-under-3.5M ($kb KiB)"
+  if [ "$kb" -lt 4096 ]; then
+    ok "$prefix-under-4M ($kb KiB)"
   else
-    bad "$prefix-under-3.5M (installed tree is $kb KiB)"
+    bad "$prefix-under-4M (installed tree is $kb KiB)"
   fi
 }
 assert_payload artifact-install "$DA/share/current"

@@ -604,9 +604,9 @@ command.
 | `HOST_AGING_TICKS` | `6` | held ticks per priority step gained |
 | `HOST_MIN_STAY_TICKS` | `2` | a started box is not stopped for room sooner |
 | `HOST_LIMITED_RETRY_S` | `3600` | a LIMITED login with no reset named is tried this often |
-| `LEAD_AUTONOMY` | `propose` | the lead proposes (`propose`) or acts (`direct`) |
-| `LEAD_PLAN_HOUR` | `06` | the lead's daily pass, host time |
-| `TRUSTED_MINTERS` | none | logins every triage treats as its own (the lead's) |
+| `PLANNER_AUTONOMY` | `propose` | the planner proposes (`propose`) or acts (`direct`) |
+| `PLANNER_PLAN_HOUR` | `06` | the planner's daily pass, host time |
+| `TRUSTED_MINTERS` | none | logins every triage treats as its own (the planner's) |
 
 **Admission.** A candidate starts when, with it awake, the memory limits of
 every awake box — running or frozen, every fleet — fit the budget, CPUs fit the
@@ -617,7 +617,7 @@ the reset its limit named, or with none named is tried once an hour.
 
 **The ranking**, in order: the class of its reason (0 a person waits —
 `attention`; 1 finishing started work — `wait`, `pr`, `review`, `release` and
-the lead's reasons; 2 new work — `ready`, `triage`; 3 the board sweep), the
+the planner's reasons; 2 new work — `ready`, `triage`; 3 the board sweep), the
 priority of the item behind it (`priority:p0`…`p3`, p2 when unlabelled; a pull
 request by its own label or the issue it closes), lifted a step every
 `HOST_AGING_TICKS` held; the fleet furthest under its share of the budget;
@@ -625,7 +625,7 @@ how long it has waited; roster and fleet order.
 
 **Making room.** When the best candidate does not fit, idle boxes ranked
 clearly below it — a class lower, or two priority steps — are drained and
-stopped, lowest first, until it does. Never a box in a session, the lead's,
+stopped, lowest first, until it does. Never a box in a session, the planner's,
 one started in the last `HOST_MIN_STAY_TICKS` ticks or woken this tick, or one
 started by hand. The same, with no candidate, when the host is over its budget.
 
@@ -637,26 +637,26 @@ The host pass prints `host: memory X of Y awake …` and one line per decision;
 `$HOST_STATE_DIR/sched/last.json` keeps the last one, which `crew policy
 --json` and the floor's Host tab (THE QUEUE) read.
 
-## The lead of fleets (#938)
+## The planner (#938)
 
-One member per host above the fleets: `crew lead init [--repo owner/repo]
+One member per host above the fleets: `crew planner init [--repo owner/repo]
 [--agent a] [--name n] [--size s] [--login gh-login]` makes the reserved fleet
-`lead` and its member (role `lead`), its own repository first in its
+`planner` and its member (role `planner`), its own repository first in its
 `repos.txt`. It reads every project fleet's repositories beside it (derived
-at each tick and staged to its box as `lead-repos.txt`), and writes intent:
+at each tick and staged to its box as `planner-repos.txt`), and writes intent:
 cross-repo plans in its repository, `Blocked by owner/repo#N` between their
 children, priorities, the order of releases, and where escalated work belongs.
 It never makes an issue ready, assigns, reviews, merges, cuts a release, or
 touches a box, a credential or the policy.
 
-- **Its wake:** `escalation#<repo>#<n>` (an issue labelled `lead` in any
+- **Its wake:** `escalation#<repo>#<n>` (an issue labelled `cross-repo` in any
   fleet's repository — what a triage leaves for work in a repository its fleet
   does not own), `log#<repo>#<n>` (its own repository moving: a request, a
-  proposal labelled `approved`), `plan#daily` (from `LEAD_PLAN_HOUR`, once a
+  proposal labelled `approved`), `plan#daily` (from `PLANNER_PLAN_HOUR`, once a
   day; Mondays write the weekly digest), and Messages from the floor.
 - **Its slot:** admitted first, never stopped for room or idleness, its memory
   off the budget before the fleets'.
-- **Proposals:** with `LEAD_AUTONOMY=propose` a plan, a child in another
+- **Proposals:** with `PLANNER_AUTONOMY=propose` a plan, a child in another
   repository or a priority move of more than one step is an issue in its
   repository labelled `proposal`; the operator approves it (`approved`, on
   GitHub or the floor's dock), and its next wake carries it out. Every call it

@@ -1,12 +1,12 @@
-"""The host's lead of fleets, from the console (#938).
+"""The host's planner of fleets, from the console (#938).
 
-The lead lives in the reserved fleet `lead` (crew lead init); its own
+The planner lives in the reserved fleet `planner` (crew planner init); its own
 repository, first in that fleet's repos.txt, holds its proposals (open issues
 labelled `proposal`) and its decision records (issues labelled `decision`).
 This module reads both through the engine's GitHub App — the same reader the
 host tick uses for every board — and approves a proposal by labelling it
-`approved`, which the lead's next wake carries out. Nothing else is written,
-and the lead itself is never driven from here: Messages reach it as they
+`approved`, which the planner's next wake carries out. Nothing else is written,
+and the planner itself is never driven from here: Messages reach it as they
 reach any member.
 """
 
@@ -19,16 +19,16 @@ import time
 from floor import engine
 from floor.fleets import list_fleets
 
-LEAD_FLEET = "lead"
-CACHE_S = int(os.environ.get("CREW_FLOOR_LEAD_CACHE_S", "60"))
+PLANNER_FLEET = "planner"
+CACHE_S = int(os.environ.get("CREW_FLOOR_PLANNER_CACHE_S", "60"))
 RE_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$")
 _lock = threading.Lock()
 _cache = {"at": 0.0, "body": None}
 
 
-def _lead_dir():
+def _planner_dir():
     for fid, d in list_fleets():
-        if fid == LEAD_FLEET:
+        if fid == PLANNER_FLEET:
             return d
     return None
 
@@ -47,7 +47,7 @@ def _first(path, pred):
 
 def where():
     """(dir, home repo, member name) or (None, None, None)."""
-    d = _lead_dir()
+    d = _planner_dir()
     if not d:
         return None, None, None
     home = _first(os.path.join(d, "repos.txt"), lambda t: bool(RE_REPO.match(t[0])))
@@ -77,9 +77,9 @@ def snapshot(fresh=False):
     if not d:
         body = {"present": False}
     elif not home:
-        body = {"present": True, "member": member, "error": "the lead has no home repository (crew lead init --repo owner/repo)"}
+        body = {"present": True, "member": member, "error": "the planner has no home repository (crew planner init --repo owner/repo)"}
     else:
-        body = {"present": True, "member": member, "home": home, "fleet_url": "/f/%s/" % LEAD_FLEET,
+        body = {"present": True, "member": member, "home": home, "fleet_url": "/f/%s/" % PLANNER_FLEET,
                 "proposals": [], "decisions": []}
         try:
             body["proposals"] = [p for p in _issues(home, "proposal", "open") if "approved" not in p["labels"]]
@@ -92,11 +92,13 @@ def snapshot(fresh=False):
     return body
 
 
-def approve(number, actor):
-    """(status, body): label proposal NUMBER `approved` in the lead's home."""
+def approve(number, actor, repo=None):
+    """(status, body): label proposal NUMBER `approved` in the planner's home
+    (or REPO: the mechanic's, through the same call, #943)."""
     _d, home, _m = where()
+    home = repo or home
     if not home:
-        return 404, {"ok": False, "error": "no lead on this host (crew lead init)"}
+        return 404, {"ok": False, "error": "no planner on this host (crew planner init)"}
     try:
         n = int(number)
     except (TypeError, ValueError):
@@ -110,12 +112,12 @@ def approve(number, actor):
                          "error": "GitHub refused the label (%s: %s) — the engine's App may lack issue write; label it approved there: %s"
                                   % (st, engine._gh_message(js), url)}
         engine._request("POST", "/repos/%s/issues/%d/comments" % (home, n), bearer=tok,
-                        body={"body": "Approved from the floor by %s. The lead carries it out on its next wake." % (actor or "an operator")})
+                        body={"body": "Approved from the floor by %s. The planner carries it out on its next wake." % (actor or "an operator")})
     except engine.EngineError as e:
         return 400, {"ok": False, "url": url, "error": str(e)}
     try:
         with open(os.path.join(engine.engine_dir(), "journal.log"), "a", encoding="utf-8") as f:
-            f.write("%s actor=%s action=lead-approve ok=yes %s#%d\n"
+            f.write("%s actor=%s action=planner-approve ok=yes %s#%d\n"
                     % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), actor or "-", home, n))
     except OSError:
         pass

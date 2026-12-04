@@ -9,9 +9,9 @@
   <!-- The Call's dock (#930): the board as a quest log, then the activity
        feed, on the right. A tab opens in its place; Esc brings it back. -->
   <aside class="sidebar dock" id="callside">
-  <!-- The host's lead (#938): what it proposes for the operator to approve,
-       and its latest decision. Hidden on a host with no lead. -->
-  <div class="hudf brk quest leadlog" id="leadlog" style="display:none"></div>
+  <!-- The host's planner (#938): what it proposes for the operator to approve,
+       and its latest decision. Hidden on a host with no planner. -->
+  <div class="hudf brk quest plannerlog" id="plannerlog" style="display:none"></div>
   <div class="hudf brk quest boardlog" id="boardlog">
     <div class="qh">Board <b id="ops-count"></b><small id="boardsub"></small></div>
     <div class="olist" id="opslist"></div>
@@ -68,7 +68,7 @@
         <span class="livestat" id="livestat"></span>
       </div>
     </div>
-    <div class="cs cs-bars"><div class="bars" id="hostbars"></div></div>
+    <div class="cs cs-bars"><div class="bars" id="hostbars"></div><div class="spendchip" id="c-spend" title="the fleet's tokens and cost in the last 24 h (#944)"></div></div>
     <div class="cs cs-tiles"><div class="tiles" id="tiles"></div></div>
     <!-- A fleet-wide action's progress (#766): boxes done of boxes asked. -->
     <span class="actprog" id="actprog" role="progressbar" aria-label="fleet action progress"><i></i></span>
@@ -175,6 +175,7 @@
         <span class="demo-badge" title="Roster is real (crew examples/fleet.roster). Vitals, queue, sessions &amp; metrics are placeholder data — run `crew floor` to serve this page against the real fleet.">◈ DEMO DATA</span>
       </div>
       <div class="now" id="w-now"></div>
+      <div class="spendchip" id="w-spend" title="this member's tokens and cost (#944)"></div>
       <div class="fx" id="w-fx"></div>
     </div>
   </div>

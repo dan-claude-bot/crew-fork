@@ -20,7 +20,7 @@
 #
 # THE RANKING (#936), in order: the CLASS of the reason (0 a person waits —
 # attention; 1 finishing started work — wait, pr, review, release, and the
-# lead's reasons; 2 new work — ready, triage; 3 the coarse board sweep), the
+# planner's reasons; 2 new work — ready, triage; 3 the coarse board sweep), the
 # PRIORITY of the item behind it (`priority:p0`…`p3`, p2 when unlabelled,
 # lifted one step per HOST_AGING_TICKS held), the fleet's SHARE (the fleet
 # furthest under its weight of the budget first), how long it has WAITED,
@@ -29,17 +29,22 @@
 # MAKING ROOM (#936). When the best candidate does not fit, idle awake boxes
 # ranked clearly below it — a class lower, or two priority steps — are
 # drained and stopped, lowest first, until it does. Never one in a session,
-# never the lead's, never one started in the last HOST_MIN_STAY_TICKS ticks,
+# never the planner's, never one started in the last HOST_MIN_STAY_TICKS ticks,
 # never one the operator started by hand. The same, without a candidate, when
 # the host is over its budget (an operator's Start past it, #935 D4).
 #
-# THE LEAD (#938) is the reserved fleet `lead`: admitted first, never stopped
+# THE PLANNER (#938) is the reserved fleet `planner`: admitted first, never stopped
 # for room, its memory taken off the budget before the fleets'.
 #
 # Everything the host pass decided lands in $HOST_STATE_DIR/sched/last.json,
 # which the floor's Host tab reads as the queue.
 
-SCHED_LEAD_FLEET=lead
+SCHED_PLANNER_FLEET=planner
+# The host's chairs (#938, #941, #942): reserved, host-level fleets of one
+# member each — the planner, the sentinel, the mechanic. Not project fleets:
+# no share, no fleet cap, admitted first, never stopped for room or idleness.
+SCHED_CHAIRS="planner sentinel mechanic"
+sched_is_chair() { case " $SCHED_CHAIRS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 sched_dir() { printf '%s/sched\n' "$HOST_STATE_DIR"; }
 
@@ -47,7 +52,7 @@ sched_dir() { printf '%s/sched\n' "$HOST_STATE_DIR"; }
 sched_reason_class() {
   case "$1" in
     attention) echo 0 ;;
-    wait|pr|review|release|escalation|log|plan) echo 1 ;;
+    wait|pr|review|release|escalation|log|plan|finding|remedy) echo 1 ;;
     ready|triage) echo 2 ;;
     board) echo 3 ;;
     *) echo 2 ;;
@@ -218,13 +223,19 @@ sched_host_pass() {
     read -r b fl d cpu mem cls pr st nt <<<"$line"
     amem=$((amem + mem)); acpu=$((acpu + cpu)); arun=$((arun + 1))
     FMEM[$fl]=$(( ${FMEM[$fl]:-0} + mem )); FRUN[$fl]=$(( ${FRUN[$fl]:-0} + 1 ))
-    [ "$fl" != "$SCHED_LEAD_FLEET" ] || lmem=$((lmem + mem))
+    ! sched_is_chair "$fl" || lmem=$((lmem + mem))
   done
   while IFS=$'\t' read -r fl _d; do
     [ -n "$fl" ] || continue
     FSHARE[$fl]="$(policy_share "$fl")"; total_share=$((total_share + FSHARE[$fl]))
   done < <(sched_fleets)
   [ "$total_share" -gt 0 ] || total_share=1
+  # The fleets' daily token ceilings (#944), off unless host.conf names one:
+  # each fleet's last 24 h, read once for the pass.
+  local -A FTOK=()
+  if [ -n "$(policy_value FLEET_DAILY_TOKENS)" ]; then
+    while IFS=$'\t' read -r fl line; do [ -n "$fl" ] && FTOK[$fl]="$line"; done < <(sched_fleet_tokens_24h)
+  fi
   local decisions="$run/decisions"; : >"$decisions"
   echo "host: memory $(size_human "$amem") of $(size_human "$budget") awake ($arun boxes) · cpu $acpu of $cpub${cap:+ · at most $cap boxes}"
 
@@ -257,8 +268,8 @@ sched_host_pass() {
     eff="$(sched_effective_prio "$cpr" "$waited" "$aging")"
     local frun=$(( ${FRUN[$cf]:-0} ))
     [ "$frun" -ge "$crun" ] || frun="$crun"
-    if [ "$cf" = "$SCHED_LEAD_FLEET" ]; then
-      why_held=""   # the lead's slot is reserved
+    if sched_is_chair "$cf"; then
+      why_held=""   # a chair's slot is reserved
     elif [ "$frun" -ge "$ccap" ]; then
       why_held="$frun of $ccap boxes running"
     elif [ -n "$cap" ] && [ "$arun" -ge "$cap" ]; then
@@ -267,11 +278,13 @@ sched_host_pass() {
       why_held="memory: $(size_human "$amem") of $(size_human "$budget") awake, it needs $(size_human "$cmem")"
     elif [ $((acpu + ccpu)) -gt "$cpub" ]; then
       why_held="cpu: $acpu of $cpub awake, it needs $ccpu"
+    elif [ "$ccls" -gt 0 ] && [ -n "$(policy_daily_tokens "$cf")" ] && [ "${FTOK[$cf]:-0}" -ge "$(policy_daily_tokens "$cf")" ]; then
+      why_held="spend: fleet $cf used ${FTOK[$cf]} of its $(policy_daily_tokens "$cf") daily tokens"
     elif ! sched_host_has "$cmem"; then
       why_held="the host has $(size_human "$(host_mem_bytes available)") available, short of $(size_human "$cmem") and its reserve"
     fi
     # Not enough room on resources: stop idle boxes ranked clearly below.
-    if [ -n "$why_held" ] && [ "$cf" != "$SCHED_LEAD_FLEET" ] && [ "$frun" -lt "$ccap" ]; then
+    if [ -n "$why_held" ] && ! sched_is_chair "$cf" && [ "$frun" -lt "$ccap" ]; then
       local need=0
       [ $((amem + cmem)) -le "$budget" ] || need=$((amem + cmem - budget))
       if [ "$need" -gt 0 ] || { [ -n "$cap" ] && [ "$arun" -ge "$cap" ]; }; then
@@ -341,9 +354,9 @@ sched_effective_prio() {
 sched_rank_key() {
   local line="$1" aging="$2" budget="$3" tsh="$4"
   local -n _fmem="$5" _fsh="$6"
-  local cf cd cb ccls cpr cord _a _b _c _d _e eff waited lead=1 usage share
+  local cf cd cb ccls cpr cord _a _b _c _d _e eff waited reserved=1 usage share
   IFS=$'\t' read -r cf cd cb ccls cpr cord _a _b _c _d _e <<<"$line"
-  [ "$cf" != "$SCHED_LEAD_FLEET" ] || lead=0
+  ! sched_is_chair "$cf" || reserved=0
   waited="$(sched_held_count "$cb")"
   eff="$(sched_effective_prio "$cpr" "$waited" "$aging")"
   share="${_fsh[$cf]:-1}"
@@ -351,7 +364,7 @@ sched_rank_key() {
   usage=0
   [ "$budget" -le 0 ] || usage=$(( ${_fmem[$cf]:-0} * 1000 * tsh / (budget * share) ))
   [ "$usage" -le 999999 ] || usage=999999
-  printf '%d%d%d%06d%06d%09d\n' "$lead" "$ccls" "$eff" "$usage" "$((999999 - waited))" "$cord"
+  printf '%d%d%d%06d%06d%09d\n' "$reserved" "$ccls" "$eff" "$usage" "$((999999 - waited))" "$cord"
 }
 
 # sched_host_has MEM — the host has MEM available beyond its reserve right now
@@ -378,7 +391,7 @@ sched_make_room() {
   for line in "$@"; do
     read -r b fl d cpu mem cls pr st nt <<<"$line"
     [ "$nt" = 1 ] || continue                       # started by hand
-    [ "$fl" != "$SCHED_LEAD_FLEET" ] || continue    # the lead's slot
+    ! sched_is_chair "$fl" || continue    # a chair's slot
     [ "$b" != "$for" ] || continue
     [ $((now - st)) -ge $((stay * 300)) ] || continue
     # Woken by its own fleet's pass this very tick: its session may be about
@@ -485,4 +498,136 @@ sched_start_note() {
   else
     echo "  $box: the host's memory budget holds — $(size_human $((amem + want))) of $(size_human "$budget") awake with it"
   fi
+}
+
+# --- the sentinel (#941): flags, never acts ----------------------------------
+#
+# Run after every host pass. fleet-floor/server/floor/sentinel.py holds the
+# detectors; this hands it the fleets and the state, prints what opened and
+# what cleared, and sends each transition — never a tick's worth of repeats —
+# through the alert channel of the finding's fleet (FLEET_FLOOR_ALERT_CHANNEL,
+# the floor's own), or the first fleet that has one.
+sentinel_py() { python3 "$CREW_ROOT/fleet-floor/server/floor/sentinel.py" "$@"; }
+sentinel_args() {
+  local id dir
+  printf '%s\n' --state "$HOST_STATE_DIR" --policy "TICK_BLIND_TICKS=${TICK_BLIND_TICKS:-3}"
+  while IFS=$'\t' read -r id dir; do
+    [ -n "$dir" ] && printf '%s\n' --store "$id=$dir"
+  done < <(sched_fleets)
+}
+sentinel_channel() { # FLEET — the alert command, or nothing
+  local id dir ch=""
+  while IFS=$'\t' read -r id dir; do
+    [ -n "$dir" ] || continue
+    if [ -z "$1" ] || [ "$id" = "$1" ]; then
+      ch="$(bash -c 'source "$1" >/dev/null 2>&1; printf "%s" "${FLEET_FLOOR_ALERT_CHANNEL:-}"' _ "$dir/fleet.conf" 2>/dev/null)"
+      [ -z "$ch" ] || { printf '%s\n' "$ch"; return 0; }
+    fi
+  done < <(sched_fleets)
+  [ -z "$1" ] || sentinel_channel ""
+}
+sentinel_alert() { # FLEET MESSAGE
+  local ch
+  ch="$(sentinel_channel "$1")"
+  [ -n "$ch" ] || return 0
+  local -a cmd
+  read -r -a cmd <<<"$ch"
+  printf '%s\n' "$2" | timeout 15 "${cmd[@]}" >/dev/null 2>&1 || true
+}
+sentinel_pass() { # DRY
+  local -a args
+  local ev sev id fleet what out
+  command -v python3 >/dev/null 2>&1 || return 0
+  mapfile -t args < <(sentinel_args)
+  [ "${1:-0}" -eq 0 ] || { echo "sentinel: dry run — detectors not run"; return 0; }
+  out="$(sentinel_py run "${args[@]}" 2>&1)" || { echo "sentinel: the pass failed — $(tail -1 <<<"$out")"; return 0; }
+  while IFS=$'\t' read -r ev sev id fleet what; do
+    case "$ev" in
+      opened)
+        echo "  sentinel: OPENED $sev $id — $what"
+        sentinel_alert "$fleet" "🛰️ $(hostname): $sev — $what [$id]" ;;
+      cleared)
+        echo "  sentinel: cleared $id — $what"
+        sentinel_alert "$fleet" "✅ $(hostname): cleared — $what [$id]" ;;
+      open) echo "sentinel: $sev open" ;;
+    esac
+  done <<<"$out"
+}
+
+# sched_fleet_tokens_24h — "fleet<TAB>tokens" for every fleet's last 24 h, the
+# same reading `crew usage --json` gives (#944).
+sched_fleet_tokens_24h() {
+  local -a stores=(); local id dir
+  while IFS=$'\t' read -r id dir; do
+    [ -n "$dir" ] && [ -f "$dir/store/fleet.sqlite" ] && stores+=(--store "$id=$dir/store/fleet.sqlite")
+  done < <(sched_fleets)
+  [ "${#stores[@]}" -gt 0 ] || return 0
+  CONFIG_DIR="${CONFIG_DIR:-}" store_py spend "${stores[@]}" 2>/dev/null \
+    | jq -r '.by_fleet[] | "\(.fleet)\t\(.["24h"].tokens)"' 2>/dev/null
+}
+
+# --- the host runs the mechanic's remedies (#942) ------------------------------
+#
+# The mechanic only writes a `crew-action:` line on a diagnosis it labels
+# `remedied`; the HOST runs it — once the issue is also labelled `approved`
+# (MECHANIC_AUTONOMY=propose, the default), or at once under ring1. The action
+# is checked against the vocabulary and its box against the project fleets'
+# rosters (never a chair); the outcome is commented, the issue labelled `done`
+# and closed. Reads and writes go through the engine's App, or the host's gh.
+remedy_gh() { engine_gh "$@" 2>/dev/null || gh "$@"; }
+remedy_fleet_of() { # BOX — the project fleet's dir that lists it, or nothing
+  local id dir
+  while IFS=$'\t' read -r id dir; do
+    sched_is_chair "$id" && continue
+    awk -v b="$1" '!/^[[:space:]]*(#|$)/ && $1 == b {f=1} END {exit !f}' "$dir/fleet.roster" 2>/dev/null && { echo "$dir"; return 0; }
+  done < <(sched_fleets)
+  return 1
+}
+remedy_pass() { # DRY
+  local mdir home auto rows n labels line act box lane when epoch dir out rc
+  mdir="$(fleets_dir)/mechanic"
+  [ -f "$mdir/repos.txt" ] || return 0
+  home="$(registry_entries "$mdir/repos.txt" | head -1)"
+  [ -n "$home" ] || return 0
+  auto="$(policy_value MECHANIC_AUTONOMY)"
+  engine_prime "$home" >/dev/null 2>&1 || true
+  rows="$(remedy_gh issue list -R "$home" --state open --label remedied --limit 20 --json number,labels \
+    --jq '.[] | select([.labels[].name] | index("done") | not) | "\(.number) \([.labels[].name] | join(","))"' 2>/dev/null)" || return 0
+  while read -r n labels; do
+    [ -n "$n" ] || continue
+    case ",$labels," in *",approved,"*) ;; *) [ "$auto" = ring1 ] || { echo "  mechanic: #$n waits for approval ($home)"; continue; } ;; esac
+    line="$(remedy_gh api "repos/$home/issues/$n/comments" --jq '.[].body' 2>/dev/null | grep -E '^crew-action: ' | tail -1)"
+    read -r _ act box lane _until when <<<"$line"
+    case "$act" in
+      none|"") echo "  mechanic: #$n names no action — left for a person"; continue ;;
+      hold) [[ "${lane:-}" =~ ^[a-z][a-z-]{0,19}$ ]] && [ "${_until:-}" = until ] || { remedy_refuse "$home" "$n" "a hold reads: hold <box> <lane> until <YYYY-MM-DDTHH:MMZ>"; continue; }
+            epoch="$(date -u -d "${when%Z}" +%s 2>/dev/null)" || epoch=""
+            { [ -n "$epoch" ] && [ "$epoch" -gt "$(date +%s)" ] && [ "$epoch" -lt $(( $(date +%s) + 8 * 86400 )) ]; } \
+              || { remedy_refuse "$home" "$n" "the hold's time must be within the next 8 days"; continue; } ;;
+      restart|restage|drain) ;;
+      *) remedy_refuse "$home" "$n" "'$act' is not an action the host runs (hold, restart, restage, drain)"; continue ;;
+    esac
+    dir="$(remedy_fleet_of "$box")" || { remedy_refuse "$home" "$n" "'$box' is no project fleet's member"; continue; }
+    if [ "${1:-0}" -eq 1 ]; then echo "  mechanic: would run '$act $box' for #$n"; continue; fi
+    rc=0
+    case "$act" in
+      restart) out="$(CREW_FLEET_WALK=1 CREW_CONFIG_DIR="$dir" "$CREW_ROOT/cli/crew" restart "$box" 2>&1)" || rc=$? ;;
+      drain)   out="$(CREW_FLEET_WALK=1 CREW_CONFIG_DIR="$dir" "$CREW_ROOT/cli/crew" drain "$box" 2>&1)" || rc=$? ;;
+      restage) out="$(CREW_SCHED_INTERNAL=1 CREW_FLEET_WALK=1 CREW_CONFIG_DIR="$dir" "$CREW_ROOT/cli/crew" tick --restage "$box" 2>&1)" || rc=$? ;;
+      hold)    out="$(CREW_SCHED_INTERNAL=1 CREW_FLEET_WALK=1 CREW_CONFIG_DIR="$dir" "$CREW_ROOT/cli/crew" tick --hold "$box" "$lane" "$epoch" 2>&1)" || rc=$? ;;
+    esac
+    echo "  mechanic: ran '$act $box' for #$n — $([ "$rc" -eq 0 ] && echo ok || echo "FAILED (rc $rc)")"
+    remedy_gh api -X POST "repos/$home/issues/$n/comments" -f body="The host ran \`$act $box\` ($([ "$rc" -eq 0 ] && echo ok || echo "failed, rc $rc")):
+
+\`\`\`
+$(tail -n 12 <<<"$out")
+\`\`\`" >/dev/null 2>&1 || true
+    remedy_gh api -X POST "repos/$home/issues/$n/labels" -f "labels[]=done" >/dev/null 2>&1 || true
+    [ "$rc" -ne 0 ] || remedy_gh api -X PATCH "repos/$home/issues/$n" -f state=closed >/dev/null 2>&1 || true
+  done <<<"$rows"
+}
+remedy_refuse() { # HOME N WHY
+  echo "  mechanic: #$2 refused — $3"
+  remedy_gh api -X POST "repos/$1/issues/$2/comments" -f body="The host did not run this remedy: $3." >/dev/null 2>&1 || true
+  remedy_gh api -X POST "repos/$1/issues/$2/labels" -f "labels[]=done" >/dev/null 2>&1 || true
 }

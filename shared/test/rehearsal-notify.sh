@@ -1380,8 +1380,9 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$AGG/rehearsal-app.sh"
 printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_WORKSPACES_STATUS:-}" ] || echo "ok ws" >>"$REHEARSAL_WORKSPACES_STATUS"\n[ -z "${REHEARSAL_PROVISION_STATUS:-}" ] || echo "ok pv" >>"$REHEARSAL_PROVISION_STATUS"\nexit 0\n' >"$AGG/rehearsal-workspaces.sh"
 # shellcheck disable=SC2016  # the stub's own source text, expanded where it runs
 printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_SERVICE_STATUS:-}" ] || echo "ok svc" >>"$REHEARSAL_SERVICE_STATUS"\nexit 0\n' >"$AGG/rehearsal-service.sh"
-printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_LEAD_STATUS:-}" ] || echo "ok lead" >>"$REHEARSAL_LEAD_STATUS"\nexit 0\n' >"$AGG/rehearsal-lead.sh"
-chmod +x "$AGG/rehearsal.sh" "$AGG/teardown.sh" "$AGG/rehearsal-app.sh" "$AGG/rehearsal-workspaces.sh" "$AGG/rehearsal-service.sh" "$AGG/rehearsal-lead.sh"
+# shellcheck disable=SC2016  # the stub's own variables, expanded when it runs
+printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_PLANNER_STATUS:-}" ] || echo "ok planner" >>"$REHEARSAL_PLANNER_STATUS"\nexit 0\n' >"$AGG/rehearsal-planner.sh"
+chmod +x "$AGG/rehearsal.sh" "$AGG/teardown.sh" "$AGG/rehearsal-app.sh" "$AGG/rehearsal-workspaces.sh" "$AGG/rehearsal-service.sh" "$AGG/rehearsal-planner.sh"
 agg_case() {  # $1 role, $2 notify verdict, $3 rc, $4 resume verdict
   printf '%s' "$2" >"$AGG/$1.verdict"
   printf '%s\n' "$3" >"$AGG/$1.rc"
@@ -1410,7 +1411,7 @@ agg_breaker_run() {
   AGG_DIR="$AGG" bash "$AGG/rehearsal-all.sh" --roles '' \
     --no-app --no-config-drill --no-install-drill --no-resume-drill \
     --no-attention-drill --no-attention-audit-drill --no-release-drill --no-fleet-drill \
-    --no-workspaces-drill --no-floor-provision-drill --no-service-drill --no-lead-drill \
+    --no-workspaces-drill --no-floor-provision-drill --no-service-drill --no-planner-drill \
     --no-hygiene-drill --no-notify-drill ${1+"$@"} 2>&1
 }
 if agg_out="$(agg_breaker_run)"; then agg_rc=0; else agg_rc=$?; fi

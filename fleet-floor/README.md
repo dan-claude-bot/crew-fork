@@ -41,11 +41,11 @@ put whatever is open, so health is always in view:
 The dock holds, on the Call, the **board** (who is doing what, then what is
 queued) and the **activity** feed, newest first; on the Cell, the member's
 **quest log** and its **recent** sessions (a click opens the transcript).
-On a host with a lead (#938), every Call's dock opens on **the lead**: the
+On a host with a planner (#938), every Call's dock opens on **the planner**: the
 proposals waiting for an operator, each with **Approve**, and its latest
-decision. The fleet switcher lists the lead first, apart from the project
+decision. The fleet switcher lists the planner first, apart from the project
 fleets; its own page is its Cell, where it wears **ADMIRAL** — the leader
-prototype (`dev/prototypes/leader/`) ported as `buildLeader()`, a role droid in
+prototype (`dev/prototypes/leader/`) ported as `buildAdmiral()`, a role droid in
 command brass with no vendor colour. Its FLAG-1 bridge room is not ported yet:
 it stands in the triage room.
 
@@ -299,8 +299,8 @@ no build step, no dependencies.
 | `/api/jobs` | POST | `{"verb", "box"?, "plan"?, "confirm"?}` with verb one of `up`, `create`, `hire`, `upgrade`, `down`, `resize`: run one of the CLI's verbs as a job. Up, Create and Resize run only as `plan: true` first, then with `confirm: <plan id>` (#815). Resize also takes `size`, `cpu`, `memory`, `disk` and `restart`, and its confirmation must carry the planned ones (#922) |
 | `/api/host` | GET | `crew host --json`: the host's CPUs, memory and pool, the account's grant caps, every box's size beside what its roster line asks, and the presets; cached 20 s, `?fresh=1` reads it again (#922) |
 | `/api/policy` | GET, POST | GET is `crew policy --json`: every `host.conf` key with its value, source and hint, the budget it yields, and the last host pass (`sched`: who is awake and why, the queue in rank order). POST `{"set": {KEY: VALUE}}` runs `crew policy set`, which validates every pair before writing any; host-wide (#935, #936) |
-| `/api/lead` | GET | The host's lead (#938): its home repository, open proposals, approved ones waiting for its wake, its latest decision records — read through the engine's App; cached 60 s, `?fresh=1` reads again |
-| `/api/lead/approve` | POST | `{"number": n}`: labels the lead's proposal `approved` (and says so in a comment) through the engine's App; the lead carries it out on its next wake. An App without issue write answers the issue's link to label it there |
+| `/api/planner` | GET | The host's planner (#938): its home repository, open proposals, approved ones waiting for its wake, its latest decision records — read through the engine's App; cached 60 s, `?fresh=1` reads again |
+| `/api/planner/approve` | POST | `{"number": n}`: labels the planner's proposal `approved` (and says so in a comment) through the engine's App; the planner carries it out on its next wake. An App without issue write answers the issue's link to label it there |
 | `/api/fleets` | GET | the host's fleets: id, directory, member count, whether the host schedule walks it, and its page `/f/<id>/` (#814) |
 | `/api/fleets` | POST | `{"id": "<id>"}`: a new, empty fleet, made with the CLI's `init --fleet` (#814) |
 | `/f/<id>/…` | any | fleet `<id>`'s page and API: the same routes as above, for that fleet (#814) |

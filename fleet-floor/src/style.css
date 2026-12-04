@@ -943,13 +943,23 @@ body.floor .focusstrip,body.floor.paged .focusstrip{bottom:calc(var(--con) + 20p
 .qtbl td.why{font:11px "IBM Plex Mono",monospace;color:#7f98b2;word-break:break-all}
 @media (max-width:700px){.polform label{grid-template-columns:1fr}}
 
-/* The host's lead in the dock (#938): command brass, no vendor colour. */
-.leadlog{border-color:rgba(201,162,92,.55)}
-.leadlog .qh{color:#e3c68a}
-.leadlog .qh b{color:#f2d79c}
-.leadlog .lprop{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(201,162,92,.15)}
-.leadlog .lprop a{flex:1;min-width:0;color:#e9dcc0;text-decoration:none;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.leadlog .lprop .lbtn{border-color:#8a6d3b;color:#f2d79c}
-.leadlog .lnote{font-size:11px;color:#a8977a;padding:4px 0}
-.leadlog .ldec{font-size:11px;color:#a8977a;padding-top:6px}
-.leadlog .ldec a{color:#d9c7a0}
+/* The host's planner in the dock (#938): command brass, no vendor colour. */
+.plannerlog{border-color:rgba(201,162,92,.55)}
+.plannerlog .qh{color:#e3c68a}
+.plannerlog .qh b{color:#f2d79c}
+.plannerlog .lprop{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(201,162,92,.15)}
+.plannerlog .lprop a{flex:1;min-width:0;color:#e9dcc0;text-decoration:none;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plannerlog .lprop .lbtn{border-color:#8a6d3b;color:#f2d79c}
+.plannerlog .lnote{font-size:11px;color:#a8977a;padding:4px 0}
+.plannerlog .ldec{font-size:11px;color:#a8977a;padding-top:6px}
+.plannerlog .ldec a{color:#d9c7a0}
+
+/* Needs you, spend and the sentinel (#941, #943, #944). */
+.plannerlog .lprop.q-sentinel a,.plannerlog .lprop.q-sentinel span{color:#bcd6ee}
+.plannerlog .lprop.q-mechanic a{color:#d8e6c4}
+.plannerlog .lprop.crit a,.plannerlog .lprop.crit span{color:#ffb3a8}
+.plannerlog .lprop span{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spendchip{font:11px "IBM Plex Mono",monospace;color:#8fa7c0;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spendchip b{color:#dce9f6;font-weight:600}
+.spendchip:empty{display:none}
+.rostbl tr.crit td{color:#ffb3a8}

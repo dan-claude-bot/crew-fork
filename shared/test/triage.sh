@@ -1097,16 +1097,16 @@ t operator-configured-prompt-renders-clause rendered "$r1"
 # byte-for-byte; an unlisted value renders only the local refusal and warns.
 DOCTRINE463_BASE="$(DOCTRINE_REPO='' PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt \
   ME=me-bot REPO=o/r SIGNAL_BLOCK='signals')"
-ESC937="$(sed 's/{{LABEL_LEAD}}/lead/g' "$SHARED/prompts/fragment-escalate.txt")"
+ESC937="$(sed 's/{{LABEL_CROSS_REPO}}/cross-repo/g' "$SHARED/prompts/fragment-escalate.txt")"
 DOCTRINE463_TODAY="$(sed 's/{{ME}}/me-bot/g; s|{{REPO}}|o/r|g; s/{{SIGNAL_BLOCK}}/signals/g; s/{{DOCTRINE_OUTCOME}}//g; s/{{DOCTRINE_ENTRYPOINT}}/AGENTS.md/g; s/{{DOCTRINE_TRIAGE}}/TRIAGE.md/g; s/{{TRUSTED_MINTERS_CLAUSE}}//g' \
   "$SHARED/prompts/triage.txt")"
 DOCTRINE463_TODAY="${DOCTRINE463_TODAY//"{{ESCALATE_CLAUSE}}"/"$ESC937"}"
 t doctrine-upstream-empty-is-byte-identical "$DOCTRINE463_TODAY" "$DOCTRINE463_BASE"
-# #937: the escalation to the lead, and the trusted minters, both rendered.
+# #937: the escalation to the planner, and the trusted minters, both rendered.
 # shellcheck disable=SC2016  # the backticks are the prompt's literal prose
-t escalate-clause-rendered 1 "$(grep -Fc 'Put `lead` on the item here and comment once' <<<"$DOCTRINE463_BASE")"
+t escalate-clause-rendered 1 "$(grep -Fc 'Put `cross-repo` on the item here and comment once' <<<"$DOCTRINE463_BASE")"
 # shellcheck disable=SC2016,SC2317  # literal prose backticks, as above
-t escalate-clause-takes-the-label-name 1 "$(LABEL_LEAD=chief PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt ME=m REPO=o/r SIGNAL_BLOCK=s | grep -Fc 'Put `chief` on the item')"
+t escalate-clause-takes-the-label-name 1 "$(LABEL_CROSS_REPO=chief PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt ME=m REPO=o/r SIGNAL_BLOCK=s | grep -Fc 'Put `chief` on the item')"
 t minters-clause-absent-when-none 0 "$(grep -c 'trusted minter' <<<"$DOCTRINE463_BASE")"
 t minters-clause-names-them 1 "$(TRUSTED_MINTERS=lead-bot,ops-bot PROMPTS_DIR="$SHARED/prompts" render_prompt triage.txt ME=m REPO=o/r SIGNAL_BLOCK=s | grep -Fc 'anything not minted by you or by a trusted minter (lead-bot, ops-bot), whose issues count as yours')"
 t lead-slots-are-filled 0 "$(grep -c '{{ESCALATE_CLAUSE}}\|{{TRUSTED_MINTERS_CLAUSE}}' <<<"$DOCTRINE463_BASE")"

@@ -7,7 +7,7 @@
 # the budget it yields, a priority off a board row, the ranking key, aging.
 # The second runs `crew tick` across two fleets in a fixture index with shims
 # for box and gh, and reads what the host pass decided: who starts first, who
-# is stopped to make room and who never is, the lead's reserved slot.
+# is stopped to make room and who never is, the planner's reserved slot.
 # shellcheck disable=SC2030,SC2031,SC2119  # each half runs in its own subshell on purpose, and policy_show is called bare
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -59,8 +59,8 @@ mkdir -p "$XDG_CONFIG_HOME"
   t policy-an-invalid-file-value-reads-as-default 6 "$(policy_value HOST_AGING_TICKS)"
   t policy-an-invalid-file-value-is-said invalid "$(policy_source HOST_AGING_TICKS)"
   t policy-show-says-invalid 1 "$(policy_show | grep -c 'HOST_AGING_TICKS .*INVALID in the file (soon)')"
-  t policy-lead-autonomy-default propose "$(policy_value LEAD_AUTONOMY)"
-  t policy-valid-minters 0 "$(policy_valid TRUSTED_MINTERS 'dan-claude-bot,lead-bot[bot]'; echo $?)"
+  t policy-planner-autonomy-default propose "$(policy_value PLANNER_AUTONOMY)"
+  t policy-valid-minters 0 "$(policy_valid TRUSTED_MINTERS 'dan-claude-bot,planner-bot[bot]'; echo $?)"
   t policy-invalid-minters 1 "$(policy_valid TRUSTED_MINTERS 'not a login'; echo $?)"
 
   # Classes and priorities.
@@ -68,7 +68,7 @@ mkdir -p "$XDG_CONFIG_HOME"
   t class-finishing-work 1 "$(sched_why_class 'ready#o/r#2,review#o/r#3')"
   t class-new-work 2 "$(sched_why_class 'ready#o/r#2')"
   t class-board-sweep 3 "$(sched_why_class 'board#o/r')"
-  t class-lead-reasons-finish 1 "$(sched_why_class 'escalation#o/r#4')"
+  t class-planner-reasons-finish 1 "$(sched_why_class 'escalation#o/r#4')"
   t prio-of-labels 0 "$(sched_prio_of_labels 'ready,priority:p1,priority:p0')"
   t prio-of-no-label "" "$(sched_prio_of_labels 'ready')"
   rows=$'I 12 t ready,priority:p0 -\nI 13 t ready -\nP 20 t me 0 - ok ok - 12\nP 21 t me 0 - ok ok priority:p3 12\nP 22 t me 0 - ok ok - -\nP 23 t me 0 - ok ok'
@@ -86,18 +86,18 @@ mkdir -p "$XDG_CONFIG_HOME"
   t aging-floors-at-p0 0 "$(sched_effective_prio 3 60 6)"
   t aging-off 3 "$(sched_effective_prio 3 60 0)"
 
-  # The ranking key: the lead, then class, then priority, then the share.
+  # The ranking key: the planner, then class, then priority, then the share.
   declare -A FM=([a]=0 [b]=$((16 * 1024 ** 3))) FS=([a]=1 [b]=1)
   k() { sched_rank_key "$1" 6 $((32 * 1024 ** 3)) 2 FM FS; }
   la=$'a\td\tx1\t2\t2\t1001\t4\t1\t2\t0\tready#o/r#1'
   lb=$'b\td\tx2\t2\t2\t2001\t4\t1\t2\t0\tready#o/r#2'
   lc=$'b\td\tx3\t1\t3\t2002\t4\t1\t2\t0\treview#o/r#3'
-  ld=$'lead\td\tx4\t3\t3\t3001\t4\t1\t2\t0\tplan#daily'
+  ld=$'planner\td\tx4\t3\t3\t3001\t4\t1\t2\t0\tplan#daily'
   lp=$'b\td\tx5\t2\t0\t2003\t4\t1\t2\t0\tready#o/r#5'
   t rank-the-fleet-under-its-share-goes-first 1 "$([[ "$(k "$la")" < "$(k "$lb")" ]] && echo 1 || echo 0)"
   t rank-class-beats-the-share 1 "$([[ "$(k "$lc")" < "$(k "$la")" ]] && echo 1 || echo 0)"
   t rank-priority-beats-the-share 1 "$([[ "$(k "$lp")" < "$(k "$la")" ]] && echo 1 || echo 0)"
-  t rank-the-lead-first 1 "$([[ "$(k "$ld")" < "$(k "$lc")" ]] && echo 1 || echo 0)"
+  t rank-the-planner-first 1 "$([[ "$(k "$ld")" < "$(k "$lc")" ]] && echo 1 || echo 0)"
   # Both fleets awake: a with 8 GiB on a weight of 1, b with 16 GiB on 4 —
   # b is further under its share, so it goes first.
   FM[a]=$((8 * 1024 ** 3)); FS[b]=4
@@ -144,7 +144,7 @@ cat >"$SHIM/box" <<'EOF'
 #!/usr/bin/env bash
 set -u
 cmd="${1:-}"; shift || true
-boxes="a-build a-tri b-rev b-build lead-1"
+boxes="a-build a-tri b-rev b-build planner-1"
 state_of() { cat "$HS_STATE/$1.state" 2>/dev/null || echo stopped; }
 case "$cmd" in
   --version|-V) printf 'box %s (/opt/box/versions/%s)\n' "$CREW_PLATFORM_BOX_MIN" "$CREW_PLATFORM_BOX_MIN" ;;
@@ -293,50 +293,50 @@ t over-budget-is-said 1 "$(grep -c 'the host is over its memory budget by' <<<"$
 t over-budget-stops-the-noted-idle-box 1 "$(calls 'down b-build')"
 t over-budget-leaves-the-hand-started-one 0 "$(calls 'down a-build')"
 
-# (6) The lead (#938): made by crew lead init, admitted past the budget,
+# (6) The planner (#938): made by crew planner init, admitted past the budget,
 # never stopped for room or idleness, woken by an escalation anywhere.
 reset_world
-capture lead init --repo o/log --name lead-1 --login lead-bot
-t lead-init-exits-0 0 "$RC"
-t lead-init-writes-the-member "lead-1 claude lead size=s" "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/lead/fleet.roster")"
-t lead-init-home-repo o/log "$(grep -v '^#' "$FLEETS/lead/repos.txt")"
-t lead-init-trusts-its-login lead-bot "$(bash "$CLI" policy --json | jq -r '.keys[] | select(.key == "TRUSTED_MINTERS") | .value')"
-capture lead init --repo o/log --name lead-1 --login lead-bot
-t lead-init-again-is-a-no-op 1 "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/lead/fleet.roster" | wc -l | tr -d ' ')"
-capture lead
-t lead-show-reads-the-fleets-repos 1 "$(grep -c 'reads beside it: o/a o/b$' <<<"$OUT")"
-CREW_CONFIG_DIR="$FLEETS/lead" python3 "$ROOT/fleet-floor/server/floor/store.py" init >/dev/null
-login_of lead lead-1 lead-bot
+capture planner init --repo o/log --name planner-1 --login planner-bot
+t planner-init-exits-0 0 "$RC"
+t planner-init-writes-the-member "planner-1 claude planner size=s" "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/planner/fleet.roster")"
+t planner-init-home-repo o/log "$(grep -v '^#' "$FLEETS/planner/repos.txt")"
+t planner-init-trusts-its-login planner-bot "$(bash "$CLI" policy --json | jq -r '.keys[] | select(.key == "TRUSTED_MINTERS") | .value')"
+capture planner init --repo o/log --name planner-1 --login planner-bot
+t planner-init-again-is-a-no-op 1 "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/planner/fleet.roster" | wc -l | tr -d ' ')"
+capture planner
+t planner-show-reads-the-fleets-repos 1 "$(grep -c 'reads beside it: o/a o/b$' <<<"$OUT")"
+CREW_CONFIG_DIR="$FLEETS/planner" python3 "$ROOT/fleet-floor/server/floor/store.py" init >/dev/null
+login_of planner planner-1 planner-bot
 export CREW_HOST_CONF="$CREW_HOST_STATE_DIR/host.conf"
-bash "$CLI" policy set LEAD_PLAN_HOUR=23 >/dev/null
-printf 'I 3 2026-12-04T08:00:00Z needs-triage,lead -\n' >"$STATE/board.o_a"
+bash "$CLI" policy set PLANNER_PLAN_HOUR=23 >/dev/null
+printf 'I 3 2026-12-04T08:00:00Z needs-triage,cross-repo -\n' >"$STATE/board.o_a"
 : >"$STATE/board.o_b"; printf 'I 1 2026-12-04T08:00:00Z - -\n' >"$STATE/board.o_log"
 echo running >"$STATE/b-build.state"
 mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
 printf '%s b 2 3 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
 capture tick --dry-run
-t lead-reads-every-fleets-board 1 "$(grep -c '^  lead-1: starting why=.*escalation#o/a#3' <<<"$OUT")"
-t lead-reads-its-own-repo 1 "$(grep -c '^  lead-1: starting why=.*log#o/log#1' <<<"$OUT")"
-t lead-plan-not-due-before-its-hour 0 "$(grep -c 'plan#daily' <<<"$OUT")"
-bash "$CLI" policy set LEAD_PLAN_HOUR=00 >/dev/null
+t planner-reads-every-fleets-board 1 "$(grep -c '^  planner-1: starting why=.*escalation#o/a#3' <<<"$OUT")"
+t planner-reads-its-own-repo 1 "$(grep -c '^  planner-1: starting why=.*log#o/log#1' <<<"$OUT")"
+t planner-plan-not-due-before-its-hour 0 "$(grep -c 'plan#daily' <<<"$OUT")"
+bash "$CLI" policy set PLANNER_PLAN_HOUR=00 >/dev/null
 capture tick
-t lead-plan-due-from-its-hour 1 "$(grep -c '^  lead-1: starting why=.*plan#daily' <<<"$OUT")"
-t lead-is-admitted-past-the-budget 1 "$(calls 'start lead-1')"
-t lead-plan-is-marked-once-carried "$(date +%F)" "$(cat "$FLEETS/lead/store/wake/lead-1.plan-last" 2>/dev/null)"
-: >"$STATE/calls"; echo 9 >"$STATE/lead-1.idle"
+t planner-plan-due-from-its-hour 1 "$(grep -c '^  planner-1: starting why=.*plan#daily' <<<"$OUT")"
+t planner-is-admitted-past-the-budget 1 "$(calls 'start planner-1')"
+t planner-plan-is-marked-once-carried "$(date +%F)" "$(cat "$FLEETS/planner/store/wake/planner-1.plan-last" 2>/dev/null)"
+: >"$STATE/calls"; echo 9 >"$STATE/planner-1.idle"
 printf 'I 8 2026-12-04T08:00:00Z ready,priority:p0 -\n' >"$STATE/board.o_a"
 capture tick
-t lead-is-never-stopped-for-idleness 1 "$(grep -c '^  lead-1: the lead — kept awake, idle 9' <<<"$OUT")"
-t lead-is-never-stopped 0 "$(calls 'down lead-1')"
-t lead-plan-not-twice-a-day 0 "$(grep -c 'plan#daily' <<<"$OUT")"
+t planner-is-never-stopped-for-idleness 1 "$(grep -c '^  planner-1: the planner — kept awake, idle 9' <<<"$OUT")"
+t planner-is-never-stopped 0 "$(calls 'down planner-1')"
+t planner-plan-not-twice-a-day 0 "$(grep -c 'plan#daily' <<<"$OUT")"
 unset CREW_HOST_CONF
 
-# ── the lead's duty, offline (#938) ─────────────────────────────────────────
+# ── the planner's duty, offline (#938) ─────────────────────────────────────────
 (
   DUTY_DIR="$TMP/lead-duty"; WORK_DIR="$TMP/lead-work"; mkdir -p "$DUTY_DIR" "$WORK_DIR"
-  PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME="lead-bot"
-  TIMEOUT_LEAD=60; TIMEOUT_PLAN=60
-  printf 'o/log\n' >"$REPOS_FILE"; printf 'o/a\no/b\n' >"$DUTY_DIR/lead-repos.txt"
+  PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME="planner-bot"
+  TIMEOUT_PLANNER=60; TIMEOUT_PLAN=60
+  printf 'o/log\n' >"$REPOS_FILE"; printf 'o/a\no/b\n' >"$DUTY_DIR/planner-repos.txt"
   # shellcheck source=shared/lib/common/conf.sh
   source "$ROOT/shared/lib/common/conf.sh"
   # shellcheck source=shared/lib/common/ledger.sh
@@ -345,29 +345,29 @@ unset CREW_HOST_CONF
   ensure_checkout() { return 0; }
   gh() {
     case "$*" in
-      *"-R o/a "*"--label lead"*) printf '3\t2026-12-04T08:00:00Z\tneeds the box first\n' ;;
-      *"--label lead"*) return 0 ;;
+      *"-R o/a "*"--label cross-repo"*) printf '3\t2026-12-04T08:00:00Z\tneeds the box first\n' ;;
+      *"--label cross-repo"*) return 0 ;;
       *"-R o/log "*) printf '1\t2026-12-04T09:00:00Z\tplan the resize\n' ;;
     esac
   }
   run_session() { printf 'SESSION %s %s\n' "$1" "$2" >>"$DUTY_DIR/sessions"; printf '%s' "$5" >"$DUTY_DIR/prompt.$1"; RUN_SESSION_RC=0; }
-  # shellcheck source=shared/lib/duty-lead.sh
-  source "$ROOT/shared/lib/duty-lead.sh"
-  LEAD_PLAN_HOUR=23 WAKE_REASON=escalation#o/a#3 duty_lead >/dev/null
-  t lead-duty-one-session-for-what-moved "SESSION lead o/log" "$(cat "$DUTY_DIR/sessions")"
-  t lead-duty-prompt-names-the-escalation 1 "$(grep -c '^- escalation o/a#3: needs the box first$' "$DUTY_DIR/prompt.lead")"
-  t lead-duty-prompt-names-its-own-item 1 "$(grep -c '^- home o/log#1: plan the resize$' "$DUTY_DIR/prompt.lead")"
-  t lead-duty-prompt-reads-every-repo 1 "$(grep -c 'You read these repositories, each gated by its own fleet.s triage: o/log o/a o/b' "$DUTY_DIR/prompt.lead")"
-  t lead-duty-proposes-by-default 1 "$(grep -c 'Propose before you file' "$DUTY_DIR/prompt.lead")"
-  t lead-duty-no-slot-left 0 "$(grep -c '{{' "$DUTY_DIR/prompt.lead")"
-  t lead-duty-ledgers-what-it-answered 2 "$(wc -l <"$DUTY_DIR/.seen-lead" | tr -d ' ')"
+  # shellcheck source=shared/lib/duty-planner.sh
+  source "$ROOT/shared/lib/duty-planner.sh"
+  PLANNER_PLAN_HOUR=23 WAKE_REASON=escalation#o/a#3 duty_planner >/dev/null
+  t planner-duty-one-session-for-what-moved "SESSION planner o/log" "$(cat "$DUTY_DIR/sessions")"
+  t planner-duty-prompt-names-the-escalation 1 "$(grep -c '^- escalation o/a#3: needs the box first$' "$DUTY_DIR/prompt.planner")"
+  t planner-duty-prompt-names-its-own-item 1 "$(grep -c '^- home o/log#1: plan the resize$' "$DUTY_DIR/prompt.planner")"
+  t planner-duty-prompt-reads-every-repo 1 "$(grep -c 'You read these repositories, each gated by its own fleet.s triage: o/log o/a o/b' "$DUTY_DIR/prompt.planner")"
+  t planner-duty-proposes-by-default 1 "$(grep -c 'Propose before you file' "$DUTY_DIR/prompt.planner")"
+  t planner-duty-no-slot-left 0 "$(grep -c '{{' "$DUTY_DIR/prompt.planner")"
+  t planner-duty-ledgers-what-it-answered 2 "$(wc -l <"$DUTY_DIR/.seen-planner" | tr -d ' ')"
   : >"$DUTY_DIR/sessions"
-  LEAD_PLAN_HOUR=23 WAKE_REASON=cron duty_lead >/dev/null
-  t lead-duty-nothing-moved-no-session "" "$(cat "$DUTY_DIR/sessions")"
-  LEAD_PLAN_HOUR=00 LEAD_AUTONOMY=direct WAKE_REASON=plan#daily duty_lead >/dev/null
-  t lead-duty-plan-pass "SESSION plan o/log" "$(cat "$DUTY_DIR/sessions")"
-  t lead-duty-direct-autonomy-acts 1 "$(grep -c 'Act directly on plans' "$DUTY_DIR/prompt.plan")"
-  t lead-duty-plan-stamped "$(date +%F)" "$(cat "$DUTY_DIR/.plan-last")"
+  PLANNER_PLAN_HOUR=23 WAKE_REASON=cron duty_planner >/dev/null
+  t planner-duty-nothing-moved-no-session "" "$(cat "$DUTY_DIR/sessions")"
+  PLANNER_PLAN_HOUR=00 PLANNER_AUTONOMY=direct WAKE_REASON=plan#daily duty_planner >/dev/null
+  t planner-duty-plan-pass "SESSION plan o/log" "$(cat "$DUTY_DIR/sessions")"
+  t planner-duty-direct-autonomy-acts 1 "$(grep -c 'Act directly on plans' "$DUTY_DIR/prompt.plan")"
+  t planner-duty-plan-stamped "$(date +%F)" "$(cat "$DUTY_DIR/.plan-last")"
   suite_finish >"$TMP/lead.result"
 )
 LEAD_RESULT="$(cat "$TMP/lead.result" 2>/dev/null)"

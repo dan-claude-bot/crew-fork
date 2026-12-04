@@ -741,8 +741,10 @@ CMDS=(
   "resize^<box> [--size s|m|l|xl|default] [--cpu <n>] [--memory <size>] [--disk <size>] [--restart [--force-after <hours>]] [--force] [--dry-run]^Change a member's box size: its roster line, applied stopped or at a graceful restart^cmd_resize"
   "host^[--json]^The host's CPUs, memory and pool beside what every box is allotted^cmd_host"
   "operator^list | add <name> [--generate] | rm <name>^The floor's logins, one per person: the password on stdin, stored hashed, never read back^cmd_operator"
-  "lead^[init [--repo <owner/repo>] [--agent <a>] [--name <n>] [--size s|m|l|xl] [--login <gh-login>]]^The host's lead of fleets: make its reserved fleet and member, or say where it stands^cmd_lead"
-  "policy^[--json] | set <KEY=VALUE>...^The host's policy: the memory budget and reserve, CPU ratio, shares per fleet, the lead's autonomy^cmd_policy"
+  "planner^[init [--repo <owner/repo>] [--agent <a>] [--name <n>] [--size s|m|l|xl] [--login <gh-login>]]^The host's planner of fleets: make its reserved fleet and member, or say where it stands^cmd_planner"
+  "sentinel^[--json] | init [--repo <owner/repo>] [--agent <a>] [--name <n>] [--size s|m|l|xl]^The sentinel: its instruments' open findings, or make the chair that diagnoses them; it never acts^cmd_sentinel"
+  "mechanic^[init [--repo <owner/repo>] [--agent <a>] [--name <n>] [--size s|m|l|xl]]^The mechanic: make the chair that turns a diagnosis into one named remedy, run by the host once approved^cmd_mechanic"
+  "policy^[--json] | set <KEY=VALUE>...^The host's policy: the memory budget and reserve, CPU ratio, shares per fleet, the planner's autonomy^cmd_policy"
   "down^[--force]^Drain and stop every roster box; --force skips the drain^cmd_down"
   "reset^[--cut] <box>... | --all [--force-after <hours>]^Restore boxes to their 'armed' checkpoint; --cut takes that checkpoint^cmd_reset"
   "status^[<box>]^Engine version and duty evidence, per box^cmd_status"
@@ -756,7 +758,7 @@ CMDS=(
   "login^<box> gh|agent [<kind>]^Set a member's GitHub or agent credential from stdin: write-only, never read back^cmd_login"
   "creds^list [--json] | add gh <name> | add agent <name> <agent> [<kind>] | add tg <name> | chat [<chat-id>] | rotate <entry> | rm <entry> | assign <box> <entry>[,<entry>] | unassign <box> [<entry>] | push <box> [--entries <entry>,...]^The host credential pool: set once, assigned per member, carried to every box by the system; write-only^cmd_creds"
   "engine^[set <app-id> | remove]^The engine's GitHub App: what reads the boards from the host; set takes the private key on stdin, write-only^cmd_engine"
-  "usage^[--since 24h|7d] [--by member|pool|kind]^Sessions, minutes and cost over a window, from the host's store alone^cmd_usage"
+  "usage^[--since 24h|7d] [--by member|pool|kind] | --json^Sessions, minutes and cost over a window, from the host's store alone^cmd_usage"
   "drain^<box>^Pull a box's evidence and memory into the host's store: a full probe, ingested^cmd_drain"
   "versions^^List installed host versions and mark the current and running trees^cmd_versions"
   "use^<version>^Switch the default host version; report box engines left behind^cmd_use"
@@ -1661,13 +1663,24 @@ stage_registry_examples() { # BOX
       'duty/.crew-example-notify-repos.txt'
 }
 
-# stage_lead_watch BOX — on the lead's box, the repositories it reads beside
+# stage_planner_watch BOX — on the planner's box, the repositories it reads beside
 # its own (#938): every project fleet's, as the host holds them now.
-stage_lead_watch() {
-  is_lead_fleet || return 0
-  local f rc=0
-  f="$(mktemp)"; lead_watch_repos >"$f"
-  bxput "$1" "$f" 'duty/lead-repos.txt' || rc=1
+stage_planner_watch() {
+  local f rc=0 chair
+  chair="$(sched_fleet_id)"
+  sched_is_chair "$chair" || return 0
+  f="$(mktemp)"
+  case "$chair" in
+    planner)
+      planner_watch_repos >"$f"
+      bxput "$1" "$f" 'duty/planner-repos.txt' || rc=1
+      # What each repository's work cost (#944), for the weekly digest.
+      cmd_usage --json >"$f" 2>/dev/null && bxput "$1" "$f" 'duty/spend.json' || true ;;
+    sentinel)
+      # The open findings with their evidence (#941): all the sentinel reads.
+      local -a args; mapfile -t args < <(sentinel_args)
+      sentinel_py evidence "${args[@]}" >"$f" 2>/dev/null && bxput "$1" "$f" 'duty/sentinel-evidence.json' || rc=1 ;;
+  esac
   rm -f "$f"; return "$rc"
 }
 stage_fleet_definition() { # BOX
@@ -1677,7 +1690,7 @@ stage_fleet_definition() { # BOX
     cat "$FLEET_CONF"
     printf '\n# Resolved from the selected fleet directory doctrine.conf.\n'
     cat "$DOCTRINE_CONF"
-    # The host's trusted minters (#937): the lead's login, and any the
+    # The host's trusted minters (#937): the planner's login, and any the
     # operator named in host.conf, over whatever this fleet set itself.
     local minters
     minters="$(policy_value TRUSTED_MINTERS)"
@@ -1685,9 +1698,9 @@ stage_fleet_definition() { # BOX
       printf '\n# Staged from the host policy (host.conf TRUSTED_MINTERS, #937).\n'
       printf 'TRUSTED_MINTERS="%s"\n' "$minters"
     fi
-    # The lead's autonomy and planning hour (#938), from the host's policy.
+    # The planner's autonomy and planning hour (#938), from the host's policy.
     printf '\n# Staged from the host policy (host.conf, #938).\n'
-    printf 'LEAD_AUTONOMY="%s"\nLEAD_PLAN_HOUR="%s"\n' "$(policy_value LEAD_AUTONOMY)" "$(policy_value LEAD_PLAN_HOUR)"
+    printf 'PLANNER_AUTONOMY="%s"\nPLANNER_PLAN_HOUR="%s"\nMECHANIC_AUTONOMY="%s"\n' "$(policy_value PLANNER_AUTONOMY)" "$(policy_value PLANNER_PLAN_HOUR)" "$(policy_value MECHANIC_AUTONOMY)"
   } >"$runtime_conf"
   # Resolved ONCE and held in a variable, not called inline twice. A box with a
   # selection gets a generated file (registry_seed, above), so an inline call
@@ -1703,7 +1716,7 @@ stage_fleet_definition() { # BOX
      bxput "$box_name" "$notify_seed" 'duty/.crew-seed-notify-repos.txt' &&
      stage_registry_examples "$box_name" &&
      stage_agent_profiles "$box_name" &&
-     stage_lead_watch "$box_name"; then
+     stage_planner_watch "$box_name"; then
     rm -f "$runtime_conf" "$carried_seed"
     # The panel this member now holds (#879): the floor names a member staged
     # with an older one, since the fleet's setting reaches a box only here.
@@ -2627,21 +2640,21 @@ status_duration() {
 production_registry() {
   registry_entries "$REPOS_SEED" | sort
 }
-# lead_watch_repos — every repository the host's project fleets own (#938):
-# what the lead reads beside its own. Derived at each use, so a fleet made or
+# planner_watch_repos — every repository the host's project fleets own (#938):
+# what the planner reads beside its own. Derived at each use, so a fleet made or
 # changed since is in it.
-lead_watch_repos() {
+planner_watch_repos() {
   local id dir
   while IFS=$'\t' read -r id dir; do
-    [ "$id" != "$SCHED_LEAD_FLEET" ] || continue
+    ! sched_is_chair "$id" || continue
     registry_entries "$dir/repos.txt" 2>/dev/null
   done < <(fleet_dirs) | sort -u
 }
-is_lead_fleet() { [ "$(sched_fleet_id)" = "$SCHED_LEAD_FLEET" ]; }
+is_planner_fleet() { [ "$(sched_fleet_id)" = "$SCHED_PLANNER_FLEET" ]; }
 # tick_registry — the boards this fleet's tick reads: its own, and for the
-# lead every project fleet's too.
+# planner every project fleet's too.
 tick_registry() {
-  if is_lead_fleet; then { production_registry; lead_watch_repos; } | awk 'NF && !seen[$0]++'
+  if is_planner_fleet; then { production_registry; planner_watch_repos; } | awk 'NF && !seen[$0]++'
   else production_registry; fi
 }
 # The one-repo-one-fleet sweep below still walks the FLEET-WIDE list and needs
@@ -3890,26 +3903,43 @@ cmd_host() {
   echo "(allotted is not used: incus reserves neither a VM's memory nor its disk up front, so the sums can pass the host; memory is the one that kills — a host out of it OOM-kills qemu)"
 }
 
-# crew lead — the host's lead of fleets (#938). `init` makes the reserved
-# fleet `lead` (not a project fleet: no share, no fleet cap, the scheduler's
-# reserved slot) with one member of the role `lead`, its own repository first
+# crew planner — the host's planner (#938). `init` makes the reserved
+# fleet `planner` (not a project fleet: no share, no fleet cap, the scheduler's
+# reserved slot) with one member of the role `planner`, its own repository first
 # in its repos.txt; every member mechanism then works for it as for any
 # member (hire, credentials, the floor's Cell, Messages). With no argument it
-# says where the lead stands.
-cmd_lead() {
-  local sub="${1:-}" repo="heavy-duty/log" agent=claude name=lead size=s login="" dir
-  dir="$(fleets_dir)/$SCHED_LEAD_FLEET"
+# says where the planner stands.
+cmd_planner() { chair_cmd planner "$@"; }
+
+# chair_cmd CHAIR [init …] — the host's chairs (#938, #941, #942): the planner,
+# the sentinel and the mechanic, each the one member of a reserved host-level
+# fleet named after it, with the role of the same name and its own repository
+# first in its repos.txt (heavy-duty/log by default: the chairs tell their
+# records apart by label). `init` makes the fleet and the member; with no
+# argument it says where the chair stands. Every member mechanism then works
+# for it as for any member: up, hire, credentials and the pool, its Cell.
+chair_cmd() {
+  local chair="$1" sub="${2:-}" repo="heavy-duty/log" agent=claude name="$1" size=s login="" dir
+  shift
+  dir="$(fleets_dir)/$chair"
   case "$sub" in
-    "")
-      if [ ! -f "$dir/fleet.roster" ]; then echo "lead: none on this host — crew lead init makes it"; return 0; fi
-      echo "lead: fleet $SCHED_LEAD_FLEET ($dir)"
-      echo "  home: $(registry_entries "$dir/repos.txt" | head -1)"
-      echo "  member: $(awk '!/^[[:space:]]*(#|$)/ {print; exit}' "$dir/fleet.roster")"
-      echo "  reads beside it: $(CONFIG_DIR="$dir" lead_watch_repos | paste -sd' ' -)"
-      echo "  autonomy: $(policy_value LEAD_AUTONOMY) · daily plan at $(policy_value LEAD_PLAN_HOUR):00 · trusted minters: $(policy_value TRUSTED_MINTERS)"
+    ""|--json)
+      [ "$chair" != sentinel ] || [ "$sub" != --json ] || { sentinel_py list --state "$HOST_STATE_DIR" --json; return 0; }
+      if [ ! -f "$dir/fleet.roster" ]; then echo "$chair: none on this host — crew $chair init makes it"; else
+        echo "$chair: fleet $chair ($dir)"
+        echo "  home: $(registry_entries "$dir/repos.txt" | head -1)"
+        echo "  member: $(awk '!/^[[:space:]]*(#|$)/ {print; exit}' "$dir/fleet.roster")"
+      fi
+      case "$chair" in
+        planner)
+          [ ! -f "$dir/fleet.roster" ] || echo "  reads beside it: $(CONFIG_DIR="$dir" planner_watch_repos | paste -sd' ' -)"
+          echo "  autonomy: $(policy_value PLANNER_AUTONOMY) · daily plan at $(policy_value PLANNER_PLAN_HOUR):00 · trusted minters: $(policy_value TRUSTED_MINTERS)" ;;
+        sentinel) sentinel_py list --state "$HOST_STATE_DIR" ;;
+        mechanic) echo "  autonomy: $(policy_value MECHANIC_AUTONOMY)" ;;
+      esac
       return 0 ;;
     init) shift ;;
-    *) usage_error "unknown argument '$sub' (usage: $(synopsis_of lead))" ;;
+    *) usage_error "unknown argument '$sub' (usage: $(synopsis_of "$chair"))" ;;
   esac
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -3918,35 +3948,43 @@ cmd_lead() {
       --name) need_value "$@"; name="$2"; shift 2 ;;
       --size) need_value "$@"; size="$2"; shift 2 ;;
       --login) need_value "$@"; login="$2"; shift 2 ;;
-      *) usage_error "unknown argument '$1' (usage: $(synopsis_of lead))" ;;
+      *) usage_error "unknown argument '$1' (usage: $(synopsis_of "$chair"))" ;;
     esac
   done
   [[ "$repo" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$ ]] || usage_error "--repo is owner/repo, not '$repo'"
   case "$size" in s|m|l|xl) ;; *) usage_error "--size is s, m, l or xl" ;; esac
-  validate_profiles "$agent" lead
+  validate_profiles "$agent" "$chair"
   if [ ! -f "$dir/fleet.roster" ]; then
-    CREW_FLEET_WALK=1 "$CREW_ROOT/cli/crew" init --fleet "$SCHED_LEAD_FLEET" || die "could not make the lead's fleet"
+    CREW_FLEET_WALK=1 "$CREW_ROOT/cli/crew" init --fleet "$chair" || die "could not make the $chair's fleet"
   fi
   if awk -v n="$name" '!/^[[:space:]]*(#|$)/ && $1 == n {f=1} END {exit !f}' "$dir/fleet.roster"; then
-    echo "lead: $name is already on the lead's roster"
+    echo "$chair: $name is already on the $chair's roster"
   else
-    printf '%s %s lead size=%s
-' "$name" "$agent" "$size" >>"$dir/fleet.roster"
-    echo "lead: $name ($agent, size $size) on the lead's roster"
+    printf '%s %s %s size=%s\n' "$name" "$agent" "$chair" "$size" >>"$dir/fleet.roster"
+    echo "$chair: $name ($agent, size $size) on the $chair's roster"
   fi
-  printf '# The lead'"'"'s own repository (#938): its plans, proposals and decision records.
-%s
-' "$repo" >"$dir/repos.txt"
-  echo "lead: its home is $repo; it reads every project fleet's repositories beside it"
-  if [ -n "$login" ]; then
-    local cur
-    cur="$(policy_value TRUSTED_MINTERS)"
-    case ",$cur," in *",$login,"*) ;; *) policy_set "TRUSTED_MINTERS=${cur:+$cur,}$login" && echo "lead: $login is a trusted minter for every fleet's triage" ;; esac
-  else
-    echo "lead: once its GitHub login is known, crew lead init --login <it> (or Host → Policy, TRUSTED_MINTERS) so every triage treats its issues as its own"
+  printf '# The %s'"'"'s own repository (#934): its records, by label.\n%s\n' "$chair" "$repo" >"$dir/repos.txt"
+  echo "$chair: its home is $repo"
+  if [ "$chair" = planner ]; then
+    echo "planner: it reads every project fleet's repositories beside it"
+    if [ -n "$login" ]; then
+      local cur
+      cur="$(policy_value TRUSTED_MINTERS)"
+      case ",$cur," in *",$login,"*) ;; *) policy_set "TRUSTED_MINTERS=${cur:+$cur,}$login" && echo "planner: $login is a trusted minter for every fleet's triage" ;; esac
+    else
+      echo "planner: once its GitHub login is known, crew planner init --login <it> (or Host → Policy, TRUSTED_MINTERS) so every triage treats its issues as its own"
+    fi
   fi
-  echo "next: crew --fleet $SCHED_LEAD_FLEET up $name, then its credentials (crew --fleet $SCHED_LEAD_FLEET creds assign $name …); its login needs issue write on every repository, nothing more"
+  echo "next: crew --fleet $chair up $name, then its credentials (crew --fleet $chair creds assign $name …); its login needs issue write on $repo$([ "$chair" = planner ] && echo " and every project repository"), nothing more"
 }
+
+# The walk's host section: the host pass, then the sentinel over what it left.
+sched_then_sentinel() { sched_host_pass "$@"; sentinel_pass "${2:-0}"; remedy_pass "${2:-0}"; }
+
+# crew sentinel — the sentinel chair (#941): its open findings, or init.
+cmd_sentinel() { command -v python3 >/dev/null 2>&1 || die "python3 is required for 'crew sentinel'"; chair_cmd sentinel "$@"; }
+# crew mechanic — the mechanic chair (#942).
+cmd_mechanic() { chair_cmd mechanic "$@"; }
 
 # crew policy — the host's policy (#935): show it, or set keys in host.conf.
 # The floor's Host → Policy runs exactly `crew policy set …`.
@@ -5102,9 +5140,10 @@ memory_held_of() {
 }
 
 cmd_usage() {
-  local since="24h" by="member"
+  local since="24h" by="member" json=0
   while [ $# -gt 0 ]; do
     case "$1" in
+      --json) json=1; shift ;;
       --since) need_value "$@"; since="$2"; shift 2 ;;
       --by)    need_value "$@"; by="$2";    shift 2 ;;
       -h|--help) show_help usage; return 0 ;;
@@ -5115,6 +5154,18 @@ cmd_usage() {
   case "$by" in member|pool|kind) ;; *) usage_error "crew usage: --by must be member, pool or kind" ;; esac
   command -v python3 >/dev/null 2>&1 \
     || die "python3 is required for 'crew usage' (stdlib only, nothing to install)"
+  # --json (#944): the whole host — every fleet's store — in one answer, 24 h
+  # and 7 d, by fleet, member, kind and account, with each account's limit
+  # history and the sessions that died at launch. The floor and the sentinel
+  # read this; --since and --by shape the table only.
+  if [ "$json" -eq 1 ]; then
+    local -a stores=() ; local id dir
+    while IFS=$'\t' read -r id dir; do
+      [ -n "$dir" ] && [ -f "$dir/store/fleet.sqlite" ] && stores+=(--store "$id=$dir/store/fleet.sqlite")
+    done < <(sched_fleets)
+    store_py spend "${stores[@]}"
+    return 0
+  fi
   # The store alone, deliberately: no `need_box`, no exec. A fleet that is
   # entirely off still has a bill.
   [ -f "$(store_file)" ] \
@@ -5521,8 +5572,8 @@ tick_run() { # DRY_RUN
   # host's memory is one pool however many fleets share it (#814).
   local run="${CREW_SCHED_RUN:-}" own_run=0 order=0 candidates=0 fleet_id fidx cls prio ccpu cmem legacy
   fleet_id="$(sched_fleet_id)"; fidx="$(sched_fleet_index "$fleet_id")"
-  local lead_home=""
-  [ "$fleet_id" != "$SCHED_LEAD_FLEET" ] || lead_home="$(production_registry | head -1)"
+  local planner_home=""
+  [ "$fleet_id" != "$SCHED_PLANNER_FLEET" ] || planner_home="$(production_registry | head -1)"
   if [ -z "$run" ]; then
     run="$(sched_run_new)" || die "cannot create the host scheduler's run under $(sched_dir)"
     own_run=1
@@ -5581,11 +5632,14 @@ tick_run() { # DRY_RUN
     for repo in "${!ROWS[@]}"; do
       prev="$(cat "$(tick_digest_file "$name" "$repo")" 2>/dev/null || true)"
       [ "${DIGEST[$repo]}" != "$prev" ] || continue
-      reasons="$reasons$(WAKE_LEAD_HOME="$lead_home" wake_reasons "$roles" "$login" "$repo" "${ROWS[$repo]}")"$'\n'
+      reasons="$reasons$(WAKE_PLANNER_HOME="$planner_home" wake_reasons "$roles" "$login" "$repo" "${ROWS[$repo]}")"$'\n'
     done
-    # The lead's daily planning pass (#938), by the host's clock: due once a
-    # day from LEAD_PLAN_HOUR until a wake carries it.
-    case " $roles " in *" lead "*) ! lead_plan_due "$name" || reasons="$reasons"$'plan#daily -\n' ;; esac
+    # The planner's daily planning pass (#938), by the host's clock: due once a
+    # day from PLANNER_PLAN_HOUR until a wake carries it.
+    case " $roles " in *" planner "*) ! planner_plan_due "$name" || reasons="$reasons"$'plan#daily -\n' ;; esac
+    # The sentinel (#941): every finding its instruments hold open, by when it
+    # opened; its .seen-sentinel ledger vetoes one it has diagnosed.
+    case " $roles " in *" sentinel "*) reasons="$reasons$(sentinel_py list --state "$HOST_STATE_DIR" --json 2>/dev/null | jq -r '.[] | "finding#\(.id) \(.since)"' 2>/dev/null)"$'\n' ;; esac
     # A member whose memory the store holds (a reset's write-back failed,
     # #763 round 7) is said every tick, and a STOPPED one's stored waits and
     # due cuts are not read: they are frozen at the restore, and a past-due
@@ -5664,7 +5718,7 @@ tick_run() { # DRY_RUN
           echo "  $name: woke (running) why=$why"
           [ "$dry" -eq 1 ] || { tick_restage "$name" || true; tick_wake "$name" "$why"; tick_woken_record "$name" "$surviving" "$idle" "$login"
             sched_awake_note "$name" "$fleet_id" "$(sched_why_class "$why")" "$(tick_member_prio "$surviving")" "$why"
-            printf '%s\n' "$name" >>"$run/woke"; lead_plan_mark "$name" "$why"; }
+            printf '%s\n' "$name" >>"$run/woke"; planner_plan_mark "$name" "$why"; }
           woke=$((woke + 1)) ;;
         stopped)
           # A candidate (#935): ranked by the host pass with every fleet's,
@@ -5688,10 +5742,10 @@ tick_run() { # DRY_RUN
       esac
     else
       if [ "$state" = running ]; then
-        if [ "$fleet_id" = "$SCHED_LEAD_FLEET" ]; then
-          # The lead's box keeps its slot (#938): awake, buying sessions only
-          # on reasons, never stopped for idleness.
-          echo "  $name: the lead — kept awake, idle $idle"
+        if sched_is_chair "$fleet_id"; then
+          # A chair's box keeps its slot (#938, #941, #942): awake, buying
+          # sessions only on reasons, never stopped for idleness.
+          echo "  $name: the $fleet_id — kept awake, idle $idle"
         elif [ "$idle" -ge "$IDLE_TICKS_BEFORE_STOP" ]; then
           if [ "$blind" -eq 1 ]; then
             echo "  $name: idle $idle ticks, but a board was unreadable this tick — not stopped on a blind tick"
@@ -5742,6 +5796,8 @@ tick_run() { # DRY_RUN
     sched_host_pass "$run" "$dry"
     rm -rf -- "$run"
     started=$SCHED_STARTED; held=$((held + SCHED_HELD)); running=$((running + SCHED_STARTED))
+    sentinel_pass "$dry"
+    remedy_pass "$dry"
   fi
   echo "tick: started $started, woke $woke, held $held, stopped $stopped, vetoed $vetoed, nothing-for $quiet; running $running of $FLEET_MAX_RUNNING"
   return 0
@@ -5761,16 +5817,16 @@ tick_member_prio() {
   echo "${best:-2}"
 }
 
-# lead_plan_due NAME — the lead's daily pass is owed: the host's hour has
-# reached LEAD_PLAN_HOUR and no wake carried plan#daily today (#938).
-lead_plan_due() {
+# planner_plan_due NAME — the planner's daily pass is owed: the host's hour has
+# reached PLANNER_PLAN_HOUR and no wake carried plan#daily today (#938).
+planner_plan_due() {
   local f hour
   f="$(TICK_DIGEST_DIR)/$1.plan-last"
   [ "$(cat "$f" 2>/dev/null)" != "$(date +%F)" ] || return 1
   hour="$(date +%H)"
-  [ "$((10#$hour))" -ge "$((10#$(policy_value LEAD_PLAN_HOUR)))" ]
+  [ "$((10#$hour))" -ge "$((10#$(policy_value PLANNER_PLAN_HOUR)))" ]
 }
-lead_plan_mark() { # NAME WHY
+planner_plan_mark() { # NAME WHY
   case ",$2," in *",plan#daily,"*) date +%F >"$(TICK_DIGEST_DIR)/$1.plan-last" ;; esac
 }
 
@@ -5812,7 +5868,7 @@ tick_admit() {
   # Its fleet definition as the host holds it now (#886).
   tick_restage "$name" || true
   tick_wake "$name" "$why"
-  lead_plan_mark "$name" "$why"
+  planner_plan_mark "$name" "$why"
   sed -n 's/^woken //p' "$p" | tick_woken_commit "$name"
   local f v
   while read -r f v; do [ -n "$f" ] && printf '%s\n' "$v" >"$f"; done < <(sed -n 's/^digest //p' "$p")
@@ -5867,7 +5923,7 @@ cmd_engine() {
 }
 
 cmd_tick() {
-  local dry=0 admit="" evict=""
+  local dry=0 admit="" evict="" restage="" hold=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --dry-run) dry=1; shift ;;
@@ -5875,9 +5931,27 @@ cmd_tick() {
       --admit|--evict)
         [ "${CREW_SCHED_INTERNAL:-}" = 1 ] || usage_error "$1 is the host scheduler's, not a command (usage: $(synopsis_of tick))"
         need_value "$@"; if [ "$1" = --admit ]; then admit="$2"; else evict="$2"; fi; shift 2 ;;
+      # The mechanic's remedies, run by the host (#942): never typed.
+      --restage)
+        [ "${CREW_SCHED_INTERNAL:-}" = 1 ] || usage_error "--restage is the host's, not a command"
+        need_value "$@"; restage="$2"; shift 2 ;;
+      --hold)
+        [ "${CREW_SCHED_INTERNAL:-}" = 1 ] || usage_error "--hold is the host's, not a command"
+        [ "$#" -ge 4 ] || usage_error "--hold BOX LANE EPOCH"; hold="$2 $3 $4"; shift 4 ;;
       *) usage_error "unknown argument '$1' (usage: $(synopsis_of tick))" ;;
     esac
   done
+  if [ -n "$restage" ]; then need_box; tick_restage "$restage" && echo "  $restage: re-staged"; return $?; fi
+  if [ -n "$hold" ]; then
+    need_box
+    local hb hl he
+    read -r hb hl he <<<"$hold"
+    # The lane's breaker state (breaker.sh's eight fields), tripped until HE:
+    # the gate skips it, the probe never asked, until then (#939's hold).
+    bxn "$hb" "mkdir -p ~/duty && printf '1\ttripped\thost-hold\tno\t0\t0\t%s\n' '$he' > ~/duty/.session-terminal.$hl" \
+      && echo "  $hb: $hl held until $(date -u -d "@$he" +%Y-%m-%dT%H:%MZ)"
+    return $?
+  fi
   if [ -n "$admit" ] || [ -n "$evict" ]; then
     need_box
     command -v python3 >/dev/null 2>&1 || die "python3 is required for 'crew tick' (the store)"
@@ -7611,7 +7685,7 @@ fleet_walk() { # VERB ARGS...
   if [ -n "$run" ]; then
     echo "== host"
     rc=0
-    host_job tick-host sched_host_pass "$run" "$dry" || rc=$?
+    host_job tick-host sched_then_sentinel "$run" "$dry" || rc=$?
     rm -rf -- "$run"
     case "$rc" in 0) worst=0 ;; "$EXIT_NOTHING_TO_DO") : ;; *) worst="$rc" ;; esac
   fi
@@ -7645,7 +7719,7 @@ fi
 # and the rest read nothing fleet-wide.
 if [ -n "$FLEET_AUTO_MANY" ]; then
   case "$cmd" in
-    floor|operator|policy|lead|help|profiles|versions|use|uninstall|init|service) : ;;
+    floor|operator|policy|planner|sentinel|mechanic|help|profiles|versions|use|uninstall|init|service) : ;;
     *) usage_error "$FLEET_AUTO_MANY fleets on this host ($(fleet_dirs | cut -f1 | paste -sd' ' -)): name one with --fleet <id>" ;;
   esac
 fi

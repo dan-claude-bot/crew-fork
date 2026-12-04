@@ -197,18 +197,18 @@ if want workspaces; then
   R="$(post POST /api/policy '{"set":{"HOST_CPU_RATIO_PCT":"lots"}}')"
   t "workspaces: the floor's policy refuses a value its key does not take" 400 "$(codeof <<<"$R")"
   "$CREW" policy set HOST_AGING_TICKS=6 >/dev/null 2>&1
-  # The lead (#938): made by the CLI, reading every project fleet's repository.
-  if "$CREW" lead init --repo "$(registry_entries_first "$DEF/repos.txt")" --name crew-drill-lead >"$TMP/lead.out" 2>&1; then
-    ok "workspaces: crew lead init makes the host's lead (#938)"
+  # The planner (#938): made by the CLI, reading every project fleet's repository.
+  if "$CREW" planner init --repo "$(registry_entries_first "$DEF/repos.txt")" --name crew-drill-planner >"$TMP/planner.out" 2>&1; then
+    ok "workspaces: crew planner init makes the host's planner (#938)"
   else
-    fail "workspaces: crew lead init makes the host's lead (#938)" "$(tail -2 "$TMP/lead.out")"
+    fail "workspaces: crew planner init makes the host's planner (#938)" "$(tail -2 "$TMP/planner.out")"
   fi
-  t "workspaces: ...a fleet apart, listed as the lead" 1 \
-    "$(api GET /api/fleets | bodyof | jf "sum(1 for f in d['fleets'] if f['id'] == 'lead' and f.get('lead'))")"
+  t "workspaces: ...a fleet apart, listed as the planner" 1 \
+    "$(api GET /api/fleets | bodyof | jf "sum(1 for f in d['fleets'] if f['id'] == 'planner' and f.get('planner'))")"
   t "workspaces: ...that reads the round's repositories beside its own" 1 \
-    "$("$CREW" lead | grep -c "reads beside it: .*$(registry_entries_first "$DEF/repos.txt")")"
-  t "workspaces: ...and the floor's dock finds it" "True" "$(api GET /api/lead | bodyof | jf "d.get('present')")"
-  rm -rf -- "$FLEETS/lead"
+    "$("$CREW" planner | grep -c "reads beside it: .*$(registry_entries_first "$DEF/repos.txt")")"
+  t "workspaces: ...and the floor's dock finds it" "True" "$(api GET /api/planner | bodyof | jf "d.get('present')")"
+  rm -rf -- "$FLEETS/planner"
   # The floor is the HUD (#930), and a member's Messages tab reads a reply back:
   # a message from the floor runs one session of the box's own CLI, the poll
   # reports that session ended (matched by the log the message named), and the

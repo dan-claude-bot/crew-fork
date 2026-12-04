@@ -25,11 +25,15 @@
 #   HOST_AGING_TICKS          6      held ticks per priority step gained
 #   HOST_MIN_STAY_TICKS       2      a started box is not stopped for room sooner
 #   HOST_LIMITED_RETRY_S      3600   a LIMITED login with no known reset is tried this often
-#   LEAD_AUTONOMY             propose  the lead proposes (propose) or acts (direct)
-#   LEAD_PLAN_HOUR            06     the lead's daily planning pass, host time
+#   PLANNER_AUTONOMY             propose  the planner proposes (propose) or acts (direct)
+#   PLANNER_PLAN_HOUR            06     the planner's daily planning pass, host time
 #   TRUSTED_MINTERS           (none) logins every fleet's triage treats as its own
+#   MECHANIC_AUTONOMY         propose  the mechanic's remedies wait for approval (propose)
+#                                     or the host runs ring-1 actions at once (ring1)
+#   FLEET_DAILY_TOKENS        (none) "<fleet>=<tokens> …": a fleet past it in 24 h has
+#                                     its candidates held, but attention (off by default)
 
-POLICY_KEYS="HOST_MEMORY_RESERVE HOST_MEMORY_RESERVE_PCT HOST_CPU_RATIO_PCT HOST_DISK_RESERVE HOST_MAX_RUNNING HOST_SHARES HOST_AGING_TICKS HOST_MIN_STAY_TICKS HOST_LIMITED_RETRY_S LEAD_AUTONOMY LEAD_PLAN_HOUR TRUSTED_MINTERS"
+POLICY_KEYS="HOST_MEMORY_RESERVE HOST_MEMORY_RESERVE_PCT HOST_CPU_RATIO_PCT HOST_DISK_RESERVE HOST_MAX_RUNNING HOST_SHARES HOST_AGING_TICKS HOST_MIN_STAY_TICKS HOST_LIMITED_RETRY_S PLANNER_AUTONOMY PLANNER_PLAN_HOUR TRUSTED_MINTERS MECHANIC_AUTONOMY FLEET_DAILY_TOKENS"
 
 policy_file() {
   if [ -n "${CREW_HOST_CONF:-}" ]; then printf '%s\n' "$CREW_HOST_CONF"
@@ -46,8 +50,9 @@ policy_default() {
     HOST_AGING_TICKS) echo 6 ;;
     HOST_MIN_STAY_TICKS) echo 2 ;;
     HOST_LIMITED_RETRY_S) echo 3600 ;;
-    LEAD_AUTONOMY) echo propose ;;
-    LEAD_PLAN_HOUR) echo 06 ;;
+    PLANNER_AUTONOMY) echo propose ;;
+    MECHANIC_AUTONOMY) echo propose ;;
+    PLANNER_PLAN_HOUR) echo 06 ;;
     *) echo "" ;;
   esac
 }
@@ -65,8 +70,14 @@ policy_valid() {
     HOST_MAX_RUNNING) [ -z "$v" ] || [[ "$v" =~ ^[1-9][0-9]{0,3}$ ]] ;;
     HOST_AGING_TICKS|HOST_MIN_STAY_TICKS) [[ "$v" =~ ^[0-9]{1,4}$ ]] ;;
     HOST_LIMITED_RETRY_S) [[ "$v" =~ ^[1-9][0-9]{2,6}$ ]] ;;
-    LEAD_AUTONOMY) [ "$v" = propose ] || [ "$v" = direct ] ;;
-    LEAD_PLAN_HOUR) [[ "$v" =~ ^([01][0-9]|2[0-3])$ ]] ;;
+    PLANNER_AUTONOMY) [ "$v" = propose ] || [ "$v" = direct ] ;;
+    MECHANIC_AUTONOMY) [ "$v" = propose ] || [ "$v" = ring1 ] ;;
+    FLEET_DAILY_TOKENS)
+      [ -n "$v" ] || return 0
+      for pair in $v; do
+        [[ "$pair" =~ ^[a-z0-9][a-z0-9-]{0,39}=[1-9][0-9]{0,11}$ ]] || return 1
+      done ;;
+    PLANNER_PLAN_HOUR) [[ "$v" =~ ^([01][0-9]|2[0-3])$ ]] ;;
     TRUSTED_MINTERS) [ -z "$v" ] || [[ "$v" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?(,[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?)*$ ]] ;;
     HOST_SHARES)
       [ -n "$v" ] || return 0
@@ -138,8 +149,10 @@ policy_hint() {
     HOST_MAX_RUNNING) echo "empty, or a whole number" ;;
     HOST_AGING_TICKS|HOST_MIN_STAY_TICKS) echo "a whole number of ticks" ;;
     HOST_LIMITED_RETRY_S) echo "seconds, 100 or more" ;;
-    LEAD_AUTONOMY) echo "propose or direct" ;;
-    LEAD_PLAN_HOUR) echo "00 to 23" ;;
+    PLANNER_AUTONOMY) echo "propose or direct" ;;
+    MECHANIC_AUTONOMY) echo "propose or ring1" ;;
+    FLEET_DAILY_TOKENS) echo "'<fleet>=<tokens> …', empty for none" ;;
+    PLANNER_PLAN_HOUR) echo "00 to 23" ;;
     TRUSTED_MINTERS) echo "GitHub logins, comma-separated" ;;
     HOST_SHARES) echo "'<fleet>=<weight> …', weights 1 to 999" ;;
   esac
@@ -208,4 +221,12 @@ policy_show() {
     esac
   done
   echo "budget: memory $(size_human "$mb") for awake boxes (of $(size_human "$(host_mem_bytes total)")) · cpu $cb (of $(host_cpus))"
+}
+
+# policy_daily_tokens FLEET — the fleet's daily token ceiling, or nothing.
+policy_daily_tokens() {
+  local pair
+  for pair in $(policy_value FLEET_DAILY_TOKENS); do
+    [ "${pair%%=*}" != "$1" ] || { echo "${pair#*=}"; return 0; }
+  done
 }

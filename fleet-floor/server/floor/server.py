@@ -111,17 +111,39 @@ class Handler(BaseHTTPRequestHandler):
         """The host's policy and the scheduler's queue (#935): host-wide,
         like the engine — one host.conf whatever fleet the page is on."""
         path = urlparse(self.path).path
-        if path in ("/api/lead", "/api/lead/approve"):
-            # The host's lead (#938): host-wide, like the policy.
-            from floor import lead as host_lead
-            if method == "GET" and path == "/api/lead":
-                self.send_json(200, host_lead.snapshot(fresh="fresh=1" in urlparse(self.path).query.split("&")))
+        if path in ("/api/queue", "/api/queue/approve", "/api/queue/dismiss", "/api/spend", "/api/sentinel"):
+            # Needs you, spend and the sentinel (#941, #943, #944): host-wide.
+            from floor import queue as host_queue
+            if method == "GET":
+                body = {"/api/queue": host_queue.snapshot, "/api/spend": host_queue.spend,
+                        "/api/sentinel": host_queue.sentinel}.get(path)
+                if body is None:
+                    self.send_bytes(405, "text/plain; charset=utf-8", b"method not allowed\n")
+                else:
+                    self.send_json(200, body())
                 return True
-            if method == "POST" and path == "/api/lead/approve":
+            req = self.read_json_body()
+            if req is None:
+                return True
+            if path == "/api/queue/approve":
+                status, result = host_queue.approve(str(req.get("source", "")), req.get("ref"), self.actor())
+            elif path == "/api/queue/dismiss":
+                status, result = host_queue.dismiss(str(req.get("ref", "")), self.actor())
+            else:
+                status, result = 405, {"ok": False, "error": "method not allowed"}
+            self.send_json(status, result)
+            return True
+        if path in ("/api/planner", "/api/planner/approve"):
+            # The host's planner (#938): host-wide, like the policy.
+            from floor import planner as host_planner
+            if method == "GET" and path == "/api/planner":
+                self.send_json(200, host_planner.snapshot(fresh="fresh=1" in urlparse(self.path).query.split("&")))
+                return True
+            if method == "POST" and path == "/api/planner/approve":
                 body = self.read_json_body()
                 if body is None:
                     return True
-                status, result = host_lead.approve(body.get("number"), self.actor())
+                status, result = host_planner.approve(body.get("number"), self.actor())
                 self.send_json(status, result)
                 return True
             self.send_bytes(405, "text/plain; charset=utf-8", b"method not allowed\n")
