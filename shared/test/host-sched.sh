@@ -22,6 +22,7 @@ mkdir -p "$XDG_CONFIG_HOME"
 
 # ── the pure rules ─────────────────────────────────────────────────────────
 (
+  PASS=0 FAIL=0   # this subshell's own count; the parent adds it once
   HOST_STATE_DIR="$TMP/pure"; SERVICE_ON=0; CREW_DATA_DIR="$TMP/pure-data"
   export CREW_HOST_CONF="$TMP/pure/host.conf"
   mkdir -p "$HOST_STATE_DIR"
@@ -164,6 +165,7 @@ case "$cmd" in
       *'echo "::logstart"'*) echo "drain $name" >>"$HS_STATE/calls"; printf '::engine 9.9.9\n::now 2026-12-04T10:00:00Z\n::logstart\n::logend\n' ;;
       *'.wake-reason'*) echo "wake $name" >>"$HS_STATE/calls" ;;
       *'.idle-ticks'*) cat "$HS_STATE/$name.idle" 2>/dev/null || echo 0 ;;
+      *'.session-terminal.'*) echo "hold $name $(printf '%s' "$script" | grep -o "'[0-9]*' > ~/duty/.session-terminal\.[a-z-]*" | tr -d "'")" >>"$HS_STATE/calls" ;;
       *) exit 1 ;;
     esac ;;
   *) exit 0 ;;
@@ -174,6 +176,11 @@ cat >"$SHIM/gh" <<'EOF'
 #!/usr/bin/env bash
 repo=""; prev=""; for a in "$@"; do [ "$prev" = -R ] && repo="$a"; prev="$a"; done
 f="$HS_STATE/board.$(printf '%s' "$repo" | tr '/' '_')"
+case "$*" in
+  *"issue list -R o/mech"*"--label remedied"*) printf '%s\n' "${HS_REMEDY_ROWS:-}"; exit 0 ;;
+  "api repos/o/mech/issues/"*"/comments"*"--jq"*) printf '%s\n' "diagnosis follows" "${HS_REMEDY_ACTION:-}"; exit 0 ;;
+  "api -X POST repos/o/mech/"*|"api -X PATCH repos/o/mech/"*) echo "gh $*" >>"$HS_STATE/ghwrites"; exit 0 ;;
+esac
 case "$1 $2" in
   "auth status") exit 0 ;;
   "issue list") grep '^I ' "$f" 2>/dev/null; exit 0 ;;
@@ -331,8 +338,151 @@ t planner-is-never-stopped 0 "$(calls 'down planner-1')"
 t planner-plan-not-twice-a-day 0 "$(grep -c 'plan#daily' <<<"$OUT")"
 unset CREW_HOST_CONF
 
+# (7) The sentinel's instruments (#941): six sessions dying at launch on
+# a-build, one alert on opening, none on the next tick, one on clearing.
+reset_world
+cat >"$TMP/alert.sh" <<'ALERT'
+#!/usr/bin/env bash
+cat >>"$HS_STATE/alerts"
+ALERT
+chmod +x "$TMP/alert.sh"
+printf 'FLEET_FLOOR_ALERT_CHANNEL="%s"\n' "$TMP/alert.sh" >>"$FLEETS/a/fleet.conf"
+: >"$STATE/board.o_a"; : >"$STATE/board.o_b"; : >"$STATE/board.o_log"
+python3 - "$FLEETS/a/store/fleet.sqlite" <<'PY'
+import sqlite3, sys, base64, datetime
+c = sqlite3.connect(sys.argv[1])
+banner = base64.b64encode("You've hit your weekly limit · resets 1pm (UTC)".encode()).decode()
+now = datetime.datetime.now(datetime.timezone.utc)
+for i in range(6):
+    t = (now - datetime.timedelta(minutes=10 * i)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    c.execute("INSERT INTO sessions(box, ts_end, kind, key, rc, dur_s, outcome, reply_tail, input_tokens, output_tokens, pool) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+              ("a-build", t, "build", "o/a#%d" % i, 1, 2, "TERMINAL", banner, 0, 0, "agent--max-claude"))
+c.commit()
+PY
+capture tick
+t sentinel-opens-dying-at-launch 1 "$(grep -c '^  sentinel: OPENED critical dying-at-launch:a-build/build — 6 build sessions on a-build ended at launch' <<<"$OUT")"
+t sentinel-alerts-once-on-opening 1 "$(grep -c 'dying-at-launch:a-build/build' "$STATE/alerts" 2>/dev/null)"
+capture sentinel --json
+t sentinel-lists-the-finding 1 "$(jq '[.[] | select(.id == "dying-at-launch:a-build/build" and .needs_human)] | length' <<<"$OUT")"
+capture tick
+t sentinel-does-not-re-alert-a-standing-finding 1 "$(grep -c 'dying-at-launch:a-build/build' "$STATE/alerts" 2>/dev/null)"
+python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('DELETE FROM sessions'); c.commit()" "$FLEETS/a/store/fleet.sqlite"
+capture tick
+t sentinel-clears-and-says-so 1 "$(grep -c '^  sentinel: cleared dying-at-launch:a-build/build' <<<"$OUT")"
+t sentinel-alerts-once-on-clearing 1 "$(grep -c '^✅ .*cleared .*dying-at-launch:a-build/build' "$STATE/alerts" 2>/dev/null)"
+# A candidate held by its fleet's cap for 30 passes: held-long.
+login_of b b-rev b-rev-bot
+echo running >"$STATE/b-build.state"; echo 'FLEET_MAX_RUNNING=1' >>"$FLEETS/b/fleet.conf"
+printf 'P 31 2026-12-04T08:00:00Z someone 0 b-rev-bot ok ok - -\n' >"$STATE/board.o_b"
+mkdir -p "$CREW_HOST_STATE_DIR/sched/held"; echo 30 >"$CREW_HOST_STATE_DIR/sched/held/b-rev"
+capture tick
+t sentinel-flags-held-long 1 "$(grep -c 'OPENED warn held-long:b-rev' <<<"$OUT")"
+sed -i '/^FLEET_MAX_RUNNING=1$/d' "$FLEETS/b/fleet.conf"
+sed -i '/FLEET_FLOOR_ALERT_CHANNEL/d' "$FLEETS/a/fleet.conf"
+
+# (8) Spend (#944): crew usage --json reads every fleet; a daily ceiling
+# holds a fleet's new work and never its attention. A roomy host, so memory
+# holds nothing here.
+reset_world
+export CREW_HOST_MEM_BYTES=$((64 * 1024 ** 3))
+python3 - "$FLEETS/b/store/fleet.sqlite" <<'PY'
+import sqlite3, sys, datetime
+c = sqlite3.connect(sys.argv[1])
+t = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+c.execute("INSERT INTO sessions(box, ts_end, kind, key, rc, dur_s, outcome, input_tokens, output_tokens, model, pool) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+          ("b-build", t, "build", "o/b#1", 0, 600, "ok", 4000, 1000, "claude-haiku-5-5", "agent--max-1"))
+c.commit()
+PY
+capture --fleet a usage --json
+t usage-json-reads-every-fleet 5000 "$(jq '.by_fleet[] | select(.fleet == "b") | .["24h"].tokens' <<<"$OUT")"
+t usage-json-prices-the-claude-5-family 1 "$(jq '[.by_fleet[] | select(.fleet == "b") | .["24h"] | select(.unpriced == 0 and .cost_usd > 0)] | length' <<<"$OUT")"
+t usage-json-names-the-account 1 "$(jq '[.by_account[] | select(.account == "agent--max-1")] | length' <<<"$OUT")"
+bash "$CLI" policy set "FLEET_DAILY_TOKENS=b=1000" >/dev/null
+printf 'I 9 2026-12-04T08:00:00Z ready,priority:p0 -\n' >"$STATE/board.o_b"; : >"$STATE/board.o_a"
+capture tick --dry-run
+t ceiling-holds-the-fleets-new-work 1 "$(grep -c '^  b-build: held — spend: fleet b used 5000 of its 1000 daily tokens' <<<"$OUT")"
+login_of b b-rev b-rev-bot
+printf 'I 9 2026-12-04T08:00:00Z ready,priority:p0 -\nI 10 2026-12-04T08:00:00Z attention,ready b-bot\n' >"$STATE/board.o_b"
+capture tick --dry-run
+t ceiling-never-holds-attention 1 "$(grep -c '^  b-build: starting why=.*attention#o/b#10' <<<"$OUT")"
+bash "$CLI" policy set FLEET_DAILY_TOKENS= >/dev/null
+export CREW_HOST_MEM_BYTES=$((12 * 1024 ** 3))
+
+# (9) The host runs the mechanic's remedies (#942): only once approved under
+# propose, never outside the vocabulary or on a box no fleet lists.
+reset_world
+capture mechanic init --repo o/mech --name mech-1
+t mechanic-init-exits-0 0 "$RC"
+t mechanic-init-writes-the-member "mech-1 claude mechanic size=s" "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/mechanic/fleet.roster")"
+capture sentinel init --repo o/mech --name sent-1
+t sentinel-init-writes-the-member "sent-1 claude sentinel size=s" "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/sentinel/fleet.roster")"
+echo running >"$STATE/b-build.state"
+when="$(date -u -d '+3 hours' +%Y-%m-%dT%H:%MZ)"
+export HS_REMEDY_ROWS="5 needs-action,remedied" HS_REMEDY_ACTION="crew-action: hold b-build build until $when"
+capture tick
+t remedy-waits-for-approval-under-propose 1 "$(grep -c '^  mechanic: #5 waits for approval (o/mech)' <<<"$OUT")"
+t remedy-nothing-run-before-approval 0 "$(calls 'hold b-build')"
+export HS_REMEDY_ROWS="5 needs-action,remedied,approved"
+capture tick
+t remedy-runs-once-approved 1 "$(grep -c "^  mechanic: ran 'hold b-build' for #5 — ok" <<<"$OUT")"
+t remedy-writes-the-hold-on-the-box 1 "$(calls 'hold b-build')"
+t remedy-comments-and-closes 1 "$(grep -c 'api -X PATCH repos/o/mech/issues/5' "$STATE/ghwrites")"
+export HS_REMEDY_ROWS="6 needs-action,remedied,approved" HS_REMEDY_ACTION="crew-action: wipe b-build"
+capture tick
+t remedy-outside-the-vocabulary-is-refused 1 "$(grep -c "^  mechanic: #6 refused — 'wipe' is not an action the host runs" <<<"$OUT")"
+export HS_REMEDY_ROWS="7 needs-action,remedied,approved" HS_REMEDY_ACTION="crew-action: restart nobody-box"
+capture tick
+t remedy-on-a-box-no-fleet-lists-is-refused 1 "$(grep -c "^  mechanic: #7 refused — 'nobody-box' is no project fleet's member" <<<"$OUT")"
+export HS_REMEDY_ROWS="8 needs-action,remedied" HS_REMEDY_ACTION="crew-action: hold b-build build until $when"
+bash "$CLI" policy set MECHANIC_AUTONOMY=ring1 >/dev/null; : >"$STATE/calls"
+capture tick
+t remedy-ring1-runs-without-approval 1 "$(calls 'hold b-build')"
+bash "$CLI" policy set MECHANIC_AUTONOMY=propose >/dev/null
+unset HS_REMEDY_ROWS HS_REMEDY_ACTION
+
+# ── the sentinel's and the mechanic's duties, offline (#941, #942) ─────────
+(
+  PASS=0 FAIL=0   # this subshell's own count; the parent adds it once
+  DUTY_DIR="$TMP/chair-duty"; WORK_DIR="$TMP/chair-work"; mkdir -p "$DUTY_DIR" "$WORK_DIR"
+  PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME="chair-bot"
+  printf 'o/mech\n' >"$REPOS_FILE"
+  # shellcheck source=shared/lib/common/conf.sh
+  source "$ROOT/shared/lib/common/conf.sh"
+  # shellcheck source=shared/lib/common/ledger.sh
+  source "$ROOT/shared/lib/common/ledger.sh" 2>/dev/null || true
+  log() { echo "LOG $*"; }; warn() { echo "WARN $*"; }
+  ensure_checkout() { return 0; }
+  gh() {
+    case "$*" in
+      *"issue list -R o/mech"*"--label needs-action"*) printf '12 2026-12-04T09:00:00Z\n' ;;
+      *"issue view 12 -R o/mech"*) printf -- '--- #12 diagnosis: limited:b-build\nThe login is limited until 13:00. needs-action: hold the build lane.\n' ;;
+    esac
+  }
+  run_session() { printf 'SESSION %s %s\n' "$1" "$2" >>"$DUTY_DIR/sessions"; printf '%s' "$5" >"$DUTY_DIR/prompt.$1"; RUN_SESSION_RC=0; }
+  # shellcheck source=shared/lib/duty-chairs.sh
+  source "$ROOT/shared/lib/duty-chairs.sh"
+  printf '{"findings":[{"id":"limited:b-build","since":"2026-12-04T09:00:00Z","what":"its login is LIMITED"}]}' >"$DUTY_DIR/sentinel-evidence.json"
+  duty_sentinel >/dev/null
+  t sentinel-duty-one-session-per-new-finding "SESSION sentinel o/mech" "$(cat "$DUTY_DIR/sessions")"
+  t sentinel-duty-prompt-names-the-finding 1 "$(grep -c '^- limited:b-build: its login is LIMITED$' "$DUTY_DIR/prompt.sentinel")"
+  t sentinel-duty-prompt-never-acts 1 "$(grep -c 'You never act.' "$DUTY_DIR/prompt.sentinel")"
+  : >"$DUTY_DIR/sessions"; duty_sentinel >/dev/null
+  t sentinel-duty-a-diagnosed-finding-buys-nothing "" "$(cat "$DUTY_DIR/sessions")"
+  duty_mechanic >/dev/null
+  t mechanic-duty-one-session "SESSION mechanic o/mech" "$(cat "$DUTY_DIR/sessions")"
+  t mechanic-duty-is-given-the-diagnosis 1 "$(grep -c 'The login is limited until 13:00. needs-action: hold the build lane.' "$DUTY_DIR/prompt.mechanic")"
+  t mechanic-duty-is-given-no-evidence 0 "$(grep -c 'sentinel-evidence' "$DUTY_DIR/prompt.mechanic")"
+  t mechanic-duty-proposes-by-default 1 "$(grep -c 'remedied` and `proposal`' "$DUTY_DIR/prompt.mechanic")"
+  t mechanic-duty-no-slot-left 0 "$(grep -c '{{' "$DUTY_DIR/prompt.mechanic")"
+  suite_finish >"$TMP/chair.result"
+)
+CHAIR_RESULT="$(cat "$TMP/chair.result" 2>/dev/null)"
+PASS=$((PASS + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\1/p' <<<"$CHAIR_RESULT" | tail -1)))
+FAIL=$((FAIL + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\2/p' <<<"$CHAIR_RESULT" | tail -1)))
+
 # ── the planner's duty, offline (#938) ─────────────────────────────────────────
 (
+  PASS=0 FAIL=0   # this subshell's own count; the parent adds it once
   DUTY_DIR="$TMP/lead-duty"; WORK_DIR="$TMP/lead-work"; mkdir -p "$DUTY_DIR" "$WORK_DIR"
   PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME="planner-bot"
   TIMEOUT_PLANNER=60; TIMEOUT_PLAN=60
