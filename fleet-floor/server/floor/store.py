@@ -139,7 +139,7 @@ import re
 import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 SCHEMA_VERSION = 2
@@ -1128,7 +1128,30 @@ def _reset_epoch(text):
         except ValueError:
             return ""
     m = re.search(r"\b(1[6-9]\d{8})\b", text)
-    return m.group(1) if m else ""
+    if m:
+        return m.group(1)
+    # The agent's own limit banner (#939): "resets 1pm (UTC)" is the next
+    # 13:00 UTC; "resets Dec 6, 9:30am (UTC)" is that time this year.
+    m = re.search(r"resets\s+(.+?)\s*\(UTC\)", text)
+    if not m:
+        return ""
+    when = m.group(1).replace(",", "").strip()
+    now = datetime.now(timezone.utc)
+    for fmt in ("%I%p", "%I:%M%p", "%b %d %I%p", "%b %d %I:%M%p"):
+        try:
+            t = datetime.strptime(when.upper().replace(" AM", "AM").replace(" PM", "PM"), fmt)
+        except ValueError:
+            continue
+        if "%b" in fmt:
+            at = t.replace(year=now.year, tzinfo=timezone.utc)
+            if at < now:
+                at = at.replace(year=now.year + 1)
+        else:
+            at = now.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+            if at <= now:
+                at = at + timedelta(days=1)
+        return str(int(at.timestamp()))
+    return ""
 
 
 def _arg(argv, flag, default=None):

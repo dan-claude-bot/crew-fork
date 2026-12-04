@@ -71,10 +71,11 @@ _session_terminal_state() {
 _session_terminal_read() {
   local state="$1"
   _TERMINAL_COUNT=0 _TERMINAL_STATUS=closed _TERMINAL_TICK=""
-  _TERMINAL_NONVENDOR=no _TERMINAL_TRIALS=0 _TERMINAL_WAITS=0
+  _TERMINAL_NONVENDOR=no _TERMINAL_TRIALS=0 _TERMINAL_WAITS=0 _TERMINAL_UNTIL=0
   [ -s "$state" ] || return 1
   IFS=$'\t' read -r _TERMINAL_COUNT _TERMINAL_STATUS _TERMINAL_TICK \
-    _TERMINAL_NONVENDOR _TERMINAL_TRIALS _TERMINAL_WAITS <"$state" || return 1
+    _TERMINAL_NONVENDOR _TERMINAL_TRIALS _TERMINAL_WAITS _TERMINAL_UNTIL <"$state" || return 1
+  case "$_TERMINAL_UNTIL" in '' | *[!0-9]*) _TERMINAL_UNTIL=0 ;; esac
   case "$_TERMINAL_COUNT" in '' | *[!0-9]*) _TERMINAL_COUNT=0 ;; esac
   case "$_TERMINAL_STATUS" in tripped) ;; *) _TERMINAL_STATUS=closed ;; esac
   [ "$_TERMINAL_NONVENDOR" = yes ] || _TERMINAL_NONVENDOR=no
@@ -88,7 +89,9 @@ _session_terminal_read() {
 _session_terminal_write() {
   local state="$1" tmp
   tmp="$state.tmp.$$"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$5" "$6" "$7" >"$tmp"
+  # The eighth field (#939): the epoch a usage limit named for its reset, 0
+  # when none. A writer that does not pass it keeps the one it read.
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$5" "$6" "$7" "${8:-${_TERMINAL_UNTIL:-0}}" >"$tmp"
   mv -f "$tmp" "$state"
 }
 
@@ -140,6 +143,16 @@ _session_terminal_gate() {
   _session_terminal_read "$state" || return 0
   [ "$_TERMINAL_STATUS" = tripped ] || return 0
   tick="${DUTY_TICK_ID:-$$}"
+  # A usage limit that named its reset (#939) holds the lane until then: the
+  # vendor probe cannot clear it — a limited account is still logged in, and
+  # clearing on that re-dispatched into the limit every tick until the session
+  # budget was spent (rc30's round). After the reset the probe decides as ever.
+  if [ "$_TERMINAL_UNTIL" -gt "$(date +%s)" ]; then
+    log "SESSION SKIP kind=$kind key=$key reason=terminal-breaker count=$_TERMINAL_COUNT until=$(date -u -d "@$_TERMINAL_UNTIL" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo "$_TERMINAL_UNTIL")"
+    RUN_SESSION_RC=75
+    RUN_SESSION_LOG=""
+    return 1
+  fi
   if [ "$_TERMINAL_TICK" != "$tick" ]; then
     if [ "$_TERMINAL_NONVENDOR" = yes ]; then
       if [ "$_TERMINAL_WAITS" -le 0 ]; then
@@ -238,6 +251,18 @@ _session_terminal_record() {
   tick="${DUTY_TICK_ID:-$$}"
   status=closed
   [ "$count" -lt "$threshold" ] || status=tripped
+  # A usage limit that names its reset (#939) is certain on the first
+  # sighting: the lane trips at once and holds until that time.
+  local limit_until=0
+  if [ "$cause" != non-vendor ] && declare -F bot_session_terminal_reset >/dev/null; then
+    limit_until="$(bot_session_terminal_reset "$slog" 2>/dev/null)" || limit_until=0 # Decision-path empty fallback: a banner the profile cannot read names no reset, and the threshold decides as before
+    case "$limit_until" in '' | *[!0-9]*) limit_until=0 ;; esac
+    if [ "$limit_until" -gt "$(date +%s)" ]; then
+      status=tripped
+    else
+      limit_until=0
+    fi
+  fi
   # Re-armed from the CURRENT trial count, which the gate owns and this never
   # resets: a trial that died is a trial spent, and the interval after it must
   # be the next one out rather than the first one again. The gate computes the
@@ -247,15 +272,20 @@ _session_terminal_record() {
     waits="$(_session_terminal_hold_wait "$trials")"
   fi
   _session_terminal_write "$state" "$count" "$status" "$tick" \
-    "$nonvendor" "$trials" "$waits"
+    "$nonvendor" "$trials" "$waits" "$limit_until"
   # ON THE TRANSITION, which now has to be said rather than arranged. It used
   # to be true incidentally: once tripped, the vendor branch dispatched nothing
   # more, so nothing more was recorded. A held lane's trial dispatches DO get
   # recorded when they die, and alerting on each of them would rebuild the
   # alert-pair-per-cycle this issue exists to end.
   if [ "$status" = tripped ] && [ "$was" != tripped ]; then
-    warn "session breaker: kind=$kind tripped after $count consecutive terminal failures; log=$slog"
-    alert "🚨 $(hostname): $kind session dispatch stopped after $count terminal failures (acted=$acted) — $slog"
+    if [ "$limit_until" -gt 0 ]; then
+      warn "session breaker: kind=$kind held until $(date -u -d "@$limit_until" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) — the agent's usage limit; log=$slog"
+      alert "🚨 $(hostname): $kind session dispatch held — the agent's usage limit, until $(date -u -d "@$limit_until" +%Y-%m-%dT%H:%MZ 2>/dev/null) — $slog"
+    else
+      warn "session breaker: kind=$kind tripped after $count consecutive terminal failures; log=$slog"
+      alert "🚨 $(hostname): $kind session dispatch stopped after $count terminal failures (acted=$acted) — $slog"
+    fi
   fi
 }
 
@@ -302,7 +332,7 @@ SESSION_BUDGET_ALERT_PCT_DEFAULT=80
 # shared/conf/ and the run_session call sites in shared/lib/duty-*.sh — so a
 # lane added without its name here is a red test rather than a silent hole in
 # `crew status`.
-SESSION_BUDGET_KINDS="attention build ci-red hygiene mention rebase release resume review triage"
+SESSION_BUDGET_KINDS="attention build ci-red hygiene lead mention plan rebase release resume review triage"
 
 # _session_budget_state KIND — one state file per dispatch lane, beside the
 # terminal breaker's and sanitized the same way, for the same reason: an
