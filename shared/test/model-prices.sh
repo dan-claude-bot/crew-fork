@@ -37,7 +37,7 @@ t model-prices-source-is-silent '' "$(bash -c '. "$1"' _ "$RATE_CONF" 2>&1)"
 t model-prices-declares-reader function "$(type -t model_token_cost_usd)"
 t model-prices-citation-is-official 1 \
   "$(grep -c '^  # https://platform.claude.com/docs/en/about-claude/pricing$' "$RATE_CONF")"
-t model-prices-citation-has-read-date 1 "$(grep -c '^  # Anthropic, read 2026-08-29:$' "$RATE_CONF")"
+t model-prices-citation-has-read-date 1 "$(grep -c '^  # Anthropic, read 2026-12-04:$' "$RATE_CONF")"
 t model-prices-session-end-has-no-computed-cost-field 0 \
   "$(grep -c 'computed_cost_usd=' "$SESSION_MOD" || true)"
 
