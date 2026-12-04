@@ -392,7 +392,7 @@ against it.
 The declared legs are: `hygiene`, `breaker`, `resume`, `attention`,
 `attention-audit`, `release`, `notify`, `installer`, `config`, `app`,
 `browser`, `app-armed`, `fleet`, `workspaces`, `floor-provision`,
-`service`, `planner`, `teardown`. Each has an entry below, headed by its row name —
+`service`, `planner`, `chairs`, `teardown`. Each has an entry below, headed by its row name —
 that heading IS the leg's name, and CI diffs the set of them against the
 harness's own declaration in both directions, so this runbook cannot fall a
 release behind the harness again without a red check.
@@ -973,6 +973,48 @@ plan is marked done on both sides, so the leg reads the event lane alone.
 - **Teardown:** its box and three sandboxes are removed unless the round is
   kept; a sandbox that exists before the leg (a kept round's) is a FAIL that
   names it, never reused.
+
+### chairs — `drill/rehearsal-chairs.sh`
+
+The **sentinel** and the **mechanic** (#941, #942) on real boxes, with real
+sessions, and the host's own executor. It stands on its own, like `planner`:
+a scratch index under the leg's own `XDG_CONFIG_HOME` and host state, two
+sandboxes on the round's GitHub account (the chairs' home `crew-drill-chairs`
+and a project fleet's `crew-drill-chairs-proj`), a project fleet whose one member,
+`crew-drill-chairs-target`, is a real box minted and hired but never logged in,
+and both chairs made by `crew sentinel init` and `crew mechanic init`, minted,
+hired on the drilled tree and logged in from the round's pool, on the round's
+model, with `MECHANIC_AUTONOMY=propose`.
+
+The finding is planted, not waited for: the target is awake and the leg writes
+its store's last tick 25 minutes back, so the host's instruments open
+`silent:crew-drill-chairs-target`, a box that should tick and does not, whose
+remedy is one the mechanic may name.
+
+- **Needs** `--creds` with two `gh` entries (#835) and an agent login. Without
+  them its readings are skips naming it and the row is INCOMPLETE. `--fast`
+  leaves it out (it mints boxes). Three boxes; two sessions on the round's model.
+- **Reads** that both chairs are made, minted, hired and logged in, and can
+  write issues in the home; that the instruments open the finding with no
+  session and `crew sentinel` lists it; that the next tick wakes the sentinel
+  (`finding#`), whose session writes one diagnosis titled for the finding,
+  labelled `diagnosis` and **`needs-action`**, and runs nothing; that the
+  diagnosis wakes the mechanic (`remedy#`), which answers with one
+  `crew-action:` line on the target from the host's list and labels it
+  `remedied` and `proposal`; that the host then **waits** for approval; and
+  that once the round labels it `approved` the next tick **runs** the action
+  (`mechanic: ran '<action> <target>' — ok`), comments what it ran, labels it
+  `done`, closes it, and runs nothing on the tick after. A `hold` is read back
+  from the target's own box. Each session is given `REHEARSAL_CHAIRS_WAIT_S`
+  (2400 s).
+- **Produces** the `chairs` row: `ok (a box that stopped ticking flagged, …)`,
+  `FAIL (…)`, `INCOMPLETE (leg skipped a reading: …)`, or `skip
+  (--no-chairs-drill)` / `skip (--fast: mints a box of its own)`. A verdict
+  other than `needs-action` is a FAIL that says which: the sentinel judged a box
+  that stopped ticking to need no action, or a person.
+- **Teardown:** its three boxes and two sandboxes are removed unless the round
+  is kept; a box or sandbox that exists before the leg is a FAIL that names
+  it, never reused.
 
 ### teardown — `drill/teardown.sh`
 
