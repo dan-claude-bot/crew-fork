@@ -67,6 +67,11 @@ source "$CREW_ROOT/shared/lib/host/claims.sh"
 # A member's box size and the host's room (#922).
 # shellcheck source=shared/lib/host/size.sh
 source "$CREW_ROOT/shared/lib/host/size.sh"
+# The host's policy and its scheduler (#935, #936).
+# shellcheck source=shared/lib/host/policy.sh
+source "$CREW_ROOT/shared/lib/host/policy.sh"
+# shellcheck source=shared/lib/host/sched.sh
+source "$CREW_ROOT/shared/lib/host/sched.sh"
 # The floor's operator logins, one per person (#923).
 # shellcheck source=shared/lib/host/operators.sh
 source "$CREW_ROOT/shared/lib/host/operators.sh"
@@ -736,6 +741,7 @@ CMDS=(
   "resize^<box> [--size s|m|l|xl|default] [--cpu <n>] [--memory <size>] [--disk <size>] [--restart [--force-after <hours>]] [--force] [--dry-run]^Change a member's box size: its roster line, applied stopped or at a graceful restart^cmd_resize"
   "host^[--json]^The host's CPUs, memory and pool beside what every box is allotted^cmd_host"
   "operator^list | add <name> [--generate] | rm <name>^The floor's logins, one per person: the password on stdin, stored hashed, never read back^cmd_operator"
+  "policy^[--json] | set <KEY=VALUE>...^The host's policy: the memory budget and reserve, CPU ratio, shares per fleet, the lead's autonomy^cmd_policy"
   "down^[--force]^Drain and stop every roster box; --force skips the drain^cmd_down"
   "reset^[--cut] <box>... | --all [--force-after <hours>]^Restore boxes to their 'armed' checkpoint; --cut takes that checkpoint^cmd_reset"
   "status^[<box>]^Engine version and duty evidence, per box^cmd_status"
@@ -3826,6 +3832,25 @@ cmd_host() {
   echo "(allotted is not used: incus reserves neither a VM's memory nor its disk up front, so the sums can pass the host; memory is the one that kills — a host out of it OOM-kills qemu)"
 }
 
+# crew policy — the host's policy (#935): show it, or set keys in host.conf.
+# The floor's Host → Policy runs exactly `crew policy set …`.
+cmd_policy() {
+  case "${1:-}" in
+    ""|--json) [ "$#" -le 1 ] || usage_error "usage: $(synopsis_of policy)"; policy_show "${1:-}" ;;
+    set)
+      shift
+      [ "$#" -gt 0 ] || usage_error "usage: crew policy set KEY=VALUE..."
+      local rc=0
+      policy_set "$@" || rc=$?
+      case "$rc" in
+        0) echo "policy: set $* in $(policy_file)"; host_job_log "policy set $* by ${CREW_ACTOR:-${SUDO_USER:-$(id -un)}}" 2>/dev/null || true ;;
+        2) exit 2 ;;
+        *) die "policy: could not write $(policy_file)" ;;
+      esac ;;
+    *) usage_error "unknown argument '$1' (usage: $(synopsis_of policy))" ;;
+  esac
+}
+
 # crew operator — the floor's logins (#923); the work is shared/lib/host/operators.sh.
 cmd_operator() {
   local sub="${1:-list}"; shift || true
@@ -5056,7 +5081,9 @@ tick_conf_knobs() {
               LABEL_NEEDS_TRIAGE LABEL_READY LABEL_CLAIMED LABEL_BLOCKED LABEL_EPIC LABEL_ATTENTION; do
     eval "$line=\"\$(tick_conf_value $line)\""
   done
-  : "${FLEET_MAX_RUNNING:=2}" "${HOST_MAX_RUNNING:=$FLEET_MAX_RUNNING}" "${IDLE_TICKS_BEFORE_STOP:=3}" "${HOST_TICK_READY_S:=180}" "${BUDGET_WINDOW:=86400}" "${TICK_BLIND_TICKS:=3}"
+  # HOST_MAX_RUNNING is the host's (host.conf, #935): a fleet that still sets
+  # its own is read as a stand-in only, and the host pass says so.
+  : "${FLEET_MAX_RUNNING:=2}" "${IDLE_TICKS_BEFORE_STOP:=3}" "${HOST_TICK_READY_S:=180}" "${BUDGET_WINDOW:=86400}" "${TICK_BLIND_TICKS:=3}"
   : "${LABEL_NEEDS_TRIAGE:=needs-triage}" "${LABEL_READY:=ready}" "${LABEL_CLAIMED:=claimed}" "${LABEL_BLOCKED:=blocked}" "${LABEL_EPIC:=epic}" "${LABEL_ATTENTION:=attention}"
 }
 # host_other_running — how many boxes the host's OTHER fleets are running:
@@ -5113,16 +5140,24 @@ tick_reason_ctx() {
 
 # tick_woken_record MEMBER SURVIVING IDLE LOGIN — remember the reasons this
 # wake was for (the newest line per reason wins; the file stays bounded).
-tick_woken_record() {
-  local f reason ts tmp
+tick_woken_record() { tick_woken_lines "$@" | tick_woken_commit "$1"; }
+# tick_woken_lines MEMBER SURVIVING IDLE LOGIN — the lines a wake records, read
+# against this tick's boards; split from the write so a candidate the host
+# pass admits later records exactly what its fleet pass saw (#935).
+tick_woken_lines() {
+  local reason ts
+  while read -r reason ts; do
+    case "$reason" in ''|veto:*) continue ;; esac
+    [ "$ts" != - ] || continue
+    printf '%s %s %s %s\n' "$reason" "$ts" "$3" "$(tick_reason_ctx "$4" "$reason")"
+  done <<<"$2"
+}
+# tick_woken_commit MEMBER — append stdin's lines to MEMBER's woken file.
+tick_woken_commit() {
+  local f tmp
   f="$(tick_woken_file "$1")"; tmp="$f.tmp"
-  { [ ! -f "$f" ] || cat "$f"
-    while read -r reason ts; do
-      case "$reason" in ''|veto:*) continue ;; esac
-      [ "$ts" != - ] || continue
-      printf '%s %s %s %s\n' "$reason" "$ts" "$3" "$(tick_reason_ctx "$4" "$reason")"
-    done <<<"$2"
-  } | awk '{ last[$1] = $0; order[$1] = NR } END { for (k in last) print order[k] "\t" last[k] }' \
+  { [ ! -f "$f" ] || cat "$f"; cat; } \
+    | awk '{ last[$1] = $0; order[$1] = NR } END { for (k in last) print order[k] "\t" last[k] }' \
     | sort -n | cut -f2- | tail -n 500 >"$tmp" && mv -f "$tmp" "$f"
 }
 
@@ -5363,14 +5398,19 @@ tick_run() { # DRY_RUN
     [ -n "$name" ] || continue
     case "$(box_state "$name")" in running|frozen) running=$((running + 1)) ;; esac
   done <<<"$(read_roster)"
-  # The host's memory is one pool however many fleets share it (#814): the
-  # boxes other fleets on this host are running count against HOST_MAX_RUNNING
-  # (default: this fleet's own cap). Said only when another fleet exists.
-  local host_other=0
-  if fleet_dirs | awk -F '\t' -v d="$CONFIG_DIR" '$2 != d {f=1} END {exit !f}'; then
-    host_other="$(host_other_running)"
-    echo "  host: $running running in this fleet, $host_other in the host's other fleets (host cap $HOST_MAX_RUNNING)"
+  # The host decides who starts (#935): a stopped member with a reason is a
+  # CANDIDATE, written to a run that the host pass ranks with every other
+  # fleet's — under the schedule's walk the walker does, after the last fleet;
+  # a tick for one fleet does it itself, once its members are decided. The
+  # host's memory is one pool however many fleets share it (#814).
+  local run="${CREW_SCHED_RUN:-}" own_run=0 order=0 candidates=0 fleet_id fidx cls prio ccpu cmem legacy
+  fleet_id="$(sched_fleet_id)"; fidx="$(sched_fleet_index "$fleet_id")"
+  if [ -z "$run" ]; then
+    run="$(sched_run_new)" || die "cannot create the host scheduler's run under $(sched_dir)"
+    own_run=1
   fi
+  legacy="$(tick_conf_value HOST_MAX_RUNNING)"
+  [ -z "$legacy" ] || printf '%s %s\n' "$fleet_id" "$legacy" >>"$run/legacy-caps"
   # 3. Each member, against the boards that moved since it last looked.
   while read -r name _agent roles _rest; do
     [ -n "$name" ] || continue
@@ -5501,40 +5541,27 @@ tick_run() { # DRY_RUN
       case "$state" in
         running)
           echo "  $name: woke (running) why=$why"
-          [ "$dry" -eq 1 ] || { tick_restage "$name" || true; tick_wake "$name" "$why"; tick_woken_record "$name" "$surviving" "$idle" "$login"; }
+          [ "$dry" -eq 1 ] || { tick_restage "$name" || true; tick_wake "$name" "$why"; tick_woken_record "$name" "$surviving" "$idle" "$login"
+            sched_awake_note "$name" "$fleet_id" "$(sched_why_class "$why")" "$(tick_member_prio "$surviving")" "$why"; }
           woke=$((woke + 1)) ;;
         stopped)
-          if [ "$running" -ge "$FLEET_MAX_RUNNING" ]; then
-            echo "  $name: held — $running of $FLEET_MAX_RUNNING boxes running; why=$why"
-            held=$((held + 1))
-            continue   # no digest recorded: the next tick re-evaluates
-          fi
-          if [ $((running + host_other)) -ge "$HOST_MAX_RUNNING" ]; then
-            echo "  $name: held — host cap: $((running + host_other)) of $HOST_MAX_RUNNING boxes running across the host's fleets; why=$why"
-            held=$((held + 1))
-            continue
-          fi
-          echo "  $name: starting why=$why"
-          # Counted the moment it is up: a box whose guest is slow to answer is
-          # running, and a later member must not start past the cap on it.
-          running=$((running + 1)); started=$((started + 1))
-          if [ "$dry" -eq 0 ]; then
-            if ! box start "$name" </dev/null; then echo "  $name: start FAILED"; continue; fi
-            if ! tick_box_ready "$name" "$HOST_TICK_READY_S"; then
-              echo "  $name: started, but its guest did not answer within ${HOST_TICK_READY_S}s — next tick"
-              continue
-            fi
-            # A crontab a pause left commented, on a box resumed while it was
-            # stopped, comes back live here; "nothing to resume" is the
-            # ordinary answer and costs nothing.
-            bxn "$name" "$(host_resume_sh)" >/dev/null 2>&1 || true
-            # A pool entry rotated while this member slept reaches it now,
-            # before the tick it was woken for (#774).
-            pool_fanout "$name" stale "tick" || true
-            # Its fleet definition as the host holds it now (#886).
-            tick_restage "$name" || true
-            tick_wake "$name" "$why"; tick_woken_record "$name" "$surviving" "$idle" "$login"
-          fi ;;
+          # A candidate (#935): ranked by the host pass with every fleet's,
+          # and started there if the host has room. Its digest and its woken
+          # record wait for that start: a held member re-reads next tick.
+          cls="$(sched_why_class "$why")"; prio="$(tick_member_prio "$surviving")"
+          read -r ccpu cmem <<<"$(sched_want_in "$CONFIG_DIR" "$name" || echo "0 0")"
+          order=$((order + 1)); candidates=$((candidates + 1))
+          printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$fleet_id" "$CONFIG_DIR" "$name" "$cls" "$prio" \
+            "$((fidx * 1000 + order))" "${ccpu:-0}" "${cmem:-0}" "$FLEET_MAX_RUNNING" "$running" "$why" >>"$run/candidates"
+          {
+            printf 'why %s\nidle %s\nlogin %s\n' "$why" "$idle" "${login:--}"
+            tick_woken_lines "$name" "$surviving" "$idle" "$login" | sed 's/^/woken /'
+            for repo in "${!ROWS[@]}"; do
+              ! grep -qxF -- "$repo" <<<"$held_repos" || continue
+              printf 'digest %s %s\n' "$(tick_digest_file "$name" "$repo")" "${DIGEST[$repo]}"
+            done
+          } >"$run/payload/$name"
+          continue ;;
         *) echo "  $name: state '$state' — left alone; why=$why"; continue ;;
       esac
     else
@@ -5561,6 +5588,7 @@ tick_run() { # DRY_RUN
               continue
             fi
             box down "$name" </dev/null || { echo "  $name: stop FAILED"; continue; }
+            sched_awake_drop "$name"
           fi
           running=$((running - 1)); stopped=$((stopped + 1))
         else
@@ -5577,7 +5605,94 @@ tick_run() { # DRY_RUN
       printf '%s\n' "${DIGEST[$repo]}" >"$(tick_digest_file "$name" "$repo")"
     done
   done <<<"$(read_roster)"
+  if [ "$own_run" -eq 0 ]; then
+    echo "tick: started 0, woke $woke, held $held, stopped $stopped, vetoed $vetoed, nothing-for $quiet, candidates $candidates for the host; running $running of $FLEET_MAX_RUNNING"
+    return 0
+  fi
+  # One fleet's tick: the host pass for its own candidates, weighed against
+  # every fleet's awake boxes.
+  if [ "$blind" -eq 1 ] && [ "$candidates" -eq 0 ]; then rm -rf -- "$run"
+  else
+    sched_host_pass "$run" "$dry"
+    rm -rf -- "$run"
+    started=$SCHED_STARTED; held=$((held + SCHED_HELD)); running=$((running + SCHED_STARTED))
+  fi
   echo "tick: started $started, woke $woke, held $held, stopped $stopped, vetoed $vetoed, nothing-for $quiet; running $running of $FLEET_MAX_RUNNING"
+  return 0
+}
+
+# tick_member_prio SURVIVING — the best priority among a member's reasons
+# (#936), each read off this tick's board for its repository; 2 when none says.
+tick_member_prio() {
+  local reason _ts kind item repo num p best=""
+  while read -r reason _ts; do
+    case "$reason" in ''|veto:*) continue ;; esac
+    kind="${reason%%#*}"; item="${reason#*#}"
+    case "$item" in *#*) repo="${item%#*}"; num="${item##*#}" ;; *) continue ;; esac
+    p="$(sched_item_prio "${ROWS[$repo]:-}" "$kind" "$num")"
+    { [ -z "$best" ] || [ "$p" -lt "$best" ]; } && best="$p"
+  done <<<"$1"
+  echo "${best:-2}"
+}
+
+# sched_fleet_id — this fleet's id as the host pass names it.
+sched_fleet_id() {
+  local id dir
+  while IFS=$'\t' read -r id dir; do
+    [ "$dir" != "$CONFIG_DIR" ] || { echo "$id"; return; }
+  done < <(fleet_dirs)
+  echo "${FLEET_ID:-default}"
+}
+sched_fleet_index() {
+  local id n=0
+  while IFS=$'\t' read -r id _; do
+    n=$((n + 1)); [ "$id" != "$1" ] || { echo "$n"; return; }
+  done < <(sched_fleets)
+  echo 0
+}
+
+# tick_admit BOX — the host pass admitted BOX (#935): finish the wake its fleet
+# pass decided, in this fleet. Run by sched_admit, never by hand.
+tick_admit() {
+  local name="$1" run="${CREW_SCHED_RUN:-}" p why
+  p="$run/payload/$name"
+  [ -n "$run" ] && [ -f "$p" ] || { echo "  $name: nothing to admit (no candidate in this run)"; return 1; }
+  tick_conf_knobs
+  why="$(sed -n 's/^why //p' "$p" | head -1)"
+  echo "  $name: starting why=$why"
+  if ! box start "$name" </dev/null; then echo "  $name: start FAILED"; sched_awake_drop "$name"; return 1; fi
+  if ! tick_box_ready "$name" "$HOST_TICK_READY_S"; then
+    echo "  $name: started, but its guest did not answer within ${HOST_TICK_READY_S}s — next tick"
+    return 1
+  fi
+  # A crontab a pause left commented, on a box resumed while it was stopped,
+  # comes back live here; "nothing to resume" is the ordinary answer.
+  bxn "$name" "$(host_resume_sh)" >/dev/null 2>&1 || true
+  # A pool entry rotated while this member slept reaches it now (#774).
+  pool_fanout "$name" stale "tick" || true
+  # Its fleet definition as the host holds it now (#886).
+  tick_restage "$name" || true
+  tick_wake "$name" "$why"
+  sed -n 's/^woken //p' "$p" | tick_woken_commit "$name"
+  local f v
+  while read -r f v; do [ -n "$f" ] && printf '%s\n' "$v" >"$f"; done < <(sed -n 's/^digest //p' "$p")
+  return 0
+}
+
+# tick_evict BOX — stop an idle BOX to make room for a better-ranked candidate
+# (#936). Never one in a session (3). Its board digests are dropped so the
+# next tick weighs what it was woken for again.
+tick_evict() {
+  local name="$1" pstate
+  read -r pstate _ <<<"$(drain_probe "$name")"
+  if [ "$pstate" != idle ]; then
+    echo "  $name: not stopped for room — a duty holds its lock ($pstate)"
+    return 3
+  fi
+  echo "  $name: stopping to make room (drained to the store first)"
+  ( cmd_drain "$name" ) >/dev/null 2>&1 || { echo "  $name: drain failed — not stopped for room"; return 1; }
+  box down "$name" </dev/null || { echo "  $name: stop FAILED"; return 1; }
+  rm -f -- "$(TICK_DIGEST_DIR)/$name".*.digest
   return 0
 }
 
@@ -5612,13 +5727,23 @@ cmd_engine() {
 }
 
 cmd_tick() {
-  local dry=0
+  local dry=0 admit="" evict=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --dry-run) dry=1; shift ;;
+      # The host pass's own hands (#935, #936), inside its lock: never typed.
+      --admit|--evict)
+        [ "${CREW_SCHED_INTERNAL:-}" = 1 ] || usage_error "$1 is the host scheduler's, not a command (usage: $(synopsis_of tick))"
+        need_value "$@"; if [ "$1" = --admit ]; then admit="$2"; else evict="$2"; fi; shift 2 ;;
       *) usage_error "unknown argument '$1' (usage: $(synopsis_of tick))" ;;
     esac
   done
+  if [ -n "$admit" ] || [ -n "$evict" ]; then
+    need_box
+    command -v python3 >/dev/null 2>&1 || die "python3 is required for 'crew tick' (the store)"
+    if [ -n "$admit" ]; then tick_admit "$admit"; else tick_evict "$evict"; fi
+    return $?
+  fi
   need_box
   [ -f "$ROSTER" ] || die "no roster at $ROSTER"
   require_operator_config "crew tick"
@@ -7313,7 +7438,13 @@ fleet_walk_applies() { # VERB ARGS...
   [ -n "$(fleet_dirs)" ] || no_fleet_yet
 }
 fleet_walk() { # VERB ARGS...
-  local verb="$1" id dir rc worst="" n=0; shift
+  local verb="$1" id dir rc worst="" n=0 run="" a dry=0; shift
+  # The tick's walk is two passes (#935): every fleet writes its candidates to
+  # one run, then the host ranks them all together and starts what fits.
+  if [ "$verb" = tick ] && [ -n "$(fleet_dirs)" ]; then
+    run="$(sched_run_new)" || die "cannot create the host scheduler's run under $(sched_dir)"
+    for a in "$@"; do [ "$a" != --dry-run ] || dry=1; done
+  fi
   while IFS=$'\t' read -r id dir; do
     n=$((n + 1))
     if grep -qE '^[[:space:]]*HOST_SCHEDULE=["'"'"']?off' "$dir/fleet.conf" 2>/dev/null; then
@@ -7322,7 +7453,7 @@ fleet_walk() { # VERB ARGS...
     fi
     echo "== fleet $id ($dir)"
     rc=0
-    CREW_FLEET_WALK=1 CREW_CONFIG_DIR="$dir" "$CREW_ROOT/cli/crew" "$verb" "$@" </dev/null || rc=$?
+    CREW_SCHED_RUN="$run" CREW_FLEET_WALK=1 CREW_CONFIG_DIR="$dir" "$CREW_ROOT/cli/crew" "$verb" "$@" </dev/null || rc=$?
     # The walk's status is the worst of the fleets': a box that failed (1)
     # outranks one skipped busy (3), which outranks "nothing to do" (4); a
     # fleet with nothing to do never hides one that acted (0).
@@ -7336,6 +7467,13 @@ fleet_walk() { # VERB ARGS...
       *) worst="$rc" ;;
     esac
   done < <(fleet_dirs)
+  if [ -n "$run" ]; then
+    echo "== host"
+    rc=0
+    host_job tick-host sched_host_pass "$run" "$dry" || rc=$?
+    rm -rf -- "$run"
+    case "$rc" in 0) worst=0 ;; "$EXIT_NOTHING_TO_DO") : ;; *) worst="$rc" ;; esac
+  fi
   if [ "$n" -eq 0 ]; then
     # A crew server starts with no fleets (#831): the timers fire anyway, and
     # "nothing to do" is what they report, not a unit failure.
@@ -7366,7 +7504,7 @@ fi
 # and the rest read nothing fleet-wide.
 if [ -n "$FLEET_AUTO_MANY" ]; then
   case "$cmd" in
-    floor|operator|help|profiles|versions|use|uninstall|init|service) : ;;
+    floor|operator|policy|help|profiles|versions|use|uninstall|init|service) : ;;
     *) usage_error "$FLEET_AUTO_MANY fleets on this host ($(fleet_dirs | cut -f1 | paste -sd' ' -)): name one with --fleet <id>" ;;
   esac
 fi

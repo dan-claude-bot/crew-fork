@@ -1,0 +1,465 @@
+# shellcheck shell=bash
+# shared/lib/host/sched.sh — the host's scheduler (#935, #936): who is awake.
+#
+# Sourced by cli/crew. Host-side only.
+#
+# THE TICK IN TWO PASSES. Each fleet's pass (tick_run) reads its boards and
+# decides every member as before — wakes a running box, stops an idle one,
+# holds what the operator holds — but a STOPPED member with a reason is no
+# longer started there: it is written down as a CANDIDATE. Then one HOST pass
+# (sched_host_pass) ranks every fleet's candidates together and admits them in
+# that order while the host's budget holds. A fleet that sorts first no longer
+# fills the host before a later one is read (#934).
+#
+# THE BUDGET is memory first (policy.sh): the memory limits of every awake box
+# — running or frozen, every fleet — plus the candidate's must fit what the
+# policy gives boxes. A box counts at the larger of what it carries and what
+# its line asks, so a pending resize is counted before it lands. CPUs are
+# shared in time up to the policy's ratio. FLEET_MAX_RUNNING stays a per-fleet
+# ceiling and HOST_MAX_RUNNING an optional host one.
+#
+# THE RANKING (#936), in order: the CLASS of the reason (0 a person waits —
+# attention; 1 finishing started work — wait, pr, review, release, and the
+# lead's reasons; 2 new work — ready, triage; 3 the coarse board sweep), the
+# PRIORITY of the item behind it (`priority:p0`…`p3`, p2 when unlabelled,
+# lifted one step per HOST_AGING_TICKS held), the fleet's SHARE (the fleet
+# furthest under its weight of the budget first), how long it has WAITED,
+# then roster and fleet order.
+#
+# MAKING ROOM (#936). When the best candidate does not fit, idle awake boxes
+# ranked clearly below it — a class lower, or two priority steps — are
+# drained and stopped, lowest first, until it does. Never one in a session,
+# never the lead's, never one started in the last HOST_MIN_STAY_TICKS ticks,
+# never one the operator started by hand. The same, without a candidate, when
+# the host is over its budget (an operator's Start past it, #935 D4).
+#
+# THE LEAD (#938) is the reserved fleet `lead`: admitted first, never stopped
+# for room, its memory taken off the budget before the fleets'.
+#
+# Everything the host pass decided lands in $HOST_STATE_DIR/sched/last.json,
+# which the floor's Host tab reads as the queue.
+
+SCHED_LEAD_FLEET=lead
+
+sched_dir() { printf '%s/sched\n' "$HOST_STATE_DIR"; }
+
+# sched_reason_class KIND — the class of one reason kind.
+sched_reason_class() {
+  case "$1" in
+    attention) echo 0 ;;
+    wait|pr|review|release|escalation|log|plan) echo 1 ;;
+    ready|triage) echo 2 ;;
+    board) echo 3 ;;
+    *) echo 2 ;;
+  esac
+}
+
+# sched_why_class WHY — the best (lowest) class among a why token's reasons.
+sched_why_class() {
+  local r c best=3 IFS=,
+  for r in $1; do
+    c="$(sched_reason_class "${r%%#*}")"
+    [ "$c" -ge "$best" ] || best="$c"
+  done
+  echo "$best"
+}
+
+# sched_prio_of_labels CSV — 0..3 from the best `priority:pN` label, or nothing.
+sched_prio_of_labels() {
+  local l best="" n IFS=, pre="${LABEL_PRIORITY_PREFIX:-priority:}"
+  for l in $1; do
+    case "$l" in "${pre}p"[0-3]) n="${l#"${pre}p"}"; { [ -z "$best" ] || [ "$n" -lt "$best" ]; } && best="$n" ;; esac
+  done
+  printf '%s' "$best"
+}
+
+# sched_item_prio ROWS KIND NUM — the priority of the item a reason names, from
+# the board rows of its repository: an issue's own label; a PR's own label,
+# else the label of the issue it closes; nothing known reads 2.
+sched_item_prio() {
+  local rows="$1" kind="$2" num="$3" labels closing p
+  case "$kind" in
+    ready|triage|attention|escalation)
+      labels="$(awk -v n="$num" '$1 == "I" && $2 == n { print $4; exit }' <<<"$rows")"
+      p="$(sched_prio_of_labels "$labels")" ;;
+    pr|review|wait)
+      read -r labels closing < <(awk -v n="$num" '$1 == "P" && $2 == n { print ($9 == "" ? "-" : $9), ($10 == "" ? "-" : $10); exit }' <<<"$rows")
+      p="$(sched_prio_of_labels "${labels:--}")"
+      if [ -z "$p" ] && [ -n "${closing:-}" ] && [ "$closing" != - ]; then
+        p="$(sched_prio_of_labels "$(awk -v n="$closing" '$1 == "I" && $2 == n { print $4; exit }' <<<"$rows")")"
+      fi ;;
+  esac
+  printf '%s\n' "${p:-2}"
+}
+
+# --- the awake set ----------------------------------------------------------
+
+# sched_fleets — "id<TAB>dir" for every fleet this host pass weighs: the index's
+# fleets, or the one configured when there is no index (a fixture).
+sched_fleets() {
+  local out
+  out="$(fleet_dirs)"
+  if [ -n "$out" ]; then printf '%s\n' "$out"
+  else printf '%s\t%s\n' "${FLEET_ID:-default}" "$CONFIG_DIR"; fi
+}
+
+# sched_want_in DIR BOX — "cpu mem_bytes" BOX's line asks in fleet DIR (its
+# size= token, else its roles' defaults), or nothing.
+sched_want_in() {
+  local dir="$1" box="$2" role token spec c m _d
+  role="$(awk -v b="$box" '!/^[[:space:]]*(#|$)/ && $1 == b { print $3; exit }' "$dir/fleet.roster" 2>/dev/null)"
+  [ -n "$role" ] || return 1
+  token="$(roster_size_of "$dir/fleet.roster" "$box")"
+  if [ -n "$token" ]; then spec="$(size_resolve "$token" 2>/dev/null)"
+  else spec="$(size_role_default "$ROLES_DIR" "$role" 2>/dev/null)"; fi
+  read -r c m _d <<<"$spec"
+  [ -n "${c:-}" ] && [ -n "${m:-}" ] || return 1
+  printf '%s %s\n' "$c" "$(size_bytes "$m" 2>/dev/null || echo 0)"
+}
+
+# sched_weight DIR BOX STATE — "cpu mem_bytes" a box counts at: the larger of
+# what it carries (read only for an awake box) and what its line asks.
+sched_weight() {
+  local dir="$1" box="$2" st="$3" wc=0 wm=0 cc cm _cd
+  read -r wc wm <<<"$(sched_want_in "$dir" "$box" || echo "0 0")"
+  if [ "$st" = running ] || [ "$st" = frozen ]; then
+    IFS=$'\t' read -r cc cm _cd <<<"$(box_size_fields "$box")"
+    [[ "${cc:-}" =~ ^[0-9]+$ ]] && [ "$cc" -gt "${wc:-0}" ] && wc="$cc"
+    cm="$(size_bytes "${cm:-?}" 2>/dev/null || echo 0)"
+    [ "$cm" -gt "${wm:-0}" ] && wm="$cm"
+  fi
+  printf '%s %s\n' "${wc:-0}" "${wm:-0}"
+}
+
+# sched_awake_note BOX FLEET CLASS PRIO WHY — what keeps BOX awake, for the
+# rank it is weighed at when room is made. Written when the tick starts or
+# wakes it; a box with no note (started by hand) is never stopped for room.
+sched_awake_note() {
+  mkdir -p "$(sched_dir)/awake" 2>/dev/null || return 0
+  local f="$(sched_dir)/awake/$1" started
+  started="$(awk '{print $1; exit}' "$f" 2>/dev/null)"
+  [ "${6:-}" = restart ] || [ -z "$started" ] && started="$(date +%s)"
+  printf '%s %s %s %s %s\n' "$started" "$2" "$3" "$4" "$5" >"$f"
+}
+sched_awake_drop() { rm -f "$(sched_dir)/awake/$1" 2>/dev/null || true; }
+
+# sched_awake — one line per awake box on the host:
+#   box fleet dir cpu mem_bytes class prio started noted(0|1)
+sched_awake() {
+  local id dir name st cpu mem note started fleet class prio
+  while IFS=$'\t' read -r id dir; do
+    [ -n "$dir" ] || continue
+    while read -r name; do
+      [ -n "$name" ] || continue
+      st="$(box_state "$name")"
+      case "$st" in running|frozen) ;; *) continue ;; esac
+      read -r cpu mem <<<"$(sched_weight "$dir" "$name" "$st")"
+      note="$(sched_dir)/awake/$name"
+      if [ -f "$note" ] && read -r started fleet class prio _ <"$note"; then
+        printf '%s %s %s %s %s %s %s %s 1\n' "$name" "$id" "$dir" "$cpu" "$mem" "$class" "$prio" "$started"
+      else
+        printf '%s %s %s %s %s 0 0 0 0\n' "$name" "$id" "$dir" "$cpu" "$mem"
+      fi
+    done <<<"$(roster_names_in "$dir")"
+  done < <(sched_fleets)
+}
+
+# --- candidates -------------------------------------------------------------
+#
+# A run directory holds one host pass's candidates: `candidates`, one TSV line
+# each, and `payload/<box>`, what the admission needs to finish the wake the
+# fleet pass decided (the board digests to record, the woken lines).
+#
+#   fleet dir box class prio order cpu mem fleet_cap fleet_running why
+
+sched_run_new() {
+  local d
+  mkdir -p "$(sched_dir)" || return 1
+  d="$(mktemp -d "$(sched_dir)/run.XXXXXX")" || return 1
+  mkdir -p "$d/payload"
+  printf '%s\n' "$d"
+}
+
+# sched_held_count BOX [bump|clear] — how many host passes BOX has waited.
+sched_held_count() {
+  local f n
+  f="$(sched_dir)/held/$1"
+  case "${2:-}" in
+    clear) rm -f "$f"; echo 0; return 0 ;;
+    bump) mkdir -p "$(sched_dir)/held"; n="$(cat "$f" 2>/dev/null || echo 0)"; case "$n" in ''|*[!0-9]*) n=0 ;; esac
+          n=$((n + 1)); echo "$n" >"$f"; echo "$n"; return 0 ;;
+  esac
+  n="$(cat "$f" 2>/dev/null || echo 0)"; case "$n" in ''|*[!0-9]*) n=0 ;; esac; echo "$n"
+}
+
+# --- the host pass ------------------------------------------------------------
+
+# sched_host_pass RUN DRY — rank RUN's candidates across the host and admit
+# them while the budget holds; make room where it pays. Prints one line per
+# decision and, last, `host: …` with the counts. Sets SCHED_STARTED and
+# SCHED_HELD for a caller that folds them into its own summary.
+sched_host_pass() {
+  local run="$1" dry="$2" budget cpub cap aging stay retry total_share=0
+  local -a C=() A=()
+  local line i best key bkey f
+  SCHED_STARTED=0; SCHED_HELD=0; SCHED_EVICTED=0
+  budget="$(policy_memory_budget)"; cpub="$(policy_cpu_budget)"
+  cap="$(policy_value HOST_MAX_RUNNING)"
+  aging="$(policy_value HOST_AGING_TICKS)"; stay="$(policy_value HOST_MIN_STAY_TICKS)"
+  retry="$(policy_value HOST_LIMITED_RETRY_S)"
+  [ -n "$cap" ] || cap="$(sched_legacy_host_cap "$run")"
+  [ -f "$run/candidates" ] && mapfile -t C <"$run/candidates"
+  mapfile -t A < <(sched_awake)
+  # Totals, per fleet and for the host, of what is awake.
+  local -A FMEM=() FRUN=() FSHARE=() USED=()
+  local amem=0 acpu=0 arun=0 lmem=0 b fl d cpu mem cls pr st nt
+  for line in "${A[@]}"; do
+    read -r b fl d cpu mem cls pr st nt <<<"$line"
+    amem=$((amem + mem)); acpu=$((acpu + cpu)); arun=$((arun + 1))
+    FMEM[$fl]=$(( ${FMEM[$fl]:-0} + mem )); FRUN[$fl]=$(( ${FRUN[$fl]:-0} + 1 ))
+    [ "$fl" != "$SCHED_LEAD_FLEET" ] || lmem=$((lmem + mem))
+  done
+  while IFS=$'\t' read -r fl _d; do
+    [ -n "$fl" ] || continue
+    FSHARE[$fl]="$(policy_share "$fl")"; total_share=$((total_share + FSHARE[$fl]))
+  done < <(sched_fleets)
+  [ "$total_share" -gt 0 ] || total_share=1
+  local decisions="$run/decisions"; : >"$decisions"
+  echo "host: memory $(size_human "$amem") of $(size_human "$budget") awake ($arun boxes) · cpu $acpu of $cpub${cap:+ · at most $cap boxes}"
+
+  # Over the budget with nothing asked for (an operator's Start past it):
+  # make room until back under.
+  if [ "$amem" -gt "$budget" ]; then
+    echo "  the host is over its memory budget by $(size_human $((amem - budget))) — idle boxes ranked lowest are stopped until it is back under"
+    sched_make_room "$((amem - budget))" 0 0 "" "$stay" "$dry" "${A[@]}"
+    amem=$((amem - SCHED_FREED_MEM)); acpu=$((acpu - SCHED_FREED_CPU)); arun=$((arun - SCHED_FREED_N))
+    for line in $SCHED_FREED_FLEETS; do FMEM[${line%%:*}]=$(( ${FMEM[${line%%:*}]:-0} - ${line#*:} )); FRUN[${line%%:*}]=$(( ${FRUN[${line%%:*}]:-0} - 1 )); done
+    [ "$amem" -le "$budget" ] || echo "  still over by $(size_human $((amem - budget))) — nothing idle ranked low enough to stop; said every tick until it is"
+  fi
+
+  # Greedy: the best remaining candidate, admitted or held, then the next.
+  local -a LEFT=("${!C[@]}")
+  local pos=0
+  while [ "${#LEFT[@]}" -gt 0 ]; do
+    best=""; bkey=""
+    for i in "${LEFT[@]}"; do
+      key="$(sched_rank_key "${C[$i]}" "$aging" "$budget" "$total_share" FMEM FSHARE)"
+      if [ -z "$bkey" ] || [[ "$key" < "$bkey" ]]; then best="$i"; bkey="$key"; fi
+    done
+    local -a NEXT=()
+    for i in "${LEFT[@]}"; do [ "$i" = "$best" ] || NEXT+=("$i"); done
+    LEFT=("${NEXT[@]}")
+    pos=$((pos + 1))
+    local cf cd cb ccls cpr cord ccpu cmem ccap crun cwhy eff waited why_held=""
+    IFS=$'\t' read -r cf cd cb ccls cpr cord ccpu cmem ccap crun cwhy <<<"${C[$best]}"
+    waited="$(sched_held_count "$cb")"
+    eff="$(sched_effective_prio "$cpr" "$waited" "$aging")"
+    local frun=$(( ${FRUN[$cf]:-0} ))
+    [ "$frun" -ge "$crun" ] || frun="$crun"
+    if [ "$cf" = "$SCHED_LEAD_FLEET" ]; then
+      why_held=""   # the lead's slot is reserved
+    elif [ "$frun" -ge "$ccap" ]; then
+      why_held="$frun of $ccap boxes running"
+    elif [ -n "$cap" ] && [ "$arun" -ge "$cap" ]; then
+      why_held="host cap: $arun of $cap boxes running across the host's fleets"
+    elif [ $((amem + cmem)) -gt "$budget" ]; then
+      why_held="memory: $(size_human "$amem") of $(size_human "$budget") awake, it needs $(size_human "$cmem")"
+    elif [ $((acpu + ccpu)) -gt "$cpub" ]; then
+      why_held="cpu: $acpu of $cpub awake, it needs $ccpu"
+    elif ! sched_host_has "$cmem"; then
+      why_held="the host has $(size_human "$(host_mem_bytes available)") available, short of $(size_human "$cmem") and its reserve"
+    fi
+    # Not enough room on resources: stop idle boxes ranked clearly below.
+    if [ -n "$why_held" ] && [ "$cf" != "$SCHED_LEAD_FLEET" ] && [ "$frun" -lt "$ccap" ]; then
+      local need=0
+      [ $((amem + cmem)) -le "$budget" ] || need=$((amem + cmem - budget))
+      if [ "$need" -gt 0 ] || { [ -n "$cap" ] && [ "$arun" -ge "$cap" ]; }; then
+        sched_make_room "$need" "$ccls" "$eff" "$cb" "$stay" "$dry" "${A[@]}"
+        if [ "$SCHED_FREED_N" -gt 0 ]; then
+          amem=$((amem - SCHED_FREED_MEM)); acpu=$((acpu - SCHED_FREED_CPU)); arun=$((arun - SCHED_FREED_N))
+          for line in $SCHED_FREED_FLEETS; do FMEM[${line%%:*}]=$(( ${FMEM[${line%%:*}]:-0} - ${line#*:} )); FRUN[${line%%:*}]=$(( ${FRUN[${line%%:*}]:-0} - 1 )); done
+          why_held=""
+          if [ -n "$cap" ] && [ "$arun" -ge "$cap" ]; then why_held="host cap: $arun of $cap boxes running across the host's fleets"
+          elif [ $((amem + cmem)) -gt "$budget" ]; then why_held="memory: $(size_human "$amem") of $(size_human "$budget") awake, it needs $(size_human "$cmem")"
+          elif [ $((acpu + ccpu)) -gt "$cpub" ]; then why_held="cpu: $acpu of $cpub awake, it needs $ccpu"; fi
+        fi
+      fi
+    fi
+    if [ -z "$why_held" ] && sched_limited_wait "$cb" "$cd" "$retry"; then
+      why_held="$SCHED_LIMITED_WHY"
+    fi
+    if [ -n "$why_held" ]; then
+      echo "  $cb: held — $why_held; why=$cwhy"
+      [ "$dry" -eq 1 ] || waited="$(sched_held_count "$cb" bump)"
+      SCHED_HELD=$((SCHED_HELD + 1))
+      sched_decision "$decisions" "$cb" "$cf" "$cwhy" "$ccls" "$cpr" "$eff" "$waited" held "$why_held" "$pos" "$cmem"
+      continue
+    fi
+    # Admitted: counted the moment it is decided, so a later candidate never
+    # starts past the budget on a box whose guest is slow to answer.
+    amem=$((amem + cmem)); acpu=$((acpu + ccpu)); arun=$((arun + 1))
+    FMEM[$cf]=$(( ${FMEM[$cf]:-0} + cmem )); FRUN[$cf]=$(( frun + 1 ))
+    SCHED_STARTED=$((SCHED_STARTED + 1))
+    sched_decision "$decisions" "$cb" "$cf" "$cwhy" "$ccls" "$cpr" "$eff" "$waited" admitted "" "$pos" "$cmem"
+    if [ "$dry" -eq 1 ]; then
+      echo "  $cb: starting why=$cwhy"
+      continue
+    fi
+    sched_held_count "$cb" clear >/dev/null
+    sched_awake_note "$cb" "$cf" "$ccls" "$eff" "$cwhy" restart
+    sched_admit "$run" "$cd" "$cb" || true
+  done
+  [ "$dry" -eq 1 ] || sched_forget_absent "$run"
+  sched_last_write "$run" "$amem" "$budget" "$acpu" "$cpub" "$dry"
+  echo "host: started $SCHED_STARTED, held $SCHED_HELD, stopped for room $SCHED_EVICTED; memory $(size_human "$amem") of $(size_human "$budget") awake"
+}
+
+# sched_legacy_host_cap RUN — the cap the fleets' own fleet.conf set before
+# host.conf existed: the smallest one any candidate's fleet carries, said.
+sched_legacy_host_cap() {
+  local f cap="" v src=""
+  [ -f "$1/legacy-caps" ] || return 0
+  while read -r f v; do
+    [ -n "$v" ] || continue
+    if [ -z "$cap" ] || [ "$v" -lt "$cap" ]; then cap="$v"; src="$f"; fi
+  done <"$1/legacy-caps"
+  [ -z "$cap" ] || echo "  HOST_MAX_RUNNING=$cap is fleet $src's own setting standing in for the host's: set it in host.conf (crew policy set HOST_MAX_RUNNING=$cap)" >&2
+  printf '%s' "$cap"
+}
+
+# sched_effective_prio PRIO WAITED AGING — the priority after aging: one step
+# up per AGING host passes held, never past p0. AGING 0 is off.
+sched_effective_prio() {
+  local p="$1" w="$2" a="$3"
+  [ "$a" -gt 0 ] 2>/dev/null || { echo "$p"; return; }
+  p=$((p - w / a)); [ "$p" -ge 0 ] || p=0
+  echo "$p"
+}
+
+# sched_rank_key LINE AGING BUDGET TOTAL_SHARE FMEM FSHARE — a sortable key.
+sched_rank_key() {
+  local line="$1" aging="$2" budget="$3" tsh="$4"
+  local -n _fmem="$5" _fsh="$6"
+  local cf cd cb ccls cpr cord _a _b _c _d _e eff waited lead=1 usage share
+  IFS=$'\t' read -r cf cd cb ccls cpr cord _a _b _c _d _e <<<"$line"
+  [ "$cf" != "$SCHED_LEAD_FLEET" ] || lead=0
+  waited="$(sched_held_count "$cb")"
+  eff="$(sched_effective_prio "$cpr" "$waited" "$aging")"
+  share="${_fsh[$cf]:-1}"
+  # The fleet's awake memory against its weight of the budget, in permille.
+  usage=0
+  [ "$budget" -le 0 ] || usage=$(( ${_fmem[$cf]:-0} * 1000 * tsh / (budget * share) ))
+  [ "$usage" -le 999999 ] || usage=999999
+  printf '%d%d%d%06d%06d%09d\n' "$lead" "$ccls" "$eff" "$usage" "$((999999 - waited))" "$cord"
+}
+
+# sched_host_has MEM — the host has MEM available beyond its reserve right now
+# (another workload, a drill, the floor itself may hold what the budget gives).
+sched_host_has() {
+  local avail reserve
+  avail="$(host_mem_bytes available)"; case "$avail" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$avail" -gt 0 ] || return 0
+  reserve="$(size_bytes "$(policy_value HOST_MEMORY_RESERVE)" 2>/dev/null || echo 0)"
+  [ "$avail" -ge $(( $1 + reserve )) ]
+}
+
+# sched_make_room NEED CLASS PRIO FOR STAY DRY AWAKE… — stop idle awake boxes
+# ranked clearly below (CLASS, PRIO), lowest first, until NEED bytes are free
+# (NEED 0 with a host cap: one box). FOR names the candidate (empty: the host
+# is over its budget, and any noted box past its stay qualifies). Sets
+# SCHED_FREED_MEM/CPU/N and SCHED_FREED_FLEETS ("fleet:mem …").
+sched_make_room() {
+  local need="$1" ccls="$2" cpr="$3" for="$4" stay="$5" dry="$6"; shift 6
+  local now line b fl d cpu mem cls pr st nt rc
+  local -a V=()
+  SCHED_FREED_MEM=0; SCHED_FREED_CPU=0; SCHED_FREED_N=0; SCHED_FREED_FLEETS=""
+  now="$(date +%s)"
+  for line in "$@"; do
+    read -r b fl d cpu mem cls pr st nt <<<"$line"
+    [ "$nt" = 1 ] || continue                       # started by hand
+    [ "$fl" != "$SCHED_LEAD_FLEET" ] || continue    # the lead's slot
+    [ "$b" != "$for" ] || continue
+    [ $((now - st)) -ge $((stay * 300)) ] || continue
+    if [ -n "$for" ]; then
+      # Clearly below: a class lower, or two priority steps in the same class.
+      { [ "$cls" -gt "$ccls" ] || { [ "$cls" -eq "$ccls" ] && [ $((pr - cpr)) -ge 2 ]; }; } || continue
+    fi
+    V+=("$(printf '%d%d%09d' "$((9 - cls))" "$((9 - pr))" "$((999999999 - mem / 1048576))") $line")
+  done
+  [ "${#V[@]}" -gt 0 ] || return 0
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    read -r _ b fl d cpu mem cls pr st nt <<<"$line"
+    if [ "$dry" -eq 1 ]; then
+      echo "  $b: would be stopped to make room${for:+ for $for} (idle, class $cls, p$pr)"
+      rc=0
+    else
+      CREW_SCHED_INTERNAL=1 CREW_FLEET_WALK=1 CREW_CONFIG_DIR="$d" "$CREW_ROOT/cli/crew" tick --evict "$b" </dev/null
+      rc=$?
+    fi
+    [ "$rc" -eq 0 ] || continue
+    SCHED_FREED_MEM=$((SCHED_FREED_MEM + mem)); SCHED_FREED_CPU=$((SCHED_FREED_CPU + cpu)); SCHED_FREED_N=$((SCHED_FREED_N + 1))
+    SCHED_FREED_FLEETS="$SCHED_FREED_FLEETS $fl:$mem"; SCHED_EVICTED=$((SCHED_EVICTED + 1))
+    [ "$dry" -eq 1 ] || sched_awake_drop "$b"
+    [ "$SCHED_FREED_MEM" -lt "$need" ] || break
+  done < <(printf '%s\n' "${V[@]}" | sort -r)
+  return 0
+}
+
+# sched_limited_wait BOX DIR RETRY — 0 (wait) when BOX's login is LIMITED: until
+# the reset its last limit named, or, with none named, at most one try every
+# RETRY seconds (only a run can clear a limit the box itself holds). Sets
+# SCHED_LIMITED_WHY.
+sched_limited_wait() {
+  local box="$1" dir="$2" retry="$3" rec lane reset now last f
+  rec="$(CONFIG_DIR="$dir" store_py limited --box "$box" 2>/dev/null | head -1)"
+  [ -n "$rec" ] || return 1
+  IFS=$'\t' read -r lane reset <<<"$rec"
+  now="$(date +%s)"
+  if [[ "${reset:-}" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then
+    SCHED_LIMITED_WHY="its login is LIMITED on the $lane lane until $(date -u -d "@$reset" +%Y-%m-%dT%H:%MZ 2>/dev/null || echo "$reset")"
+    return 0
+  fi
+  f="$(sched_dir)/limited/$box"
+  last="$(cat "$f" 2>/dev/null || echo 0)"; case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  if [ $((now - last)) -lt "$retry" ]; then
+    SCHED_LIMITED_WHY="its login is LIMITED on the $lane lane with no reset named — tried $(( (now - last) / 60 )) min ago, again in $(( (retry - now + last) / 60 + 1 )) min"
+    return 0
+  fi
+  mkdir -p "$(sched_dir)/limited" && echo "$now" >"$f"
+  return 1
+}
+
+# sched_admit RUN DIR BOX — finish the wake the fleet pass decided, in the
+# member's own fleet: start, wait for its guest, re-stage, hand it its reason.
+sched_admit() {
+  CREW_SCHED_INTERNAL=1 CREW_FLEET_WALK=1 CREW_SCHED_RUN="$1" CREW_CONFIG_DIR="$2" "$CREW_ROOT/cli/crew" tick --admit "$3" </dev/null
+}
+
+sched_decision() { # FILE BOX FLEET WHY CLASS PRIO EFF WAITED DECISION REASON POS MEM
+  jq -cn --arg b "$2" --arg f "$3" --arg w "$4" --argjson c "$5" --argjson p "$6" --argjson e "$7" \
+    --argjson n "$8" --arg d "$9" --arg r "${10}" --argjson pos "${11}" --argjson m "${12:-0}" \
+    '{box:$b, fleet:$f, why:$w, class:$c, priority:$p, effective:$e, waited:$n, decision:$d, reason:$r, position:$pos, memory_bytes:$m}' >>"$1"
+}
+
+# sched_forget_absent RUN — a box no longer a candidate stops counting its wait.
+sched_forget_absent() {
+  local f b
+  for f in "$(sched_dir)"/held/*; do
+    [ -e "$f" ] || continue
+    b="$(basename "$f")"
+    cut -f3 "$1/candidates" 2>/dev/null | grep -qxF -- "$b" || rm -f "$f"
+  done
+}
+
+sched_last_write() { # RUN AMEM BUDGET ACPU CPUB DRY
+  local out
+  [ "$6" -eq 1 ] && out="$(sched_dir)/last.dry.json" || out="$(sched_dir)/last.json"
+  sched_awake | while read -r b fl _d cpu mem cls pr st nt; do
+    jq -cn --arg b "$b" --arg f "$fl" --argjson cpu "$cpu" --argjson m "$mem" --argjson c "$cls" --argjson p "$pr" \
+      --argjson s "$st" --argjson n "$nt" '{box:$b, fleet:$f, cpu:$cpu, memory_bytes:$m, class:$c, priority:$p, since:$s, by_tick:($n == 1)}'
+  done | jq -s --slurpfile d <(cat "$1/decisions" 2>/dev/null) \
+      --argjson am "$2" --argjson bm "$3" --argjson ac "$4" --argjson bc "$5" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      '{at:$at, memory:{awake_bytes:$am, budget_bytes:$bm}, cpu:{awake:$ac, budget:$bc}, awake:., queue:$d}' >"$out.tmp" 2>/dev/null \
+    && mv -f "$out.tmp" "$out" || rm -f "$out.tmp"
+}

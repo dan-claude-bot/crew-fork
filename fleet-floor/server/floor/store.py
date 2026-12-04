@@ -1114,6 +1114,23 @@ def stored_unit(box, now, path=None):
 # the script half
 # --------------------------------------------------------------------------
 
+def _reset_epoch(text):
+    """An epoch from a vendor's reset text, when it carries one this can read:
+    an ISO-8601 UTC time, or an epoch in seconds. Anything else (\"resets 3pm\")
+    is empty: the scheduler then retries on its own clock (#935)."""
+    text = (text or "").strip()
+    m = re.search(r"\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?Z\b", text)
+    if m:
+        stamp = m.group(1) if len(m.group(1)) > 16 else m.group(1) + ":00"
+        try:
+            return str(int(datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S")
+                           .replace(tzinfo=timezone.utc).timestamp()))
+        except ValueError:
+            return ""
+    m = re.search(r"\b(1[6-9]\d{8})\b", text)
+    return m.group(1) if m else ""
+
+
 def _arg(argv, flag, default=None):
     if flag in argv:
         i = argv.index(flag)
@@ -1317,6 +1334,34 @@ def main(argv=None):
         for rid, ts in rows:
             print("%s %s" % (rid, ts))
         return 0 if rows else 1
+    if verb == "limited":
+        # Is the member's login LIMITED now (#935)? The floor's own reading
+        # (floor.units.derive_limited) over the member's stored duty.log, so
+        # the host tick and the console agree. Prints `lane<TAB>reset<TAB>why`
+        # — reset an epoch when the vendor's reset text names a time this can
+        # read, else empty — or nothing when no lane is limited.
+        box = _arg(argv, "--box")
+        if not box:
+            raise SystemExit("store.py limited: --box is required")
+        try:
+            conn = connect(readonly=True)
+        except Exception:                                   # noqa: BLE001
+            return 0
+        try:
+            rows = conn.execute("SELECT line FROM duty_log WHERE box=? ORDER BY n DESC LIMIT 2000",
+                                (box,)).fetchall()
+        except Exception:                                   # noqa: BLE001
+            rows = []
+        finally:
+            conn.close()
+        _here_on_path()
+        from floor.units import derive_limited  # noqa: E402
+        rec = derive_limited([r[0] for r in reversed(rows)], [], time.time())
+        if not rec:
+            return 0
+        print("%s\t%s\t%s" % (rec.get("lane", "engine"), _reset_epoch(rec.get("reset", "")),
+                               rec.get("reason", "")))
+        return 0
     if verb == "last-run":
         # The member's latest duty run, as its stored duty.log lines: from the
         # last `duty run start` on. The host tick reads it to tell a member

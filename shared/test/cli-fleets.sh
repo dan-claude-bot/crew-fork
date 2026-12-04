@@ -190,29 +190,62 @@ capture --fleet dev tick --dry-run
 t an-explicit-fleet-runs-even-off-the-schedule 1 "$(grep -c '^tick: started' <<<"$OUT")"
 sed -i '/^HOST_SCHEDULE=off$/d' "$FLEETS/dev/fleet.conf"
 
-# --- the host-wide running cap -------------------------------------------------------
-# alpha and beta (dev) run; lf's triage member floor1 is stopped and the
-# board gives triage a reason to wake. The host cap defaults to the fleet cap
-# (2): floor1 is held by the host, not by its own fleet (0 of 2 running there).
+# --- the host's budget across fleets (#935) -----------------------------------------
+# alpha and beta (dev; builder and reviewer, m: 4 cpu, 8 GiB each) run; lf's
+# triage member floor1 (s: 2 cpu, 4 GiB) is stopped and the board gives triage
+# a reason to wake. One host pass weighs every fleet's awake boxes.
 echo o/r >"$FLEETS/lf/repos.txt"
 echo stopped >"$STATE/floor1.state"
 sed -i '/^floor2 /d' "$FLEETS/lf/fleet.roster"
+export CREW_HOST_CPUS=16 CREW_HOST_MEM_AVAILABLE_BYTES=$((64 * 1024 ** 3))
+# 24 GiB less the 2 GiB reserve and its 10%: 19.6 GiB for boxes. 16 are awake
+# and floor1 asks 4: held, by memory, not by a count.
+export CREW_HOST_MEM_BYTES=$((24 * 1024 ** 3))
 capture --fleet lf tick --dry-run
-t host-line-counts-the-other-fleets 1 "$(grep -c '^  host: 0 running in this fleet, 2 in the host.s other fleets (host cap 2)$' <<<"$OUT")"
+t host-pass-weighs-every-fleets-awake-memory 1 "$(grep -c '^host: memory 16GiB of 19GiB awake (2 boxes) · cpu 8 of 32$' <<<"$OUT")"
+t host-memory-holds-the-member 1 "$(grep -c '^  floor1: held — memory: 16GiB of 19GiB awake, it needs 4GiB; why=triage#o/r#14,board#o/r$' <<<"$OUT")"
+export CREW_HOST_MEM_BYTES=$((32 * 1024 ** 3))
+capture --fleet lf tick --dry-run
+t host-memory-with-room-starts-it 1 "$(grep -c '^  floor1: starting why=' <<<"$OUT")"
+t host-a-count-is-no-longer-the-default 0 "$(grep -c 'host cap' <<<"$OUT")"
+# The host's own ceiling, from host.conf.
+capture policy set HOST_MAX_RUNNING=2
+t policy-set-exits-0 0 "$RC"
+t policy-set-writes-host-conf 1 "$(grep -c '^HOST_MAX_RUNNING="2"$' "$CREW_HOST_STATE_DIR/host.conf")"
+capture --fleet lf tick --dry-run
 t host-cap-holds-the-member 1 "$(grep -c '^  floor1: held — host cap: 2 of 2 boxes running across the host.s fleets; why=' <<<"$OUT")"
-echo 'HOST_MAX_RUNNING=3' >>"$FLEETS/lf/fleet.conf"
+t host-line-names-the-ceiling 1 "$(grep -c '· at most 2 boxes$' <<<"$OUT")"
+capture policy set HOST_MAX_RUNNING=
 capture --fleet lf tick --dry-run
-t host-cap-raised-starts-it 1 "$(grep -c '^  floor1: starting why=' <<<"$OUT")"
-t host-cap-raised-is-said 1 "$(grep -c '(host cap 3)$' <<<"$OUT")"
-echo paused >"$TMP/p"; mkdir -p "$FLEETS/dev/store/paused"; : >"$FLEETS/dev/store/paused/alpha"
-sed -i '/^HOST_MAX_RUNNING=3$/d' "$FLEETS/lf/fleet.conf"
+t policy-cleared-starts-it 1 "$(grep -c '^  floor1: starting why=' <<<"$OUT")"
+# A fleet's own HOST_MAX_RUNNING (before host.conf) stands in, and is said.
+echo 'HOST_MAX_RUNNING=2' >>"$FLEETS/lf/fleet.conf"
 capture --fleet lf tick --dry-run
+t legacy-fleet-cap-still-holds 1 "$(grep -c '^  floor1: held — host cap: 2 of 2' <<<"$OUT")"
+t legacy-fleet-cap-is-said 1 "$(grep -c "HOST_MAX_RUNNING=2 is fleet lf's own setting standing in for the host's" <<<"$OUT")"
 # A box another fleet's operator holds counts while it still holds its memory
 # — running, as this fleet's own count reads it (#898) — and not once stopped.
-t host-cap-a-held-box-elsewhere-still-running-counts 1 "$(grep -c '2 in the host.s other fleets (host cap 2)$' <<<"$OUT")"
+mkdir -p "$FLEETS/dev/store/paused"; : >"$FLEETS/dev/store/paused/alpha"
+capture --fleet lf tick --dry-run
+t host-cap-a-held-box-elsewhere-still-running-counts 1 "$(grep -c '^  floor1: held — host cap: 2 of 2' <<<"$OUT")"
 echo stopped >"$STATE/alpha.state"
 capture --fleet lf tick --dry-run
-t host-cap-a-held-box-elsewhere-once-stopped-does-not-count 1 "$(grep -c '1 in the host.s other fleets (host cap 2)$' <<<"$OUT")"
-rm -f "$STATE/alpha.state"
+t host-cap-a-held-box-elsewhere-once-stopped-does-not-count 1 "$(grep -c '^  floor1: starting why=' <<<"$OUT")"
+rm -f "$STATE/alpha.state" "$FLEETS/dev/store/paused/alpha"
+sed -i '/^HOST_MAX_RUNNING=2$/d' "$FLEETS/lf/fleet.conf"
+# The walk: one host pass after every fleet's, its candidates from both.
+capture tick --dry-run
+t walk-ends-in-one-host-pass 1 "$(grep -c '^== host$' <<<"$OUT")"
+t walk-fleet-passes-hand-candidates-to-the-host 1 "$(grep -c 'candidates 1 for the host' <<<"$OUT")"
+t walk-host-pass-starts-it 1 "$(grep -c '^  floor1: starting why=' <<<"$OUT")"
+# crew policy reads back, and refuses what a key does not take.
+capture policy
+t policy-shows-the-budget 1 "$(grep -c '^budget: memory ' <<<"$OUT")"
+capture policy set HOST_CPU_RATIO_PCT=abc
+t policy-refuses-a-bad-value 2 "$RC"
+capture policy set NOPE=1
+t policy-refuses-an-unknown-key 2 "$RC"
+capture policy --json
+t policy-json-parses 1 "$(jq -e '.budget.memory_bytes > 0' <<<"$OUT" >/dev/null && echo 1 || echo 0)"
 
 suite_finish
