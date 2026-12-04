@@ -139,7 +139,7 @@ import re
 import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
 SCHEMA_VERSION = 2
@@ -1044,6 +1044,138 @@ def usage(conn, since="24h", by="member", now=None):
              "cost_usd": r["cost"], "unpriced": int(r["unpriced"] or 0)} for r in rows]
 
 
+LIMIT_RE = re.compile(r"hit your (?:session|weekly|usage) limit|usage limit reached|reached your usage limit", re.I)
+
+
+def _decode_tail(t):
+    try:
+        import base64 as _b64
+        return _b64.b64decode(t or "", validate=True).decode("utf-8", "replace")
+    except (ValueError, TypeError):
+        return t or ""
+
+
+def spend(stores, now=None):
+    """Spend across fleets (#944): every store in STORES ({fleet: path}), 24 h
+    and 7 d, by fleet, member, kind and account (the credential pool entry);
+    tokens by class, minutes, cost (unpriced counted apart); each account's
+    limit history read off its sessions' TERMINAL replies, and the sessions
+    that died at launch. The floor's Host tab and the sentinel read this."""
+    now = now or time.time()
+    c24, c7 = _since_iso("24h", now), _since_iso("7d", now)
+    acc = {"fleet": {}, "member": {}, "kind": {}, "account": {}}
+    total = {"24h": _zero(), "7d": _zero()}
+    limits, dying, daily = {}, [], {}
+    def add(bucket, key, w, r):
+        b = acc[bucket].setdefault(key, {"24h": _zero(), "7d": _zero()})
+        _fold(b[w], r)
+    for fleet, path in sorted(stores.items()):
+        try:
+            conn = connect(path=path, readonly=True)
+        except Exception:                                   # noqa: BLE001
+            continue
+        try:
+            rows = conn.execute(
+                "SELECT s.box, s.ts_end, s.kind, COALESCE(s.pool, '-') AS pool, s.dur_s, s.outcome, s.reply_tail, "
+                "COALESCE(s.input_tokens,0) AS i, COALESCE(s.output_tokens,0) AS o, "
+                "COALESCE(s.cache_creation_input_tokens,0) AS cw, COALESCE(s.cache_read_input_tokens,0) AS cr, "
+                "c.cost_usd AS cost FROM sessions s LEFT JOIN session_costs c ON c.session_rowid = s.rowid "
+                "WHERE s.ts_end >= ? ORDER BY s.ts_end", (c7,)).fetchall()
+            hist = conn.execute(
+                "SELECT ts_end, COALESCE(pool, '-') AS pool, reply_tail, "
+                "COALESCE(input_tokens,0)+COALESCE(output_tokens,0)+COALESCE(cache_creation_input_tokens,0)+COALESCE(cache_read_input_tokens,0) AS t "
+                "FROM sessions WHERE outcome = 'TERMINAL' ORDER BY ts_end").fetchall()
+        except Exception:                                   # noqa: BLE001
+            rows, hist = [], []
+        for r in rows:
+            # One bucket a day per fleet (#944): the Host tab's daily columns.
+            day = daily.setdefault(r["ts_end"][:10], {})
+            _fold(day.setdefault(fleet, _zero()), r)
+            for w, cut in (("7d", c7), ("24h", c24)):
+                if r["ts_end"] < cut:
+                    continue
+                _fold(total[w], r)
+                add("fleet", fleet, w, r)
+                add("member", "%s/%s" % (fleet, r["box"]), w, r)
+                add("kind", r["kind"], w, r)
+                add("account", r["pool"], w, r)
+        # Sessions that died at launch, per box and lane, in the last 24 h.
+        burn = {}
+        for r in rows:
+            if r["ts_end"] >= c24 and (r["dur_s"] or 0) < 10 and r["outcome"] in ("TERMINAL", "FAILED"):
+                k = (r["box"], r["kind"])
+                b = burn.setdefault(k, {"fleet": fleet, "box": r["box"], "kind": r["kind"], "account": r["pool"], "n": 0, "last": "", "reply": ""})
+                b["n"] += 1
+                b["last"] = r["ts_end"]
+                b["reply"] = _decode_tail(r["reply_tail"])[-200:]
+        dying.extend(burn.values())
+        # Limit hits per account: an episode starts at a TERMINAL whose reply
+        # names a limit, six hours or more after the account's previous one.
+        for h in hist:
+            if not LIMIT_RE.search(_decode_tail(h["reply_tail"])):
+                continue
+            ep = limits.setdefault(h["pool"], [])
+            t = _iso_epoch(h["ts_end"])
+            if not ep or t - ep[-1]["epoch"] >= 6 * 3600:
+                ep.append({"at": h["ts_end"], "epoch": t, "reply": _decode_tail(h["reply_tail"])[-160:]})
+        conn.close()
+    # What each account had spent in the 7 days before its last limit hit.
+    for pool, eps in limits.items():
+        last = eps[-1]
+        lo = _iso_from_epoch(last["epoch"] - 7 * 86400)
+        used = 0
+        for fleet, path in stores.items():
+            try:
+                conn = connect(path=path, readonly=True)
+                used += conn.execute(
+                    "SELECT COALESCE(SUM(COALESCE(input_tokens,0)+COALESCE(output_tokens,0)+COALESCE(cache_creation_input_tokens,0)+COALESCE(cache_read_input_tokens,0)),0) "
+                    "FROM sessions WHERE COALESCE(pool,'-') = ? AND ts_end >= ? AND ts_end <= ?", (pool, lo, last["at"])).fetchone()[0] or 0
+                conn.close()
+            except Exception:                               # noqa: BLE001
+                pass
+        last["tokens_7d_before"] = int(used)
+    def listing(bucket, keyname):
+        return [dict({keyname: k}, **v) for k, v in sorted(acc[bucket].items())]
+    accounts = listing("account", "account")
+    for a in accounts:
+        eps = limits.get(a["account"]) or []
+        a["limit_hits"] = len(eps)
+        a["last_limit"] = ({k: eps[-1][k] for k in ("at", "reply", "tokens_7d_before")} if eps else None)
+    return {"at": _iso_from_epoch(now), "total": total,
+            "by_fleet": listing("fleet", "fleet"), "by_member": listing("member", "member"),
+            "by_kind": listing("kind", "kind"), "by_account": accounts,
+            "dying_at_launch": sorted(dying, key=lambda d: -d["n"]),
+            "daily": [{"day": d, "by_fleet": daily.get(d, {})}
+                      for d in (time.strftime("%Y-%m-%d", time.gmtime(now - k * 86400)) for k in range(7, -1, -1))]}
+
+
+def _zero():
+    return {"sessions": 0, "minutes": 0, "input": 0, "output": 0, "cache_write": 0, "cache_read": 0,
+            "tokens": 0, "cost_usd": 0.0, "unpriced": 0}
+
+
+def _fold(b, r):
+    b["sessions"] += 1
+    b["minutes"] += (r["dur_s"] or 0) / 60.0
+    b["input"] += r["i"]; b["output"] += r["o"]; b["cache_write"] += r["cw"]; b["cache_read"] += r["cr"]
+    b["tokens"] += r["i"] + r["o"] + r["cw"] + r["cr"]
+    if r["cost"] is None:
+        b["unpriced"] += 1
+    else:
+        b["cost_usd"] += r["cost"]
+
+
+def _iso_epoch(s):
+    try:
+        return int(datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+    except (TypeError, ValueError):
+        return 0
+
+
+def _iso_from_epoch(e):
+    return datetime.fromtimestamp(int(e), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def usage_table(rows, since, by):
     head = {"member": "MEMBER", "pool": "POOL", "kind": "KIND"}[by]
     fmt = "%-24s %9s %9s %12s %s"
@@ -1113,6 +1245,64 @@ def stored_unit(box, now, path=None):
 # --------------------------------------------------------------------------
 # the script half
 # --------------------------------------------------------------------------
+
+def limited_record(box, path=None):
+    """The floor's LIMITED reading for BOX over its stored duty.log, or None."""
+    try:
+        conn = connect(path=path, readonly=True)
+    except Exception:                                       # noqa: BLE001
+        return None
+    try:
+        rows = conn.execute("SELECT line FROM duty_log WHERE box=? ORDER BY n DESC LIMIT 2000",
+                            (box,)).fetchall()
+    except Exception:                                       # noqa: BLE001
+        rows = []
+    finally:
+        conn.close()
+    _here_on_path()
+    from floor.units import derive_limited  # noqa: E402
+    return derive_limited([r[0] for r in reversed(rows)], [], time.time())
+
+
+def _reset_epoch(text):
+    """An epoch from a vendor's reset text, when it carries one this can read:
+    an ISO-8601 UTC time, or an epoch in seconds. Anything else (\"resets 3pm\")
+    is empty: the scheduler then retries on its own clock (#935)."""
+    text = (text or "").strip()
+    m = re.search(r"\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?Z\b", text)
+    if m:
+        stamp = m.group(1) if len(m.group(1)) > 16 else m.group(1) + ":00"
+        try:
+            return str(int(datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S")
+                           .replace(tzinfo=timezone.utc).timestamp()))
+        except ValueError:
+            return ""
+    m = re.search(r"\b(1[6-9]\d{8})\b", text)
+    if m:
+        return m.group(1)
+    # The agent's own limit banner (#939): "resets 1pm (UTC)" is the next
+    # 13:00 UTC; "resets Dec 6, 9:30am (UTC)" is that time this year.
+    m = re.search(r"resets\s+(.+?)\s*\(UTC\)", text)
+    if not m:
+        return ""
+    when = m.group(1).replace(",", "").strip()
+    now = datetime.now(timezone.utc)
+    for fmt in ("%I%p", "%I:%M%p", "%b %d %I%p", "%b %d %I:%M%p"):
+        try:
+            t = datetime.strptime(when.upper().replace(" AM", "AM").replace(" PM", "PM"), fmt)
+        except ValueError:
+            continue
+        if "%b" in fmt:
+            at = t.replace(year=now.year, tzinfo=timezone.utc)
+            if at < now:
+                at = at.replace(year=now.year + 1)
+        else:
+            at = now.replace(hour=t.hour, minute=t.minute, second=0, microsecond=0)
+            if at <= now:
+                at = at + timedelta(days=1)
+        return str(int(at.timestamp()))
+    return ""
+
 
 def _arg(argv, flag, default=None):
     if flag in argv:
@@ -1194,6 +1384,18 @@ def main(argv=None):
         for line in lines:
             print(line)
         return 0 if lines else 1
+    if verb == "spend":
+        # `--store fleet=path` once per fleet (#944); the CLI passes every
+        # fleet on the host. One JSON answer.
+        stores = {}
+        for i, a in enumerate(argv):
+            if a == "--store" and i + 1 < len(argv) and "=" in argv[i + 1]:
+                k, v = argv[i + 1].split("=", 1)
+                stores[k] = v
+        if not stores:
+            stores = {"default": store_path()}
+        print(json.dumps(spend(stores), sort_keys=True))
+        return 0
     if verb == "usage":
         since = _arg(argv, "--since", "24h")
         by = _arg(argv, "--by", "member")
@@ -1317,6 +1519,35 @@ def main(argv=None):
         for rid, ts in rows:
             print("%s %s" % (rid, ts))
         return 0 if rows else 1
+    if verb == "limited-all":
+        # Every box's LIMITED record in this store, one TSV line each (#941):
+        # box, lane, reset epoch (or empty), reason.
+        try:
+            conn = connect(readonly=True)
+            boxes = [r[0] for r in conn.execute("SELECT DISTINCT box FROM duty_log").fetchall()]
+            conn.close()
+        except Exception:                                   # noqa: BLE001
+            return 0
+        for b in boxes:
+            rec = limited_record(b)
+            if rec:
+                print("%s\t%s\t%s\t%s" % (b, rec.get("lane", "engine"), _reset_epoch(rec.get("reset", "")), rec.get("reason", "")))
+        return 0
+    if verb == "limited":
+        # Is the member's login LIMITED now (#935)? The floor's own reading
+        # (floor.units.derive_limited) over the member's stored duty.log, so
+        # the host tick and the console agree. Prints `lane<TAB>reset<TAB>why`
+        # — reset an epoch when the vendor's reset text names a time this can
+        # read, else empty — or nothing when no lane is limited.
+        box = _arg(argv, "--box")
+        if not box:
+            raise SystemExit("store.py limited: --box is required")
+        rec = limited_record(box)
+        if not rec:
+            return 0
+        print("%s\t%s\t%s" % (rec.get("lane", "engine"), _reset_epoch(rec.get("reset", "")),
+                               rec.get("reason", "")))
+        return 0
     if verb == "last-run":
         # The member's latest duty run, as its stored duty.log lines: from the
         # last `duty run start` on. The host tick reads it to tell a member

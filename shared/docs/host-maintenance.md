@@ -65,10 +65,12 @@ and store, each run taking the host maintenance lock itself, and prints
   cycled or reset by cron; `crew --fleet <id> tick` still runs it by hand. Set
   it on a fleet of boxes you work in interactively: an unhired box the host
   tick reads as idle is stopped after `IDLE_TICKS_BEFORE_STOP` ticks.
-- **`HOST_MAX_RUNNING`** caps the boxes every fleet runs together, because
-  they share one memory. Empty means `FLEET_MAX_RUNNING`. The tick prints
-  `host: N running in this fleet, M in the host's other fleets (host cap K)`
-  and holds a member at the host cap even when its own fleet has room.
+- **One host pass decides who starts** (#935): every fleet's tick writes its
+  candidates, and after the last fleet the host ranks them all together
+  against the host's memory budget — see *The host's scheduler* below. A
+  fleet that sorts first no longer fills the host. `HOST_MAX_RUNNING` is the
+  host's, in `host.conf`; a fleet's own setting stands in only while
+  `host.conf` sets none, and the host pass says so.
 - **A box belongs to exactly one fleet.** `crew up`, `crew hire` and the
   floor's roster save refuse a box another fleet's roster lists, from both
   sides, so no box is ticked, cycled or reset twice.
@@ -548,8 +550,9 @@ a box that does not answer leaves the store's copy as the answer), and the
 labels are read by the names `fleet.conf` gives them. Each refusal is logged
 by name (`veto <reason>:<why>`), so a wake that is missing is never silent.
 
-At most `FLEET_MAX_RUNNING` boxes run at once; a member with work past the cap
-is `held`, by name, and re-evaluated next tick. A running box that bought no
+A stopped member with work is a candidate: the host pass (below) starts it
+when the host has room, or holds it, by name and reason, and it is
+re-evaluated next tick. `FLEET_MAX_RUNNING` stays a ceiling per fleet. A running box that bought no
 session for `IDLE_TICKS_BEFORE_STOP` consecutive ticks is drained to the store
 (`crew drain`) and stopped. A started box is handed its reason in
 `~/duty/.wake-reason` and ticked at once; every `SESSION END` that tick
@@ -577,6 +580,129 @@ copy, and a reason a budget or a breaker vetoed leaves that board unmarked,
 so it is read again once the lane opens even if nothing moves. A breaker tripped in the store's copy vetoes a
 lane only while the box runs: a stopped box is started for the work and its
 own gate — the one thing that can clear the breaker — decides.
+
+## The host's scheduler and its policy (#934)
+
+A host carries more members than it keeps awake. Who wakes is decided once
+per tick for the whole host, by resources and by the work's priority, under
+one policy file — never a count per fleet.
+
+**The policy** is `host.conf` in the service's data dir, one per host. `crew
+policy` shows every key, its value, where it came from (`default`, `file`, or
+`invalid` — a value the key does not take, read as its default and said), and
+the budget it yields; `crew policy set KEY=VALUE…` validates every pair before
+it writes any. The floor's Host tab edits the same file through the same
+command.
+
+| Key | Default | |
+| --- | --- | --- |
+| `HOST_MEMORY_RESERVE` / `_PCT` | `2GiB` / `10` | the host's own; awake boxes share the rest |
+| `HOST_CPU_RATIO_PCT` | `200` | CPUs shared in time, up to this |
+| `HOST_DISK_RESERVE` | `20GiB` | kept free on the pool; `crew new` refuses a disk past it (`--force`) |
+| `HOST_MAX_RUNNING` | none | an optional ceiling on awake boxes |
+| `HOST_SHARES` | none | `<fleet>=<weight> …`, 1 each |
+| `HOST_AGING_TICKS` | `6` | held ticks per priority step gained |
+| `HOST_MIN_STAY_TICKS` | `2` | a started box is not stopped for room sooner |
+| `HOST_LIMITED_RETRY_S` | `3600` | a LIMITED login with no reset named is tried this often |
+| `PLANNER_AUTONOMY` | `propose` | the planner proposes (`propose`) or acts (`direct`) |
+| `PLANNER_PLAN_HOUR` | `06` | the planner's daily pass, host time |
+| `TRUSTED_MINTERS` | none | logins every triage treats as its own (the planner's) |
+| `MECHANIC_AUTONOMY` | `propose` | the mechanic's remedies wait for approval, or ring 1 runs at once (`ring1`) |
+| `FLEET_DAILY_TOKENS` | none | `<fleet>=<tokens> …`: a daily token ceiling per fleet |
+
+**Admission.** A candidate starts when, with it awake, the memory limits of
+every awake box — running or frozen, every fleet — fit the budget, CPUs fit the
+ratio, and the ceilings hold. A box counts at the larger of what it carries and
+what its line asks, so a pending resize counts before it lands. A member whose
+login reads LIMITED (the floor's own reading, `store.py limited`) waits for
+the reset its limit named, or with none named is tried once an hour.
+
+**The ranking**, in order: the class of its reason (0 a person waits —
+`attention`; 1 finishing started work — `wait`, `pr`, `review`, `release` and
+the planner's reasons; 2 new work — `ready`, `triage`; 3 the board sweep), the
+priority of the item behind it (`priority:p0`…`p3`, p2 when unlabelled; a pull
+request by its own label or the issue it closes), lifted a step every
+`HOST_AGING_TICKS` held; the fleet furthest under its share of the budget;
+how long it has waited; roster and fleet order.
+
+**Making room.** When the best candidate does not fit, idle boxes ranked
+clearly below it — a class lower, or two priority steps — are drained and
+stopped, lowest first, until it does. Never a box in a session, the planner's,
+one started in the last `HOST_MIN_STAY_TICKS` ticks or woken this tick, or one
+started by hand. The same, with no candidate, when the host is over its budget.
+
+**The operator's Start** (`crew start`, the floor's Start, `up`, a restart that
+applies a larger size) is never refused: it says where the host stands with
+the box awake, and past the budget the next tick makes room.
+
+The host pass prints `host: memory X of Y awake …` and one line per decision;
+`$HOST_STATE_DIR/sched/last.json` keeps the last one, which `crew policy
+--json` and the floor's Host tab (THE QUEUE) read.
+
+## The planner (#938)
+
+One member per host above the fleets: `crew planner init [--repo owner/repo]
+[--agent a] [--name n] [--size s] [--login gh-login]` makes the reserved fleet
+`planner` and its member (role `planner`), its own repository first in its
+`repos.txt`. It reads every project fleet's repositories beside it (derived
+at each tick and staged to its box as `planner-repos.txt`), and writes intent:
+cross-repo plans in its repository, `Blocked by owner/repo#N` between their
+children, priorities, the order of releases, and where escalated work belongs.
+It never makes an issue ready, assigns, reviews, merges, cuts a release, or
+touches a box, a credential or the policy.
+
+- **Its wake:** `escalation#<repo>#<n>` (an issue labelled `cross-repo` in any
+  fleet's repository — what a triage leaves for work in a repository its fleet
+  does not own), `log#<repo>#<n>` (its own repository moving: a request, a
+  proposal labelled `approved`), `plan#daily` (from `PLANNER_PLAN_HOUR`, once a
+  day; Mondays write the weekly digest), and Messages from the floor.
+- **Its slot:** admitted first, never stopped for room or idleness, its memory
+  off the budget before the fleets'.
+- **Proposals:** with `PLANNER_AUTONOMY=propose` a plan, a child in another
+  repository or a priority move of more than one step is an issue in its
+  repository labelled `proposal`; the operator approves it (`approved`, on
+  GitHub or the floor's dock), and its next wake carries it out. Every call it
+  makes leaves a `decision` issue: what, why, what it read.
+- **Trusted:** `--login` adds its login to `TRUSTED_MINTERS`, staged to every
+  fleet's boxes, so triage brings its issues to the contract.
+
+## The sentinel, the mechanic, and what needs you (#941–#944)
+
+The planner's two siblings, chairs like it (`crew sentinel init`, `crew
+mechanic init`; `shared/docs/roles.md` has the whole cast). After every host
+pass the tick runs the sentinel's **instruments** (`fleet-floor/server/floor/
+sentinel.py`): ten detectors over every fleet's store and the scheduler, no
+session. A finding opens once, alerts once through the fleet's
+`FLEET_FLOOR_ALERT_CHANNEL`, and clears once; `crew sentinel` lists what is
+open. A new finding wakes the **sentinel** chair, which is staged the finding's
+evidence and writes a read-only **diagnosis**; one labelled `needs-action`
+wakes the **mechanic**, which reads that diagnosis alone and answers with one
+`crew-action:` line. **The host runs it** (`remedy_pass`, after the
+sentinel): only `hold`, `restart`, `restage` or `drain`, only on a box a
+project fleet lists, once the issue is `approved` — or at once under
+`MECHANIC_AUTONOMY=ring1` — and it comments the outcome and closes the issue.
+
+**Needs you** gathers what waits on the operator — planner proposals, mechanic
+remedies, findings that need a person — at the top of every fleet's dock, with
+Approve and Dismiss.
+
+**Spend.** `crew usage --json` reads every fleet's store: 24 h and 7 d by
+fleet, member, role and account, tokens by class, cost by the rate card, each
+account's limit history. The floor shows it on the Host tab; the planner's
+weekly digest carries it. `FLEET_DAILY_TOKENS="<fleet>=<tokens> …"` in
+`host.conf`, off by default, holds a fleet's candidates once its last 24 h pass
+the ceiling, never an `attention`.
+
+**Pressure.** Every host pass is kept in `$HOST_STATE_DIR/sched/history.sqlite`
+(30 days). `crew pressure [--hours n]` says how much the host's limits slowed
+the work — box-hours held by cause, time to wake by class, awake and idle
+memory against the budget, stops for room, boot time — and each login's
+headroom against the week it last hit its limit. `crew flow` reads merged PRs
+in 7 days through the engine's App: lead time from `ready`, review rounds, CI
+wait, cost per merged PR. The Host tab's Pressure panel draws both. Memory
+held most of the time means the budget is the bottleneck (a larger host or a
+smaller reserve); `caps` means `HOST_MAX_RUNNING` or a fleet's
+`FLEET_MAX_RUNNING`; `login limited` means an account, not the host.
 
 ### A member's intent (#898)
 

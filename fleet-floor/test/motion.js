@@ -110,7 +110,12 @@ const waitForPaintedWarmFrame = (page) => page.evaluate(() => new Promise((resol
         }
         prev.set(ri, cur);
       });
-      if (++n < 100) requestAnimationFrame(step); else res({ shifts, deltas });
+      // Sample until 90 pairs were MEASURED (a gap is exempt, not counted),
+      // up to 400 frames: on a loaded runner enough pairs are gaps that a
+      // fixed 100 frames left too few to judge, and a moving portrait read
+      // as still (CI on #940). The criterion below is unchanged.
+      ++n;
+      if (deltas[0].length < 90 && n < 400) requestAnimationFrame(step); else res({ shifts, deltas });
     })(0);
   }), TILES);
   motion.shifts.forEach((sh, ri) => {

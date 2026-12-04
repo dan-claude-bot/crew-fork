@@ -249,6 +249,22 @@ if has_role builder; then
   duty_builder
 fi
 
+# The sentinel and the mechanic (#941, #942): diagnoses, and remedies the
+# host runs.
+if has_role sentinel || has_role mechanic; then
+  # shellcheck source=../lib/duty-chairs.sh disable=SC1091
+  source "$DUTY_DIR/lib/duty-chairs.sh"
+  ! has_role sentinel || duty_sentinel
+  ! has_role mechanic || duty_mechanic
+fi
+
+# The planner (#938): intent across repositories, on its own lanes.
+if has_role planner; then
+  # shellcheck source=../lib/duty-planner.sh disable=SC1091
+  source "$DUTY_DIR/lib/duty-planner.sh"
+  duty_planner
+fi
+
 # Backlog hygiene: triage-only, self-scheduling (runs when HYGIENE_INTERVAL
 # has elapsed, whatever tick that lands on — a skipped top-of-hour tick
 # delays it instead of losing the hour). Shares this tick's lock, so it can

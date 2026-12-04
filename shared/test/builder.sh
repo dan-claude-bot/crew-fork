@@ -2277,8 +2277,8 @@ assert_doctrine_quote "$RG_PROMPT" 'under Claiming:' \
 # fragment-unblockable.txt,
 # fragment-wt-rules.txt,
 # hygiene.txt, mention.txt,
-# rebase.txt, release.txt, review.txt, and triage.txt contain no direct
-# occurrence.
+# rebase.txt, release.txt, review.txt, triage.txt, and the planner's planner.txt,
+# plan.txt and fragment-escalate.txt (#938) contain no direct occurrence.
 # fragment-round-count.txt is sizing evidence read by TRIAGE, so it cites no
 # builder doctrine slot even though its subject is the builder's round cap.
 declare -A doctrine_builder_occurrences=(
@@ -2292,6 +2292,7 @@ declare -A doctrine_builder_occurrences=(
   [fragment-wait-rules-review.txt]=0
   [hygiene.txt]=0 [mention.txt]=0
   [rebase.txt]=0 [release.txt]=0 [resume.txt]=4 [review.txt]=0 [triage.txt]=0
+  [planner.txt]=0 [plan.txt]=0 [fragment-escalate.txt]=0 [sentinel.txt]=0 [mechanic.txt]=0
 )
 for doctrine_prompt in "$SHARED"/prompts/*.txt; do
   doctrine_prompt_name="$(basename "$doctrine_prompt")"
@@ -4769,7 +4770,11 @@ for prompt_path in "$SHARED"/prompts/*.txt; do
     -e 's/{{DOCTRINE_ENTRYPOINT}}/AGENTS.md/g' \
     -e 's/{{DOCTRINE_TRIAGE}}/TRIAGE.md/g' \
     -e 's/{{DOCTRINE_BUILDER}}/BUILDER.md/g' \
-    -e 's/{{DOCTRINE_REVIEWER}}/REVIEWER.md/g' "$prompt_path")"
+    -e 's/{{DOCTRINE_REVIEWER}}/REVIEWER.md/g' \
+    -e 's/{{TRUSTED_MINTERS_CLAUSE}}//g' "$prompt_path")"
+  # triage.txt's escalation clause (#937) is render_prompt's own fragment.
+  [ "$prompt_name" != triage.txt ] || \
+    expected="${expected//"{{ESCALATE_CLAUSE}}"/"$(sed "s/{{LABEL_CROSS_REPO}}/${LABEL_CROSS_REPO:-cross-repo}/g" "$SHARED/prompts/fragment-escalate.txt")"}"
   t "doctrine-default-byte-identical-$prompt_name" "$expected" \
     "$(render_prompt "$prompt_name")"
 done

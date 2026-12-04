@@ -120,6 +120,41 @@ t transient-failures-never-trip '16|0|0|0' \
 t hookless-failures-remain-transient '16|0|0|0' \
   "$(terminal_breaker_case hookless)"
 
+# #939 — the rc30 round: a weekly-limit banner that names its reset trips the
+# lane at once and holds it until then, though the vendor probe (logged in)
+# succeeds on every tick; at the reset the probe clears it as before.
+# shellcheck disable=SC2016,SC2030,SC2031,SC2034,SC2317
+limit_reset_case() (
+  local bdir="$TMP/terminal-breaker-limit" i state
+  mkdir -p "$bdir/logs" "$bdir/work"
+  DUTY_DIR="$bdir"; LOG_DIR="$bdir/logs"; DUTY_TICK_ID="tick-1"
+  SESSION_TERMINAL_THRESHOLD=3
+  export BREAKER_CALLS="$bdir/calls"; : >"$BREAKER_CALLS"
+  # shellcheck disable=SC1091
+  source "$SHARED/conf/agents/claude.conf"
+  export LIMIT_AT; LIMIT_AT="$(date -u -d '+3 hours' +'%-I%P' | sed 's/^0//')"
+  BOT_CLI_CMD=(bash -c 'printf x >>"$BREAKER_CALLS"; printf "%s\n" "You'"'"'ve hit your weekly limit · resets $LIMIT_AT (UTC)"; exit 1')
+  bot_cli_probe() { printf probe >>"$bdir/probes"; return 0; }
+  alert() { printf '%s\n' "$*" >>"$bdir/alerts"; }
+  for i in $(seq 1 10); do
+    DUTY_TICK_ID="tick-$i"
+    run_session build fixture/repo "$bdir/work" 5 prompt
+  done >"$bdir/output"
+  state="$(_session_terminal_state build)"
+  _session_terminal_read "$state"
+  printf '%s|%s|%s|%s|%s' \
+    "$(wc -c <"$BREAKER_CALLS")" \
+    "$(grep -c 'SESSION SKIP.*reason=terminal-breaker .*until=' "$bdir/output" || true)" \
+    "$([ -e "$bdir/probes" ] && wc -c <"$bdir/probes" || echo 0)" \
+    "$([ "$_TERMINAL_UNTIL" -gt "$(date +%s)" ] && echo held || echo none)" \
+    "$(grep -c 'held — the agent.s usage limit, until' "$bdir/alerts" 2>/dev/null || echo 0)"
+  # The reset passes: the probe decides again, and clears the lane.
+  _session_terminal_write "$state" "$_TERMINAL_COUNT" tripped tick-10 no 0 0 1
+  DUTY_TICK_ID="tick-11"
+  if _session_terminal_gate build fixture/repo >/dev/null; then printf '|cleared'; else printf '|held'; fi
+)
+t limit-reset-one-dispatch-then-held-until-the-reset '1|9|0|held|1|cleared' "$(limit_reset_case)"
+
 # shellcheck disable=SC2016,SC2030,SC2031,SC2034,SC2317
 terminal_breaker_resets_sequence() (
   local bdir="$TMP/terminal-breaker-reset" state

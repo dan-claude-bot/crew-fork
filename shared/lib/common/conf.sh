@@ -146,8 +146,17 @@ render_prompt() {
       warn "doctrine upstream $doctrine_repo is absent from $REPOS_FILE; upstream duty not rendered" >&2
     fi
   fi
+  # The planner's two clauses (#937): escalating work for another repository,
+  # and the logins whose issues count as triage's own.
+  local escalate_clause="" minters_clause=""
+  if [ "$file" = triage.txt ]; then
+    escalate_clause="$(render_prompt fragment-escalate.txt LABEL_CROSS_REPO="${LABEL_CROSS_REPO:-cross-repo}")"
+    [ -z "${TRUSTED_MINTERS:-}" ] || minters_clause=" or by a trusted minter (${TRUSTED_MINTERS//,/, }), whose issues count as yours: bring those to the issue contract"
+  fi
   for pair in \
     "$@" \
+    "ESCALATE_CLAUSE=$escalate_clause" \
+    "TRUSTED_MINTERS_CLAUSE=$minters_clause" \
     "DOCTRINE_REPO=" \
     "DOCTRINE_OUTCOME=$doctrine_outcome" \
     "DOCTRINE_ENTRYPOINT=${DOCTRINE_ENTRYPOINT:-AGENTS.md}" \

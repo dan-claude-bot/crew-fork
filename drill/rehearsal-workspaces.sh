@@ -105,6 +105,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+registry_entries_first() { grep -v '^[[:space:]]*#' "$1" 2>/dev/null | awk 'NF {print $1; exit}'; }
 api() {  # api METHOD PATH [BODY-FILE] -> "<body>\n<status>"
   if [ -n "${3:-}" ]; then
     curl -s -u "operator:$PASS_W" -X "$1" -H 'Content-Type: application/json' --data-binary "@$3" -w '\n%{http_code}' "http://127.0.0.1:$PORT$2"
@@ -178,8 +179,55 @@ if want workspaces; then
   sed -i "/^$first_box /d" "$FLEETS/second/fleet.roster"
   OUT="$("$CREW" --fleet second tick --dry-run 2>&1)"
   running="$(for b in $BOXES; do box info "$b" --json 2>/dev/null | grep -c '"running"\|"Running"'; done | awk '$1>0{c++} END{print c+0}')"
-  t "workspaces: the second fleet's tick counts the round's running boxes" 1 \
-    "$(grep -c "^  host: 0 running in this fleet, $running in the host's other fleets" <<<"$OUT")"
+  t "workspaces: the second fleet's tick weighs the round's running boxes (#935)" 1 \
+    "$(grep -c "^host: memory .* awake ($running boxes)" <<<"$OUT")"
+  # The host's scheduler on real boxes (#935, #936): the host pass weighs each
+  # awake box at the memory incus says it carries — the same figure crew host
+  # reads — and the policy is the host's, set from the floor through the CLI.
+  # Dry-run and the policy put back: nothing here stops or starts a round box.
+  "$CREW" --fleet default tick --dry-run >/dev/null 2>&1
+  sched_dir="$("$CREW" policy --json 2>/dev/null | jf "d['sched_dir']")"
+  dry_mem="$(jf "d['memory']['awake_bytes']" <"$sched_dir/last.dry.json")"
+  host_mem="$("$CREW" --fleet default host --json 2>/dev/null | jf "sum(b.get('memory_bytes') or 0 for b in d['boxes'] if b.get('member') and b.get('state') == 'running')")"
+  t "workspaces: the host pass weighs the round's boxes at what incus says they carry (#935)" "$host_mem" "$dry_mem"
+  R="$(post POST /api/policy '{"set":{"HOST_AGING_TICKS":"5"}}')"
+  t "workspaces: the floor sets the host's policy (#935)" 200 "$(codeof <<<"$R")"
+  t "workspaces: ...and crew policy reads it back, from the file" "5 file" \
+    "$("$CREW" policy --json | jf "next(k['value'] + ' ' + k['source'] for k in d['keys'] if k['key'] == 'HOST_AGING_TICKS')")"
+  R="$(post POST /api/policy '{"set":{"HOST_CPU_RATIO_PCT":"lots"}}')"
+  t "workspaces: the floor's policy refuses a value its key does not take" 400 "$(codeof <<<"$R")"
+  "$CREW" policy set HOST_AGING_TICKS=6 >/dev/null 2>&1
+  # The planner (#938): made by the CLI, reading every project fleet's repository.
+  if "$CREW" planner init --repo "$(registry_entries_first "$DEF/repos.txt")" --name crew-drill-planner >"$TMP/planner.out" 2>&1; then
+    ok "workspaces: crew planner init makes the host's planner (#938)"
+  else
+    fail "workspaces: crew planner init makes the host's planner (#938)" "$(tail -2 "$TMP/planner.out")"
+  fi
+  t "workspaces: ...a fleet apart, listed as the planner" 1 \
+    "$(api GET /api/fleets | bodyof | jf "sum(1 for f in d['fleets'] if f['id'] == 'planner' and f.get('planner'))")"
+  t "workspaces: ...that reads the round's repositories beside its own" 1 \
+    "$("$CREW" planner | grep -c "reads beside it: .*$(registry_entries_first "$DEF/repos.txt")")"
+  t "workspaces: ...and the floor's dock finds it" "True" "$(api GET /api/planner | bodyof | jf "d.get('present')")"
+  # The other chairs (#941, #942), the instruments on the round's real
+  # stores, Needs you and spend (#943, #944). No chair box is minted here.
+  "$CREW" sentinel init --repo "$(registry_entries_first "$DEF/repos.txt")" --name crew-drill-sentinel >/dev/null 2>&1
+  "$CREW" mechanic init --repo "$(registry_entries_first "$DEF/repos.txt")" --name crew-drill-mechanic >/dev/null 2>&1
+  t "workspaces: crew sentinel init and crew mechanic init make the other chairs, listed apart (#941, #942)" "mechanic planner sentinel" \
+    "$(api GET /api/fleets | bodyof | jf "' '.join(sorted(f['id'] for f in d['fleets'] if f.get('chair')))")"
+  t "workspaces: the instruments read the round's real stores (#941)" 0 "$("$CREW" sentinel --json >/dev/null 2>&1; echo $?)"
+  t "workspaces: crew usage --json reads the round's fleet (#944)" 1 \
+    "$("$CREW" --fleet default usage --json 2>/dev/null | jf "int(any(f['fleet'] == 'default' for f in d['by_fleet']) or d['total']['7d']['sessions'] == 0)")"
+  t "workspaces: Needs you answers (#943)" 200 "$(api GET /api/queue | codeof)"
+  t "workspaces: the floor's spend answers (#944)" 200 "$(api GET /api/spend | codeof)"
+  # Pressure (#945-#947): a dry pass is not history, so this asks for the
+  # answer's shape over whatever the host's own ticks have recorded.
+  t "workspaces: crew pressure --json answers over the host's history (#945)" 1 \
+    "$("$CREW" pressure --json 2>/dev/null | jf "int(d['passes'] >= 0 and len(d['hourly']) == 24 and 'accounts' in d)")"
+  t "workspaces: the floor's pressure answers (#945)" 200 "$(api GET /api/pressure | codeof)"
+  # Flow (#948) through the engine's App: an answer, even with no PR merged.
+  t "workspaces: crew flow --json answers for the round's repository (#948)" 1 \
+    "$("$CREW" flow --json 2>/dev/null | jf "int(any(r['repo'] == '$(registry_entries_first "$DEF/repos.txt")' for r in d['repos']))")"
+  rm -rf -- "$FLEETS/planner" "$FLEETS/sentinel" "$FLEETS/mechanic"
   # The floor is the HUD (#930), and a member's Messages tab reads a reply back:
   # a message from the floor runs one session of the box's own CLI, the poll
   # reports that session ended (matched by the log the message named), and the

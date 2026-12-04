@@ -75,6 +75,40 @@ _triage_graph_edges() {  # _triage_graph_edges REPO ISSUES_JSON
   ' <<<"$issues_json" 2>/dev/null
 }
 
+# _triage_foreign_states REPO EDGES_JSON NUMSTATES — NUMSTATES with every
+# predecessor written owner/repo#N added under its whole token (#937): a
+# blocker in another repository resolves against that repository's state,
+# read once per item (an issue OPEN/CLOSED, a pull request OPEN/CLOSED/MERGED),
+# at most TRIAGE_FOREIGN_BLOCKERS_MAX per session. owner/repo#N naming this
+# repository reads as #N. A read that fails adds nothing: the token stays
+# absent, which blockers.jq reads as OPEN — never as landed.
+_triage_foreign_states() {
+  local repo="$1" edges="$2" states="$3" max="${TRIAGE_FOREIGN_BLOCKERS_MAX:-40}"
+  local tok frepo num st n=0 skipped=0 add='{}'
+  while IFS= read -r tok; do
+    [ -n "$tok" ] || continue
+    frepo="${tok%#*}"; num="${tok##*#}"
+    case "$num" in ''|*[!0-9]*) continue ;; esac
+    if [ "${frepo,,}" = "${repo,,}" ]; then
+      st="$(jq -r --arg n "$num" '.[$n] // empty' <<<"$states" 2>/dev/null)"
+    else
+      if [ "$n" -ge "$max" ]; then skipped=$((skipped + 1)); continue; fi
+      n=$((n + 1))
+      st="$(gh api "repos/$frepo/issues/$num" --jq 'if .pull_request then "PR " + .state else .state end' 2>/dev/null)" || st="" # Decision-path empty fallback: an unread foreign blocker adds nothing to the map, which blockers.jq reads as still open
+      case "$st" in
+        "PR closed") st="$(gh api "repos/$frepo/pulls/$num" --jq 'if .merged then "MERGED" else "CLOSED" end' 2>/dev/null)" || st="" ;; # Decision-path empty fallback: a closed PR whose merge state is unread stays open
+        "PR open"|open) st=OPEN ;;
+        closed) st=CLOSED ;;
+        *) st="" ;;
+      esac
+    fi
+    [ -n "$st" ] || continue
+    add="$(jq -c --arg k "$tok" --arg v "$st" '. + {($k): $v}' <<<"$add")"
+  done < <(jq -r '[.[].predecessor | select(test("/"))] | unique | .[]' <<<"$edges" 2>/dev/null)
+  [ "$skipped" -eq 0 ] || warn "$repo: $skipped blocker(s) in other repositories not read this session (TRIAGE_FOREIGN_BLOCKERS_MAX=$max): they stay open"
+  jq -c --argjson a "$add" '. + $a' <<<"$states" 2>/dev/null || printf '%s\n' "$states"
+}
+
 _triage_graph_items() {  # _triage_graph_items EDGES_JSON NUMSTATES
   local edges_json="$1" numstates="$2"
   jq -r --argjson S "$numstates" '
@@ -624,9 +658,10 @@ _triage_repo() {
   # (e) blocked issues whose named blockers all landed. The parser is
   # deliberately narrow (see lib/jq/blockers.jq — corpus-tested); issue and
   # PR numbering is shared, so the state map needs both lists. Fail-safe by
-  # construction: an unknown number counts as still-open, and so does a
-  # cross-repo reference, which is keyed by its whole token (owner/repo#N)
-  # and therefore never resolves against this map (#632).
+  # construction: an unknown number counts as still-open. A cross-repo
+  # reference is keyed by its whole token (owner/repo#N) and resolves against
+  # that repository's own state (#937, _triage_foreign_states); one that
+  # could not be read stays open (#632).
   local blocked_json numstates graph_edges='[]' graph_items=""
   local unblockable_items="" fresh_unblockable=""
   blocked_json="$(jq -c --arg b "$LABEL_BLOCKED" \
@@ -636,6 +671,7 @@ _triage_repo() {
     numstates="$( { gh issue list -R "$R" --state all --limit 500 --json number,state
                     gh pr    list -R "$R" --state all --limit 500 --json number,state; } 2>/dev/null \
       | jq -s 'add | map({key:(.number|tostring), value:.state}) | from_entries' || echo '{}')"
+    numstates="$(_triage_foreign_states "$R" "$graph_edges" "$numstates")"
     if ! graph_items="$(_triage_graph_items "$graph_edges" "$numstates")"; then
       warn "$R: dependency graph parse failed"
       graph_items=""
@@ -758,6 +794,7 @@ _triage_repo() {
         post_numstates="$( { gh issue list -R "$R" --state all --limit 500 --json number,state
                             gh pr    list -R "$R" --state all --limit 500 --json number,state; } 2>/dev/null \
           | jq -s 'add | map({key:(.number|tostring), value:.state}) | from_entries' || echo err)"
+        [ "$post_numstates" = err ] || post_numstates="$(_triage_foreign_states "$R" "$post_graph_edges" "$post_numstates")"
         if [ "$post_numstates" = err ] || ! post_graph="$(_triage_graph_items \
              "$post_graph_edges" "$post_numstates")"; then
           warn "$R: post-session dependency graph probe failed; graph and unblockable ledgers left unchanged"

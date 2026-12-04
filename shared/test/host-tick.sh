@@ -269,6 +269,10 @@ chmod +x "$SHIM/gh"
 ht_board() {  # ht_board <issues> <prs> <discs>
   printf '%s\n' "$1" >"$HT_STATE/board.issues"; printf '%s\n' "$2" >"$HT_STATE/board.prs"; printf '%s\n' "$3" >"$HT_STATE/board.discs"
 }
+# The host the scheduler weighs (#935): fixed, so the suite reads the same on
+# any machine — 64 GiB, all of it available, 16 CPUs — and its own state dir.
+export CREW_HOST_MEM_BYTES=$((64 * 1024 ** 3)) CREW_HOST_MEM_AVAILABLE_BYTES=$((64 * 1024 ** 3)) CREW_HOST_CPUS=16
+export CREW_HOST_STATE_DIR="$TMP/hoststate"
 run_crew() { env CREW_CONFIG_DIR="$CONF" HT_STATE="$STATE" PATH="$SHIM:$PATH" bash "$CLI" "$@"; }
 capture() { OUT="$(run_crew "$@" 2>&1)"; RC=$?; [ -z "${HT_DEBUG:-}" ] || printf "### crew %s (rc %s)\n%s\n" "$*" "$RC" "$OUT" >>"$HT_DEBUG"; }
 calls() { grep -c "^$1" "$STATE/calls" 2>/dev/null || true; }

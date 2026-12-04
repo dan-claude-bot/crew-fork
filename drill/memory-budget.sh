@@ -31,7 +31,7 @@ mem_to_mib() {
   return 0
 }
 
-# mib_human MIB — 4096 → 4GiB, 1536 → 1.5GiB, 512 → 512MiB.
+# mib_human MIB — 6144 → 6GiB, 1536 → 1.5GiB, 512 → 512MiB.
 mib_human() {
   if [ "$1" -lt 1024 ]; then printf '%sMiB\n' "$1"
   elif [ $(($1 % 1024)) -eq 0 ]; then printf '%sGiB\n' "$(($1 / 1024))"

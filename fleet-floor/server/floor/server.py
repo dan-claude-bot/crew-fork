@@ -107,6 +107,62 @@ class Handler(BaseHTTPRequestHandler):
     # Host-level, like the fleets list: served by whichever process the
     # browser reached (the front, under the service), on every fleet's page
     # and in the empty lobby alike. No route reads the key back.
+    def policy_route(self, method):
+        """The host's policy and the scheduler's queue (#935): host-wide,
+        like the engine — one host.conf whatever fleet the page is on."""
+        path = urlparse(self.path).path
+        if path in ("/api/queue", "/api/queue/approve", "/api/queue/dismiss", "/api/spend", "/api/sentinel",
+                    "/api/pressure", "/api/flow"):
+            # Needs you, spend, the sentinel and pressure (#941, #943-#948): host-wide.
+            from floor import queue as host_queue
+            if method == "GET":
+                body = {"/api/queue": host_queue.snapshot, "/api/spend": host_queue.spend,
+                        "/api/sentinel": host_queue.sentinel, "/api/pressure": host_queue.pressure,
+                        "/api/flow": host_queue.flow}.get(path)
+                if body is None:
+                    self.send_bytes(405, "text/plain; charset=utf-8", b"method not allowed\n")
+                else:
+                    self.send_json(200, body())
+                return True
+            req = self.read_json_body()
+            if req is None:
+                return True
+            if path == "/api/queue/approve":
+                status, result = host_queue.approve(str(req.get("source", "")), req.get("ref"), self.actor())
+            elif path == "/api/queue/dismiss":
+                status, result = host_queue.dismiss(str(req.get("ref", "")), self.actor())
+            else:
+                status, result = 405, {"ok": False, "error": "method not allowed"}
+            self.send_json(status, result)
+            return True
+        if path in ("/api/planner", "/api/planner/approve"):
+            # The host's planner (#938): host-wide, like the policy.
+            from floor import planner as host_planner
+            if method == "GET" and path == "/api/planner":
+                self.send_json(200, host_planner.snapshot(fresh="fresh=1" in urlparse(self.path).query.split("&")))
+                return True
+            if method == "POST" and path == "/api/planner/approve":
+                body = self.read_json_body()
+                if body is None:
+                    return True
+                status, result = host_planner.approve(body.get("number"), self.actor())
+                self.send_json(status, result)
+                return True
+            self.send_bytes(405, "text/plain; charset=utf-8", b"method not allowed\n")
+            return True
+        if path != "/api/policy":
+            return False
+        from floor import policy as host_policy
+        if method == "GET":
+            self.send_json(200, host_policy.snapshot())
+            return True
+        body = self.read_json_body()
+        if body is None:
+            return True
+        status, result = host_policy.set_values(body.get("set"), self.actor())
+        self.send_json(status, result)
+        return True
+
     def engine_route(self, method):
         path = urlparse(self.path).path
         if path == "/api/engine" and method == "GET":
@@ -254,6 +310,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.authed():
             return self.deny()
+        if self.policy_route("GET"):
+            return
         if self.engine_route("GET"):
             return
         if self.fleet_route("GET"):
@@ -427,6 +485,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authed():
             return self.deny()
+        if self.policy_route("POST"):
+            return
         if self.engine_route("POST"):
             return
         if self.fleet_route("POST"):

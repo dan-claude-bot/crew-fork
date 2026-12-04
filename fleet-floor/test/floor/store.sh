@@ -315,7 +315,7 @@ t "prices: the conf is parsed textually — rows in, comments and outsiders out"
 from floor import store
 print(" ".join("/".join(str(x) for x in r) for r in store.parse_rates(open("'"$ST_TMP/prices.conf"'").read())))
 ')"
-t "prices: the shipped model-prices.conf parses to its rows" "3 claude claude-sonnet-4-6 3.0 15.0 3.75 0.3" \
+t "prices: the shipped model-prices.conf parses to its rows" "9 claude claude-opus-5-5 4.0 20.0 5.0 0.2" \
   "$(st_py "$ST_B" '
 from floor import store
 rows = store.parse_rates(open("'"$FLOOR/../shared/conf/model-prices.conf"'").read())

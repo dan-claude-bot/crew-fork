@@ -21,7 +21,7 @@ ROOT="$(dirname "$SHARED")"
 # shellcheck disable=SC2034  # consumed by run.sh and suite-level roster guards
 SUITES=(common common/logging common/operating-limits common/conf common/checkout common/session
         common/detached-run common/breaker common/ledger common/identity common/tick-health
-        triage builder review hygiene reaper release model-prices conf cli-lifecycle cli-reset cli-store cli-fleets box-entry service drill drill-provision drill-creds vitals boot-gate host-tick
+        triage builder review hygiene reaper release model-prices conf cli-lifecycle cli-reset cli-store cli-fleets box-entry service drill drill-provision drill-creds vitals boot-gate host-tick host-sched
         credentials pool engine
         rehearsal-legs rehearsal-notify host-engine drill-install builder-flow cli-host install-manifest)
 PASS=0 FAIL=0
@@ -235,6 +235,8 @@ render_site_missing_slots() {  # render_site_missing_slots PROMPTS SOURCE...
         [ -n "$slot" ] || continue
         case "$slot" in
           DOCTRINE_ENTRYPOINT|DOCTRINE_TRIAGE|DOCTRINE_BUILDER|DOCTRINE_REVIEWER|DOCTRINE_OUTCOME) continue ;;
+          # render_prompt's own for triage.txt (#937): the planner's two clauses.
+          ESCALATE_CLAUSE|TRUSTED_MINTERS_CLAUSE) continue ;;
         esac
         if ! grep -qx "$slot" <<<"$supplied"; then
           printf '%s:%s: %s missing %s\n' "$source" "$site" "$prompt" "$slot"
