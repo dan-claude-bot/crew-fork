@@ -1382,6 +1382,7 @@ printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_WORKSPACES_STATUS:-}" ] || echo "
 printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_SERVICE_STATUS:-}" ] || echo "ok svc" >>"$REHEARSAL_SERVICE_STATUS"\nexit 0\n' >"$AGG/rehearsal-service.sh"
 # shellcheck disable=SC2016  # the stub's own variables, expanded when it runs
 printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_PLANNER_STATUS:-}" ] || echo "ok planner" >>"$REHEARSAL_PLANNER_STATUS"\nexit 0\n' >"$AGG/rehearsal-planner.sh"
+# shellcheck disable=SC2016  # the stub's own variables, expanded when it runs
 printf '#!/usr/bin/env bash\n[ -z "${REHEARSAL_CHAIRS_STATUS:-}" ] || echo "ok chairs" >>"$REHEARSAL_CHAIRS_STATUS"\nexit 0\n' >"$AGG/rehearsal-chairs.sh"
 chmod +x "$AGG/rehearsal.sh" "$AGG/teardown.sh" "$AGG/rehearsal-app.sh" "$AGG/rehearsal-workspaces.sh" "$AGG/rehearsal-service.sh" "$AGG/rehearsal-planner.sh" "$AGG/rehearsal-chairs.sh"
 agg_case() {  # $1 role, $2 notify verdict, $3 rc, $4 resume verdict
