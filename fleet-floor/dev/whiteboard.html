@@ -3852,13 +3852,523 @@ function cavity(c,x,y,w,h,a){
   c.fillStyle=cg3;c.fillRect(x,y,w,h);
 }
 function buildRobo(t,st){
-  var info=AGENT==="codex"?buildCodex(t,st):AGENT==="grok"?buildGrok(t,st):AGENT==="kimi"?buildKimi(t,st):buildClaude(t,st);
+  /* The lead (#938) is a role droid: ADMIRAL whatever agent drives it. */
+  var info=isLeadRoom(ROOM)?buildLeader(t,st):AGENT==="codex"?buildCodex(t,st):AGENT==="grok"?buildGrok(t,st):AGENT==="kimi"?buildKimi(t,st):buildClaude(t,st);
   /* Here rather than in drawRobot, because camStill renders the god-view
      portraits through this same function and would otherwise show four units
      lit differently from the four in the console. */
   modelLight(st==="offline");
   return info;
 }
+function isLeadRoom(r){return String(r||"").split(",").indexOf("lead")>=0;}
+/* ---- ADMIRAL (LD-01): the host's lead of fleets (#938) ----
+   The leader prototype (fleet-floor/dev/prototypes/leader/proto-a-admiral.html,
+   rounds 1-6), ported as JUGGERNAUT became buildKimi(): a flag officer at
+   parade rest, the first ROLE droid — its identity is the chair, not a
+   vendor, so it wears no vendor colour; command brass is the role's palette.
+   Drawn into the same body / emissive / rim buffers as every unit, in its own
+   scope so the prototype's helpers (rr, poly, plate, pl, cavity, bolt, seg,
+   star, laurel) never shadow the app's. W/H are the prototype's buffer; the
+   figure stands on the same deck line (560) as claude's. */
+var buildLeader=(function(){
+  var W=520,H=640;
+function rr(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else{c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}}
+function poly(c,pts){c.beginPath();for(var i=0;i<pts.length;i++){if(i)c.lineTo(pts[i][0],pts[i][1]);else c.moveTo(pts[i][0],pts[i][1]);}c.closePath();}
+function plate(c,pts,top,bot,ed){var y0=1e9,y1=-1e9;for(var i=0;i<pts.length;i++){if(pts[i][1]<y0)y0=pts[i][1];if(pts[i][1]>y1)y1=pts[i][1];}var gg=c.createLinearGradient(0,y0,0,y1);gg.addColorStop(0,top);gg.addColorStop(1,bot);poly(c,pts);c.fillStyle=gg;c.fill();if(ed){c.strokeStyle=ed;c.lineWidth=1.2;c.lineJoin="round";c.stroke();}}
+function pl(c,x0,y0,x1,y1,col,w){c.strokeStyle=col;c.lineWidth=w||1;c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke();}
+function cavity(c,x,y,w,h,a){var gg=c.createLinearGradient(0,y,0,y+h);gg.addColorStop(0,"rgba(2,5,9,"+a+")");gg.addColorStop(1,"rgba(2,5,9,0)");c.fillStyle=gg;c.fillRect(x,y,w,h);}
+function bolt(c,x,y,r,lit){c.fillStyle="#05080e";c.beginPath();c.arc(x,y,r,0,7);c.fill();
+  var gg=c.createRadialGradient(x-r*0.3,y-r*0.4,0.4,x,y,r);gg.addColorStop(0,"rgba(200,214,238,"+(lit||0.35)+")");gg.addColorStop(1,"rgba(4,8,14,0.8)");
+  c.fillStyle=gg;c.beginPath();c.arc(x,y,r*0.66,0,7);c.fill();
+  pl(c,x-r*0.34,y,x+r*0.34,y,"rgba(3,6,11,0.85)",1);}
+function seg(c,x0,y0,x1,y1,w0,w1,top,bot,ed){var dx=x1-x0,dy=y1-y0,ln=Math.hypot(dx,dy)||1,nx=-dy/ln,ny=dx/ln;
+  plate(c,[[x0+nx*w0,y0+ny*w0],[x1+nx*w1,y1+ny*w1],[x1-nx*w1,y1-ny*w1],[x0-nx*w0,y0-ny*w0]],top,bot,ed);}
+
+function drawAdmiral(t,st){
+  var offl=st==="offline", work=st==="working";
+  var ctxs=[RB,RE,RR];for(var ci=0;ci<3;ci++){var c0=ctxs[ci];c0.setTransform(1,0,0,1,0,0);c0.clearRect(0,0,c0.canvas.width,c0.canvas.height);c0.setTransform(SS,0,0,SS,0,0);c0.globalAlpha=1;c0.globalCompositeOperation="source-over";c0.filter="none";}
+  var g=RB, cx=260, GY=560;
+  // steel: cool officer grey-blue, a shade cleaner than a builder's plate
+  /* RUN 3 · LOOP 6 — the light is BAKED into the plate palette now. Every
+     overlay wash tried on this figure read as translucency to a blind
+     reviewer ("hologram", "ghost"), while the room's props — lit top,
+     dark bottom, per object — never drew that complaint once. So the unit
+     is lit the way the room is: plate tops carry the lamp, plate bottoms
+     stay dark, and the local contrast is what says SOLID. */
+  var sT="#43516b",sM="#20293c",sB="#090d14",ed="#3d4a62",eH="#5d6e8c",rc="#05080e";
+  if(offl){sT="#1c222d";sM="#0e121a";sB="#06090f";ed="#232a36";eH="#2b3342";}
+  // antique command brass — the role's colour, no vendor anywhere
+  var BR=offl?[76,80,90]:[194,150,72], BRH=offl?[118,122,132]:[236,200,128];
+  function br(a){return "rgba("+BR[0]+","+BR[1]+","+BR[2]+","+a+")";}
+  function brh(a){return "rgba("+BRH[0]+","+BRH[1]+","+BRH[2]+","+a+")";}
+  // grime weeping from a bolt: albedo, so it does not dim with power state
+  function weep(x,y,len){g.fillStyle="rgba(66,46,26,0.32)";
+    poly(g,[[x-1.2,y+2],[x+1.2,y+2],[x+0.6,y+len],[x-0.6,y+len]]);g.fill();}
+  /* the machine under the uniform: coil springs, hydraulic pistons, hoses.
+     An admiral's coat is armour over a war chassis, and the chassis shows
+     at every joint. */
+  function spring(x0,y0,x1,y1,n,r){
+    var dx=x1-x0,dy=y1-y0,ln=Math.hypot(dx,dy)||1,nx=-dy/ln,ny=dx/ln,pts=[[x0,y0]];
+    for(var i2=1;i2<n*2;i2++){var u=i2/(n*2),s2=(i2%2?1:-1);
+      pts.push([x0+dx*u+nx*r*s2,y0+dy*u+ny*r*s2]);}
+    pts.push([x1,y1]);
+    g.strokeStyle="rgba(5,8,14,0.9)";g.lineWidth=3;g.lineJoin="round";g.beginPath();
+    pts.forEach(function(p,i3){i3?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);});g.stroke();
+    g.strokeStyle="rgba(152,166,192,"+(offl?0.16:0.4)+")";g.lineWidth=1.2;g.beginPath();
+    pts.forEach(function(p,i3){i3?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);});g.stroke();}
+  function piston(x0,y0,x1,y1,w){
+    var mx3=x0+(x1-x0)*0.55,my3=y0+(y1-y0)*0.55;
+    pl(g,x0,y0,mx3,my3,"#0a0f18",w);
+    pl(g,x0,y0,mx3,my3,"rgba(140,154,182,"+(offl?0.08:0.22)+")",1.1);
+    pl(g,mx3,my3,x1,y1,"rgba(190,204,228,"+(offl?0.14:0.5)+")",w*0.42);}
+  function hose(x0,y0,x1,y1,sag,w){
+    var mx3=(x0+x1)/2,my3=Math.max(y0,y1)+sag;
+    g.strokeStyle="rgba(10,15,23,0.96)";g.lineWidth=w;
+    g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(mx3,my3,x1,y1);g.stroke();
+    g.strokeStyle="rgba(120,132,156,"+(offl?0.1:0.3)+")";g.lineWidth=w*0.3;
+    g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(mx3,my3,x1,y1);g.stroke();}
+  var pulse=offl?0:(work?(0.6+0.24*Math.sin(t*5)):(0.36+0.12*Math.sin(t*1.8)));
+  var breath=(offl)?0:Math.sin(t*1.3)*1.8;
+
+  /* ---- 0 · BACK CABLES, then ARMS: parade rest. The power trunks loop
+     out of the collar and dive into the lower back — drawn first so the
+     coat and arms overlap them; what survives is the slack bowing out
+     through the elbow gap. Doom units trail cables. ---- */
+  [-1,1].forEach(function(sg){
+    [[40,132,44,76,152],[30,116,80,64,168]].forEach(function(cb,ci){
+      var x0=cx+sg*cb[0],y0=TOR-14+breath,mx2=cx+sg*cb[1],my2=TOR+cb[2]+breath,x1=cx+sg*cb[3],y1=TOR+cb[4]+breath*0.5;
+      g.strokeStyle="#05080e";g.lineWidth=ci?4.4:5.4;g.beginPath();
+      g.moveTo(x0,y0);g.quadraticCurveTo(mx2,my2,x1,y1);g.stroke();
+      g.strokeStyle=offl?"#2b323e":"#5d6a82";g.lineWidth=1.5;g.beginPath();
+      g.moveTo(x0,y0);g.quadraticCurveTo(mx2,my2,x1,y1);g.stroke();});
+  });
+  [-1,1].forEach(function(sg){
+    var shx=cx+sg*100, shy=254+breath, elx=cx+sg*124, ely=336+breath;
+    seg(g,shx,shy,elx,ely,15,11,sM,sB,ed);                       // upper arm, swept back
+    piston(shx+sg*11,shy+4,elx+sg*4,ely-10,4.6);                 // the arm's own hydraulic
+    /* FOREARM FIRST, then the joint on top of it. Drawn the other way round
+       the forearm was a flat grey slab pasted over the elbow — the joint has
+       to cap the limb for the limb to read as bolted INTO it. It is also
+       plated like the rest of the arm now, not a dark blank: a tapered
+       segment, a bolted armour strip along its upper edge, and a cuff
+       collar where it disappears behind the back. */
+    var fwx=cx+sg*38, fwy=372+breath;
+    seg(g,elx,ely,fwx,fwy,11,8.5,sM,sB,ed);
+    seg(g,elx+sg*1,ely+3,fwx,fwy-2,6,4.5,sT,sM,ed);              // armour strip on top
+    pl(g,elx-sg*4,ely+7,fwx-sg*3,fwy+2,"rgba(6,9,15,0.8)",2.6);  // underside channel
+    pl(g,elx-sg*4,ely+7,fwx-sg*3,fwy+2,"rgba(140,154,182,"+(offl?0.06:0.18)+")",1);
+    bolt(g,elx+sg*10,ely+9,1.9,offl?0.05:0.16);
+    bolt(g,fwx-sg*6,fwy-6,1.9,offl?0.05:0.16);
+    // cuff collar where the forearm passes behind the coat
+    plate(g,[[fwx-sg*3,fwy-11],[fwx+sg*9,fwy-8],[fwx+sg*8,fwy+5],[fwx-sg*4,fwy+3]],sT,sB,ed);
+    pl(g,fwx-sg*2,fwy-10,fwx+sg*8,fwy-7,"rgba(198,216,246,"+(offl?0.06:0.2)+")",1.1);
+    // elbow: a REAL joint, capping both segments — ring, hub bolt, horn, grease
+    g.fillStyle="#04070c";g.beginPath();g.arc(elx,ely,11.5,0,7);g.fill();
+    g.strokeStyle=eH;g.lineWidth=1.3;g.beginPath();g.arc(elx,ely,11.5,0,7);g.stroke();
+    var ejg=g.createRadialGradient(elx-sg*3,ely-4,1,elx,ely,10);
+    ejg.addColorStop(0,"rgba(158,176,206,"+(offl?0.16:0.4)+")");
+    ejg.addColorStop(0.6,"rgba(48,60,78,0.5)");ejg.addColorStop(1,"rgba(3,7,12,0.8)");
+    g.fillStyle=ejg;g.beginPath();g.arc(elx,ely,9,0,7);g.fill();
+    g.strokeStyle="rgba(4,8,14,0.9)";g.lineWidth=1;
+    g.beginPath();g.arc(elx,ely,4.6,0,7);g.stroke();
+    bolt(g,elx,ely,2.4,offl?0.08:0.26);
+    weep(elx,ely+10,7);
+    plate(g,[[elx-sg*2,ely-15],[elx+sg*10,ely-10],[elx+sg*8,ely-2]],sM,sB,ed); // guard horn
+    // hose from the chest side into the upper arm, swinging under the pit
+    hose(cx+sg*66,296+breath,shx-sg*2,shy+34,10,4.2);
+    hose(elx+sg*8,ely+8,fwx+sg*4,fwy-4,7,3.2);   // feed across the elbow
+  });
+
+  /* ---- 1 · LEGS: planted shoulder-width, dead vertical. ---- */
+  [-1,1].forEach(function(sg){
+    var lx=cx+sg*34;
+    // boot: heavy, squared toe, polished catch along the welt
+    plate(g,[[lx-29,GY-50],[lx+29,GY-50],[lx+34,GY],[lx-34,GY]],sT,sB,ed);
+    plate(g,[[lx-34,GY-11],[lx+34,GY-11],[lx+34,GY],[lx-34,GY]],"#0c1119","#03050a",null);
+    // toe cap: its own plate over the boot, scuffed at the leading edge
+    plate(g,[[lx-29,GY-24],[lx+29,GY-24],[lx+34,GY-10],[lx-34,GY-10]],sM,sB,ed);
+    pl(g,lx-27,GY-23,lx+27,GY-23,"rgba(186,208,242,"+(offl?0.05:0.14)+")",1.1);
+    bolt(g,lx-20,GY-16,1.8,offl?0.04:0.14);bolt(g,lx+20,GY-16,1.8,offl?0.04:0.14);
+    pl(g,lx-32,GY-12,lx+32,GY-12,"rgba(198,214,242,"+(offl?0.07:0.2)+")",1.3); // shine line
+    // shin plate + knee guard
+    plate(g,[[lx-23,442],[lx+23,442],[lx+26,GY-42],[lx-26,GY-42]],sM,sB,ed);
+    pl(g,lx,446,lx,GY-42,"rgba(4,8,14,0.5)",1.3);                 // trouser crease, pressed
+    // knee cop: a domed plate over the joint with a spur, not a flat tile
+    plate(g,[[lx-23,420],[lx+23,420],[lx+27,442],[lx+22,456],[lx-22,456],[lx-27,442]],sT,sB,ed);
+    pl(g,lx-21,422,lx+21,422,"rgba(206,222,248,"+(offl?0.07:0.22)+")",1.3);
+    plate(g,[[lx+sg*18,432],[lx+sg*31,438],[lx+sg*20,446]],sM,sB,ed);       // knee spur
+    // shin centre ridge + side ribs
+    pl(g,lx,460,lx,GY-46,"rgba(206,222,248,"+(offl?0.05:0.14)+")",1.2);
+    for(var sr=0;sr<3;sr++){pl(g,lx-19,470+sr*16,lx-13,470+sr*16,"rgba(4,8,14,0.6)",2);
+      pl(g,lx+13,470+sr*16,lx+19,470+sr*16,"rgba(4,8,14,0.6)",2);}
+    cavity(g,lx-25,448,50,7,0.5);
+    bolt(g,lx,436,2.6,offl?0.06:0.22);
+    bolt(g,lx-14,442,1.7,offl?0.04:0.13);bolt(g,lx+14,442,1.7,offl?0.04:0.13);
+    weep(lx,438,8);
+    // thigh
+    plate(g,[[lx-26,380],[lx+26,380],[lx+23,430],[lx-23,430]],sM,sB,ed);
+    plate(g,[[lx-20,384],[lx+20,384],[lx+18,412],[lx-18,412]],sT,sB,ed);   // thigh plate
+    pl(g,lx-19,386,lx+19,386,"rgba(198,216,246,"+(offl?0.05:0.16)+")",1.2);
+    bolt(g,lx-14,406,1.8,offl?0.04:0.14);bolt(g,lx+14,406,1.8,offl?0.04:0.14);
+    // gold trouser stripe down the outer seam — flag-rank braid, worn dull
+    pl(g,lx+sg*21,386,lx+sg*24,GY-44,br(0.7),2.6);
+    pl(g,lx+sg*21,386,lx+sg*24,GY-44,brh(0.28),1);
+    // the braid is scuffed through mid-shin on the left leg
+    if(sg<0){g.fillStyle=sM;g.fillRect(lx+sg*23-1.6,468,3.2,10);}
+    // the chassis at the knee: coil shock outboard, return hose down the calf
+    spring(lx+sg*25,422,lx+sg*27,452,6,2.8);
+    hose(lx+sg*19,GY-68,lx+sg*25,GY-16,5,3.8);
+    // ankle gaiter: ribbed flex joint between shin armour and boot
+    for(var gr=0;gr<3;gr++){
+      pl(g,lx-18,GY-58+gr*4.6,lx+18,GY-58+gr*4.6,"rgba(4,8,14,0.75)",2);
+      pl(g,lx-18,GY-56.8+gr*4.6,lx+18,GY-56.8+gr*4.6,"rgba(130,144,170,"+(offl?0.05:0.13)+")",0.9);}
+  });
+  // boot chips + old deck-scrape across the left toe
+  g.fillStyle="rgba(206,220,242,"+(offl?0.08:0.2)+")";
+  g.fillRect(cx-52,GY-30,4,1.6);g.fillRect(cx+18,GY-38,3,1.4);
+  pl(g,cx-44,GY-16,cx-30,GY-18.5,"rgba(198,216,246,"+(offl?0.04:0.1)+")",1.1);
+  // pelvis block between the thighs — hip shocks and actuator rods exposed
+  plate(g,[[cx-30,372],[cx+30,372],[cx+24,404],[cx-24,404]],sM,sB,ed);
+  cavity(g,cx-24,372,48,8,0.5);
+  [-1,1].forEach(function(sg){
+    spring(cx+sg*31,376,cx+sg*25,402,6,3);
+    piston(cx+sg*12,376,cx+sg*19,400,3.6);});
+  bolt(g,cx,388,2.6,offl?0.06:0.22);
+
+  /* ---- 2 · BELT: broad, dark, brass buckle with the command star ---- */
+  plate(g,[[cx-60,356+breath*0.4],[cx+60,356+breath*0.4],[cx+57,380],[cx-57,380]],"#10151f","#05080d",ed);
+  var bk={x:cx-15,y:358+breath*0.4,w:30,h:17};
+  rr(g,bk.x,bk.y,bk.w,bk.h,2.5);
+  var bg2=g.createLinearGradient(0,bk.y,0,bk.y+bk.h);bg2.addColorStop(0,brh(0.9));bg2.addColorStop(1,br(0.75));
+  g.fillStyle=bg2;g.fill();g.strokeStyle="rgba(4,8,14,0.8)";g.lineWidth=1;g.stroke();
+  star(g,cx,bk.y+bk.h/2,5.6,"rgba(20,16,8,0.85)");
+  if(!offl){RE.save();star(RE,cx,bk.y+bk.h/2,5.6,brh(0.16*pulse));RE.restore();}
+
+  /* ---- 3 · TORSO: the greatcoat. One tall trunk, waisted; two coat
+     panels meeting on a centre closure; the sash rides on top. ---- */
+  /* The torso was one flat trapezoid — claude's unit reads as armour because
+     its chest is FACETED: a raised centre slab with the side panels angled
+     away from it, so the light breaks across three planes instead of one. */
+  var TOR=232+breath;
+  plate(g,[[cx-92,TOR],[cx+92,TOR],[cx+58,358+breath*0.4],[cx-58,358+breath*0.4]],sM,sB,ed);
+  // raised centre slab, standing proud of the side panels
+  plate(g,[[cx-50,TOR+4],[cx+50,TOR+4],[cx+36,352+breath*0.4],[cx-36,352+breath*0.4]],"#1e2634",sB,ed);
+  pl(g,cx-49,TOR+5,cx+49,TOR+5,"rgba(198,216,246,"+(offl?0.06:0.16)+")",1.3);
+  cavity(g,cx-70,TOR+2,140,10,0.45);
+  // the side panels' own bevel edges, catching from the far side
+  pl(g,cx-50,TOR+6,cx-36,350+breath*0.4,"rgba(4,8,14,0.5)",1.4);
+  pl(g,cx+50,TOR+6,cx+36,350+breath*0.4,"rgba(4,8,14,0.5)",1.4);
+  pl(g,cx,TOR+34,cx,354+breath*0.4,"rgba(4,8,14,0.6)",1.6);            // closure seam
+  pl(g,cx-79,TOR+2,cx-61,356+breath*0.4,"rgba(4,8,14,0.35)",1.2);      // panel seams
+  pl(g,cx+79,TOR+2,cx+61,356+breath*0.4,"rgba(4,8,14,0.35)",1.2);
+  pl(g,cx-78,TOR+1,cx+78,TOR+1,"rgba(186,208,242,"+(offl?0.06:0.16)+")",1.3); // clavicle catch
+  // double row of brass closure studs — the greatcoat tell
+  for(var rw2=0;rw2<4;rw2++){var byy=TOR+44+rw2*26;
+    [ -16,16 ].forEach(function(bxx){
+      g.fillStyle="#05080e";g.beginPath();g.arc(cx+bxx,byy,4.6,0,7);g.fill();
+      var sg3=g.createRadialGradient(cx+bxx-1.4,byy-1.6,0.4,cx+bxx,byy,4.4);
+      sg3.addColorStop(0,brh(offl?0.25:0.95));sg3.addColorStop(1,br(offl?0.1:0.5));
+      g.fillStyle=sg3;g.beginPath();g.arc(cx+bxx,byy,3.6,0,7);g.fill();});}
+  /* data conduits: gorget down to the belt, one each side, clipped at three
+     points. The uniform is the fairing; this is what runs under it. */
+  [-1,1].forEach(function(sg7){
+    var x0=cx+sg7*30,y0=TOR+2,x1=cx+sg7*46,y1=352+breath*0.4;
+    g.strokeStyle="rgba(8,12,19,0.95)";g.lineWidth=5;
+    g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(cx+sg7*60,TOR+150,x1,y1);g.stroke();
+    g.strokeStyle="rgba(120,132,156,"+(offl?0.08:0.22)+")";g.lineWidth=1.4;
+    g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(cx+sg7*60,TOR+150,x1,y1);g.stroke();
+    [0.3,0.58,0.84].forEach(function(u3){
+      var qx=(1-u3)*(1-u3)*x0+2*(1-u3)*u3*(cx+sg7*60)+u3*u3*x1;
+      var qy=(1-u3)*(1-u3)*y0+2*(1-u3)*u3*(TOR+150)+u3*u3*y1;
+      plate(g,[[qx-6,qy-4],[qx+6,qy-4],[qx+5,qy+4],[qx-5,qy+4]],sM,sB,ed);});});
+  /* CUIRASS. The centre slab was one flat field with buttons on it, which is
+     a coat; a war chassis wears plate over the coat. Two pectoral plates
+     stepped off a sternum ridge, so the chest has a centre line and turns
+     away from it on both sides. */
+  plate(g,[[cx-48,TOR+10],[cx-8,TOR+6],[cx-8,TOR+92],[cx-44,TOR+96]],sT,sB,ed);
+  plate(g,[[cx+48,TOR+10],[cx+8,TOR+6],[cx+8,TOR+92],[cx+44,TOR+96]],sT,sB,ed);
+  pl(g,cx-47,TOR+12,cx-9,TOR+8,"rgba(206,222,248,"+(offl?0.07:0.22)+")",1.4);
+  pl(g,cx+47,TOR+12,cx+9,TOR+8,"rgba(206,222,248,"+(offl?0.05:0.14)+")",1.4);
+  // sternum ridge standing proud between them
+  plate(g,[[cx-8,TOR+4],[cx+8,TOR+4],[cx+6,TOR+98],[cx-6,TOR+98]],"#242d3d",sB,ed);
+  pl(g,cx,TOR+6,cx,TOR+96,"rgba(206,222,248,"+(offl?0.05:0.16)+")",1.1);
+  cavity(g,cx-48,TOR+90,96,10,0.5);
+  [[-40,22],[40,22],[-38,84],[38,84]].forEach(function(rv4){
+    bolt(g,cx+rv4[0],TOR+rv4[1],2.2,offl?0.05:0.17);});
+  weep(cx-40,TOR+22,13);
+  // service ribbons over the left breast (viewer left) — two rows of four,
+  // colours dulled by service; one ribbon half torn away
+  for(var rb=0;rb<8;rb++){var rx=cx-46+(rb%4)*10,ry=TOR+26+Math.floor(rb/4)*8;
+    var rcls=[[150,52,60],[176,140,70],[70,104,148],[88,116,88],[134,80,134],[168,168,178],[104,74,50],[60,86,120]][rb];
+    var rw2=(rb===5)?5:9; // the torn one
+    g.fillStyle="rgba("+rcls[0]+","+rcls[1]+","+rcls[2]+","+(offl?0.22:0.7)+")";
+    g.fillRect(rx,ry,rw2,5);pl(g,rx,ry+5,rx+rw2,ry+5,"rgba(3,6,11,0.7)",1);}
+  // breast crest on the right pec: small brass wing bar, one wing bent dark
+  plate(g,[[cx+16,TOR+28],[cx+44,TOR+28],[cx+42,TOR+36],[cx+18,TOR+36]],brh(0.75),br(0.55),null);
+  poly(g,[[cx+38,TOR+28],[cx+44,TOR+28],[cx+42,TOR+36],[cx+37,TOR+36]]);g.fillStyle="rgba(24,20,12,0.75)";g.fill();
+  
+  /* DETAIL PASS — rivet rows down both coat seams. A greatcoat on a war
+     chassis is bolted, not sewn, and the rows are what make the panel edges
+     read as edges instead of as drawn lines. */
+  for(var rv2=0;rv2<7;rv2++){var ry2=TOR+26+rv2*17;
+    bolt(g,cx-60,ry2,1.7,offl?0.04:0.14);bolt(g,cx+60,ry2,1.7,offl?0.04:0.14);}
+  weep(cx-60,TOR+94,9);
+  // intake grilles on the FLANKS, clear of the stud rows — the chassis
+  // breathes through the coat, but never through its own buttons
+  [-1,1].forEach(function(sg){for(var vg=0;vg<4;vg++){var vy=300+breath*0.4+vg*8;
+    pl(g,cx+sg*50,vy,cx+sg*72,vy-3,"rgba(4,8,14,0.72)",2.8);
+    pl(g,cx+sg*50,vy+1.7,cx+sg*72,vy-1.3,"rgba(140,154,182,"+(offl?0.04:0.12)+")",0.9);}});
+  /* the REPAIR: a replacement plate welded over the right panel — close in
+     tone but not the coat's own steel, bead stitching around it */
+  plate(g,[[cx+26,TOR+80],[cx+54,TOR+76],[cx+58,TOR+104],[cx+30,TOR+108]],"#182130","#0a0e16","#242b39");
+  g.setLineDash([2.2,2]);g.strokeStyle="rgba(150,164,190,"+(offl?0.06:0.13)+")";g.lineWidth=1.4;
+  poly(g,[[cx+25,TOR+79],[cx+55,TOR+75],[cx+59,TOR+105],[cx+29,TOR+109]]);g.stroke();g.setLineDash([]);
+  bolt(g,cx+30,TOR+83,1.8,offl?0.04:0.13);bolt(g,cx+54,TOR+101,1.8,offl?0.04:0.13);
+  weep(cx+30,TOR+83,10);
+  // battle history on the coat skirt: a short gouge low on the hem
+  poly(g,[[cx+40,344+breath*0.4],[cx+56,338+breath*0.4],[cx+57,342+breath*0.4],[cx+42,348+breath*0.4]]);
+  g.fillStyle="rgba(2,4,8,0.95)";g.fill();
+  pl(g,cx+40,344+breath*0.4,cx+56,338+breath*0.4,"rgba(198,216,246,"+(offl?0.09:0.28)+")",1.3);
+  g.fillStyle="rgba(206,220,242,"+(offl?0.08:0.2)+")";
+  g.fillRect(cx+48,352+breath*0.4,6,1.6);g.fillRect(cx-77,TOR+10,1.6,5);
+
+  /* ---- 4 · PAULDRONS + shoulder boards ---- */
+  [-1,1].forEach(function(sg){
+    /* Chad proportions: claude's unit reads wide because the pauldron is a
+       big trapezoid slab that overhangs the arm, not a small cap. */
+    var px=cx+sg*108,py=TOR+2;
+    /* A single flat slab per shoulder is a plank, and it is what was making
+       the whole unit read tin-soldier. The pauldron is three pieces now: a
+       big main cop, a lower lame hinged under it, and an upstand ridge
+       along the crown — each with its own light, so the shoulder turns. */
+    // main cop
+    plate(g,[[px-sg*42,py-10],[px-sg*12,py-28],[px+sg*22,py-20],[px+sg*36,py+14],[px+sg*26,py+44],[px-sg*28,py+38]],sT,sB,ed);
+    // upstand ridge along the crown — a hard lip that catches the lamp
+    plate(g,[[px-sg*40,py-12],[px-sg*12,py-30],[px+sg*22,py-22],[px+sg*24,py-14],[px-sg*10,py-22],[px-sg*38,py-5]],sT,sM,ed);
+    pl(g,px-sg*39,py-11,px-sg*11,py-29,"rgba(206,222,248,"+(offl?0.09:0.28)+")",1.6);
+    // lower lame, hinged under the cop and stepped away from it
+    plate(g,[[px-sg*30,py+34],[px+sg*26,py+40],[px+sg*20,py+62],[px-sg*24,py+56]],sM,sB,ed);
+    cavity(g,px-(sg>0?24:30),py+34,56,9,0.6);
+    pl(g,px-sg*28,py+37,px+sg*24,py+43,"rgba(198,216,246,"+(offl?0.06:0.18)+")",1.2);
+    // rivet line along the cop's lower edge + the hinge pins
+    [[-22,26],[-4,32],[14,34]].forEach(function(rv3){
+      bolt(g,px+sg*rv3[0],py+rv3[1],2.2,offl?0.05:0.17);});
+    bolt(g,px-sg*28,py+37,2.6,offl?0.06:0.2);bolt(g,px+sg*24,py+43,2.6,offl?0.06:0.2);
+    weep(px+sg*14,py+34,12);
+    // BATTLE DAMAGE on the cop: a torn gouge with a lifted lip
+    poly(g,[[px-sg*26,py-2],[px+sg*2,py+8],[px+sg*0,py+15],[px-sg*28,py+5]]);
+    g.fillStyle="rgba(2,4,8,0.95)";g.fill();
+    pl(g,px-sg*26,py-2,px+sg*2,py+8,"rgba(206,222,248,"+(offl?0.1:0.32)+")",1.5);
+    // the BOARD, riding the cop
+    plate(g,[[px-sg*42,py-18],[px+sg*28,py-30],[px+sg*32,py-21],[px-sg*40,py-9]],sM,sB,ed);
+    pl(g,px-sg*41,py-17,px+sg*29,py-29,brh(offl?0.2:0.75),1.7);
+    pl(g,px-sg*39,py-9.5,px+sg*31,py-21.5,br(offl?0.15:0.6),1.3);
+    for(var rk=0;rk<4;rk++){var fx=px-sg*(32-rk*14);
+      pl(g,fx,py-23,fx+sg*7,py-24.6,br(offl?0.2:0.85),2.3);}
+    if(sg<0){g.fillStyle=sB;g.fillRect(px-6,py-26,7,4.8);
+      g.fillStyle="rgba(206,220,242,"+(offl?0.1:0.3)+")";g.fillRect(px+1,py-25.4,1.8,1.6);}
+  });
+  // scorch up the left coat skirt — it has stood close to something burning
+  var sco2=g.createLinearGradient(0,322+breath*0.4,0,356+breath*0.4);
+  sco2.addColorStop(0,"rgba(8,5,3,0)");sco2.addColorStop(1,"rgba(8,5,3,0.42)");
+  g.fillStyle=sco2;poly(g,[[cx-60,322+breath*0.4],[cx-14,322+breath*0.4],[cx-20,356+breath*0.4],[cx-62,356+breath*0.4]]);g.fill();
+  // patched thigh armour on the right leg, bead-welded like the chest
+  plate(g,[[cx+24,394],[cx+45,392],[cx+47,411],[cx+26,413]],"#172030","#0a0e15","#232a38");
+  g.setLineDash([2.2,2]);g.strokeStyle="rgba(150,164,190,"+(offl?0.05:0.12)+")";g.lineWidth=1.3;
+  poly(g,[[cx+23,393],[cx+46,391],[cx+48,412],[cx+25,414]]);g.stroke();g.setLineDash([]);
+  bolt(g,cx+28,397,1.6,offl?0.04:0.12);
+  weep(cx+28,397,9);
+
+  /* ---- 5 · COLLAR + NECK ---- */
+  plate(g,[[cx-52,TOR-20],[cx-38,TOR-38],[cx+38,TOR-38],[cx+52,TOR-20],[cx+44,TOR+4],[cx-44,TOR+4]],sM,sB,ed);
+  // gorget lames, stepped — the head is carried, not balanced
+  plate(g,[[cx-46,TOR-8],[cx+46,TOR-8],[cx+40,TOR+6],[cx-40,TOR+6]],sT,sB,ed);
+  pl(g,cx-45,TOR-7,cx+45,TOR-7,"rgba(198,216,246,"+(offl?0.06:0.2)+")",1.3);
+  bolt(g,cx-40,TOR-1,2.2,offl?0.05:0.18);bolt(g,cx+40,TOR-1,2.2,offl?0.05:0.18); // high collar
+  pl(g,cx-37,TOR-37,cx+37,TOR-37,brh(offl?0.15:0.5),1.3);         // brass collar cord
+  cavity(g,cx-44,TOR-6,88,8,0.4);
+  // ribbed fighter neck inside the collar, slung with its own hardware:
+  // twin head-tilt pistons outboard, a data conduit looping in from the jaw
+  g.fillStyle="#070b12";g.fillRect(cx-18,TOR-46,36,18);
+  for(var nr=0;nr<4;nr++){pl(g,cx-17,TOR-43+nr*4.4,cx+17,TOR-43+nr*4.4,"rgba(120,134,160,"+(offl?0.08:0.22)+")",1.2);}
+  piston(cx-20,TOR-26,cx-15,TOR-42,3);piston(cx+20,TOR-26,cx+15,TOR-42,3);
+  hose(cx+12,TOR-40,cx+26,TOR-28,6,2.8);
+  // intake gills low on each coat side, under the arm gap
+  [-1,1].forEach(function(sg){for(var vt=0;vt<3;vt++){
+    pl(g,cx+sg*(62+vt*3),TOR+24+vt*8,cx+sg*(72+vt*3),TOR+29+vt*8,"rgba(4,8,14,0.8)",2.4);
+    pl(g,cx+sg*(62+vt*3),TOR+25.4+vt*8,cx+sg*(72+vt*3),TOR+30.4+vt*8,"rgba(140,154,182,"+(offl?0.05:0.14)+")",0.9);}});
+
+  /* ---- 6 · HEAD + THE CAP ---- */
+  var hy=186+breath;    // face centre band
+  // jaw + face armour: squared jaw guard, hard cheek plates
+  plate(g,[[cx-35,hy-18],[cx-38,hy+8],[cx-27,hy+31],[cx+27,hy+31],[cx+38,hy+8],[cx+35,hy-18]],sT,sM,ed);
+  // chin guard: its own plate, catching the lamp so the jaw reads as a JAW
+  plate(g,[[cx-20,hy+10],[cx+20,hy+10],[cx+16,hy+31],[cx-16,hy+31]],sT,sB,ed);
+  pl(g,cx-19,hy+11,cx+19,hy+11,"rgba(186,208,242,"+(offl?0.07:0.22)+")",1.2);
+  for(var mv=-1;mv<2;mv++){pl(g,cx+mv*9,hy+15,cx+mv*9,hy+26,"rgba(4,8,14,0.7)",1.6);} // mouth vents
+  pl(g,cx-26,hy+30,cx+26,hy+30,"rgba(4,8,14,0.7)",1.5);          // jaw slit
+  // cheekbone plates — the veteran face
+  plate(g,[[cx-36,hy-8],[cx-17,hy-3],[cx-19,hy+9],[cx-35,hy+6]],sM,sB,ed);
+  plate(g,[[cx+36,hy-8],[cx+17,hy-3],[cx+19,hy+9],[cx+35,hy+6]],sM,sB,ed);
+  pl(g,cx-35,hy-7,cx-18,hy-2,"rgba(186,208,242,"+(offl?0.07:0.24)+")",1.2);
+  pl(g,cx+35,hy-7,cx+18,hy-2,"rgba(186,208,242,"+(offl?0.07:0.24)+")",1.2);
+  /* the scar across the left cheek plate — operator call: CARVED, not
+     etched. A gouge has a dark trench and a lit lip where the metal
+     rolled out, and this blade skipped once and cut twice. */
+  pl(g,cx-34,hy-3,cx-19,hy+9,"rgba(3,6,11,0.85)",2.8);
+  pl(g,cx-33.2,hy-1.8,cx-19.6,hy+10,"rgba(210,226,250,"+(offl?0.12:0.42)+")",1.2);
+  pl(g,cx-30,hy+2,cx-23,hy+8,"rgba(3,6,11,0.7)",1.9);
+  pl(g,cx-29.4,hy+3,cx-23.6,hy+8.9,"rgba(210,226,250,"+(offl?0.08:0.28)+")",1);
+  // VISOR: one hard slit under the bill; two steady optics, command amber
+  var vs={x:cx-31,y:hy-20,w:62,h:11};
+  rr(g,vs.x,vs.y,vs.w,vs.h,3);g.fillStyle="#03060b";g.fill();g.strokeStyle=rc;g.lineWidth=1;g.stroke();
+  if(offl){
+    RB.fillStyle="rgba(150,168,190,0.5)";RB.fillRect(vs.x+4,vs.y+4,vs.w-8,1.3);
+    RE.fillStyle="rgba(150,168,190,0.18)";RE.fillRect(vs.x+4,vs.y+4,vs.w-8,1.3);
+  }else{
+    var gaze=work?0:Math.round(Math.sin(t*0.5)*4);
+    [-11,11].forEach(function(dx){var ox=cx+dx+gaze;
+      [RB,RE].forEach(function(c){var eg=c.createRadialGradient(ox,vs.y+4.8,0.4,ox,vs.y+4.8,5);
+        eg.addColorStop(0,brh(0.8+0.1*pulse));eg.addColorStop(0.5,br(0.4*pulse+0.16));eg.addColorStop(1,br(0));
+        c.fillStyle=eg;c.beginPath();c.arc(ox,vs.y+4.8,5,0,7);c.fill();});
+      // hard flat slits, not orbs — the stare, lids cut on the glare angle
+      [RB,RE].forEach(function(c){c.fillStyle=brh(0.95);rr(c,ox-3.6,vs.y+3.2,7.2,3.2,1);c.fill();});
+      var inn=dx<0?1:-1; // inner corner dips toward the nose: the scowl
+      [RB,RE].forEach(function(c){c.fillStyle="rgba(3,6,11,0.95)";
+        poly(c,[[ox-4*inn,vs.y+2.6],[ox+4.2*inn,vs.y+2.6],[ox+4.2*inn,vs.y+4.6]]);c.fill();});});
+  }
+  /* THE CAP ASSEMBLY — all armour.
+     band: dark drum around the skull, brass cords top and bottom.
+     crown: a wider slab that overhangs it, chipped at the left edge.
+     bill: a glossy black crescent jutting over the visor, catching light. */
+  var capy=hy-20;
+  // bill first (behind the band's shadow but over the brow)
+  var billg=g.createLinearGradient(0,capy-4,0,capy+8);
+  billg.addColorStop(0,"#11151d");billg.addColorStop(1,"#03050a");
+  g.beginPath();g.moveTo(cx-40,capy-2);
+  g.quadraticCurveTo(cx,capy+15,cx+40,capy-2);
+  g.quadraticCurveTo(cx,capy+4,cx-40,capy-2);g.closePath();
+  g.fillStyle=billg;g.fill();
+  g.strokeStyle="rgba(200,216,242,"+(offl?0.1:0.3)+")";g.lineWidth=1.1;   // the gloss catch
+  g.beginPath();g.moveTo(cx-33,capy+0.5);g.quadraticCurveTo(cx,capy+11,cx+33,capy+0.5);g.stroke();
+  // oak-leaf filigree along the bill — the admiral's scrambled eggs, worn
+  [[-15.5,1.8],[-5.5,2.9],[5.5,2.9],[15.5,1.8]].forEach(function(lf){
+    var lx2=cx+lf[0],ly2=capy+lf[1];
+    pl(g,lx2-1.8,ly2+1,lx2,ly2-0.8,br(offl?0.16:0.5),1);
+    pl(g,lx2,ly2-0.8,lx2+1.8,ly2+1,br(offl?0.16:0.5),1);});
+  // the notch shot out of the bill's right edge
+  poly(g,[[cx+20,capy+2.4],[cx+26.5,capy+0.6],[cx+23,capy+4.4]]);g.fillStyle="#04060a";g.fill();
+  pl(g,cx+20,capy+2.4,cx+23,capy+4.4,"rgba(198,216,246,"+(offl?0.1:0.3)+")",1.1);
+  cavity(g,vs.x-6,capy+2,vs.w+12,11,0.8);   // the bill throws a real shadow                                    // bill shades the visor
+  // band
+  plate(g,[[cx-37,capy-22],[cx+37,capy-22],[cx+39,capy-2],[cx-39,capy-2]],sM,sB,ed);
+  pl(g,cx-38,capy-3.5,cx+38,capy-3.5,br(offl?0.2:0.8),1.6);               // lower brass cord
+  pl(g,cx-36,capy-20.5,cx+36,capy-20.5,br(offl?0.15:0.6),1.2);            // upper brass cord
+  // crest: laurel arcs + star, centred on the band — emissive when alive
+  laurel(g,cx,capy-10,offl?br(0.3):br(0.9));
+  star(g,cx,capy-10,4.4,offl?"rgba(90,86,74,0.6)":brh(0.95));
+  if(!offl){RE.save();laurel(RE,cx,capy-10,br(0.2*pulse));star(RE,cx,capy-10,4.4,brh(0.4*pulse));RE.restore();}
+  // crown: wide, slightly saddled slab overhanging the band
+  plate(g,[[cx-52,capy-30],[cx-18,capy-40],[cx+18,capy-40],[cx+52,capy-30],[cx+44,capy-17],[cx-44,capy-17]],sT,sB,ed);
+  pl(g,cx-51,capy-29,cx-19,capy-39,"rgba(186,208,242,"+(offl?0.07:0.22)+")",1.3);  // crown catch, left facet
+  pl(g,cx+51,capy-29,cx+19,capy-39,"rgba(186,208,242,"+(offl?0.05:0.14)+")",1.3);
+  cavity(g,cx-44,capy-18,88,8,0.6);                                       // crown overhangs band
+  // chipped crown edge — the cap has been through it
+  g.fillStyle="rgba(206,220,242,"+(offl?0.1:0.26)+")";
+  g.fillRect(cx-52,capy-30,5,1.8);g.fillRect(cx+27,capy-39,3.4,1.5);
+  /* the crack that runs from the bill notch down through the visor glass
+     and onto the cheek plate — the face's war record. Operator call:
+     carved into the metal, so it is a real trench now — wider, with a
+     lit burr riding its edge — and it runs further, off the visor and
+     down across the jaw guard. */
+  g.strokeStyle="rgba(3,6,11,0.85)";g.lineWidth=2.4;g.lineJoin="round";
+  g.beginPath();g.moveTo(cx+22,capy+4.4);g.lineTo(cx+18,vs.y+3);
+  g.lineTo(cx+21,vs.y+8);g.lineTo(cx+15,hy+6);g.lineTo(cx+19,hy+13);g.stroke();
+  g.strokeStyle="rgba(205,220,244,"+(offl?0.1:0.36)+")";g.lineWidth=1.1;
+  g.beginPath();g.moveTo(cx+23,capy+5.2);g.lineTo(cx+19,vs.y+3.8);
+  g.lineTo(cx+22,vs.y+8.7);g.lineTo(cx+16,hy+6.8);g.lineTo(cx+20,hy+13.6);g.stroke();
+
+  /* ---- NO HANDS, by operator call. Loop 3 grew gauntlet fists at his
+     sides because blind reviews read the arms as stumps; the operator
+     overruled it — parade rest with the hands clasped BEHIND the back is
+     the pose, and the silhouette is cooler without little mitts at the
+     hips. The forearms dive behind the coat and stay there. ---- */
+
+  /* ---- DAMAGE PASS. A veteran is not clean plate with one gouge on it.
+     Small dents wherever a plate faces the room, each with a lit upper lip
+     and a dark floor, plus scorch where something burned close. ---- */
+  function dent(x,y,w,h){
+    poly(g,[[x,y],[x+w,y-h*0.35],[x+w*0.86,y+h],[x+w*0.1,y+h*0.7]]);
+    g.fillStyle="rgba(2,5,10,0.55)";g.fill();
+    pl(g,x,y,x+w,y-h*0.35,"rgba(206,222,248,"+(offl?0.08:0.26)+")",1.2);}
+  dent(cx-38,TOR+52,13,6); dent(cx+22,TOR+70,11,5); dent(cx-30,412,10,5);
+  dent(cx+34,GY-34,12,5); dent(cx-118,TOR+30,14,6);
+  var sc3=g.createLinearGradient(0,TOR+8,0,TOR+56);
+  sc3.addColorStop(0,"rgba(10,6,4,0.45)");sc3.addColorStop(1,"rgba(10,6,4,0)");
+  g.fillStyle=sc3;poly(g,[[cx+72,TOR+8],[cx+126,TOR+14],[cx+118,TOR+56],[cx+68,TOR+50]]);g.fill();
+  g.fillStyle="rgba(206,220,242,"+(offl?0.07:0.2)+")";      // chipped edges
+  [[cx-92,TOR+6],[cx+91,TOR+18],[cx-58,352],[cx+56,346]].forEach(function(nk,i4){
+    g.fillRect(nk[0],nk[1],3+(i4%2),1.6);});
+
+  /* ---- 7 · offline: attention held, beacon rakes cap and boards ---- */
+  if(offl){var bp=0.55;
+    pl(g,cx-40,capy-24,cx-30,capy-2,"rgba(255,64,52,"+(0.26*bp)+")",2);
+    pl(g,cx-124,TOR-8,cx-110,TOR+4,"rgba(255,64,52,"+(0.16*bp)+")",1.6);
+    RE.strokeStyle="rgba(255,64,52,"+(0.12*bp)+")";RE.lineWidth=2.2;
+    RE.beginPath();RE.moveTo(cx-40,capy-24);RE.lineTo(cx-30,capy-2);RE.stroke();}
+
+  /* ---- room light lands on the unit ---- */
+  RB.save();RB.globalCompositeOperation="source-atop";
+  /* RUN 3 · LOOP 2 — the unit must catch its own pendant, but loop 1's flat
+     wash pushed its values level with the wall and the figure read as a
+     hologram. So: a MODERATE warm key with a hot pool on the top planes
+     only, and the separation comes from the shadow the unit now casts on
+     the wall behind it (drawScene), not from washing the figure brighter. */
+  var key=RB.createLinearGradient(0,140,0,GY);
+  key.addColorStop(0,"rgba(240,220,180,"+(offl?0.05:0.2)+")");
+  key.addColorStop(0.3,"rgba(210,194,164,"+(offl?0.02:0.08)+")");
+  key.addColorStop(0.7,"rgba(2,6,14,0.10)");
+  key.addColorStop(1,"rgba(2,6,14,0.22)");
+  RB.fillStyle=key;RB.fillRect(0,0,W,H);
+  /* operator call: the face was too shiny — the hot pool over the cap is
+     damped so the pendant reads without glazing the visor */
+  var hp=RB.createRadialGradient(cx,160,12,cx,160,250);
+  hp.addColorStop(0,"rgba(255,238,200,"+(offl?0:0.11)+")");
+  hp.addColorStop(0.5,"rgba(250,228,184,"+(offl?0:0.045)+")");
+  hp.addColorStop(1,"rgba(250,228,184,0)");
+  RB.fillStyle=hp;RB.fillRect(0,0,W,H);
+  var bnc=RB.createLinearGradient(0,GY-130,0,GY-8);
+  bnc.addColorStop(0,"rgba(104,146,196,0)");bnc.addColorStop(1,"rgba(104,146,196,"+(offl?0.04:0.1)+")");
+  RB.fillStyle=bnc;RB.fillRect(0,0,W,H);RB.restore();
+
+  /* ---- rim light: brass key, cyan fill (the app's own, keyed in command brass) ---- */
+  RB.setTransform(SS,0,0,SS,0,0);RE.setTransform(SS,0,0,SS,0,0);RR.setTransform(SS,0,0,SS,0,0);
+  buildRim(offl?[96,90,80]:[226,180,90]);
+  /* At parade rest: the hands are clasped behind the back, so the "hand" a
+     room hangs its effects on is the right forearm's line; both boots are
+     planted on the deck. */
+  return {hand:{x:cx+64,y:372},coreY:300,hy:150,offl:offl,work:work,
+          feet:[{x:cx-46,y:GY,w:28},{x:cx+46,y:GY,w:28}]};
+}
+function star(c,x,y,r,col){c.save();c.fillStyle=col;c.beginPath();
+  for(var i2=0;i2<10;i2++){var a2=-Math.PI/2+i2*Math.PI/5,rr2=i2%2?r*0.42:r;
+    var px2=x+Math.cos(a2)*rr2,py2=y+Math.sin(a2)*rr2;if(i2)c.lineTo(px2,py2);else c.moveTo(px2,py2);}
+  c.closePath();c.fill();c.restore();}
+function laurel(c,x,y,col){c.save();c.strokeStyle=col;c.lineWidth=1.4;
+  c.beginPath();c.arc(x-8,y+1,7,Math.PI*0.75,Math.PI*1.65);c.stroke();
+  c.beginPath();c.arc(x+8,y+1,7,Math.PI*1.35,Math.PI*2.25);c.stroke();
+  [[-13,-2],[-11,-6],[13,-2],[11,-6]].forEach(function(lf){
+    c.beginPath();c.ellipse(x+lf[0],y+lf[1],2.4,1.1,lf[0]<0?-0.7:0.7,0,7);c.stroke();});
+  c.restore();}
+
+/* ---- scene: THE FLAG BRIDGE, in landscape ----
+   Authored across the full 1280x720 stage in four depth planes: what is
+   beyond the glass, the bulkhead itself, the room's furniture, and a
+   blurred foreground the camera stands behind. The unit is one figure in
+   it, standing left of centre where the plot table's light can reach him
+   from the side. */
+  return drawAdmiral;
+})();
 /* The rim light — the bright hairline down each unit's edges, and the single
    biggest thing separating it from the room behind it.
    It was ONE gradient, warm on the left and cyan on the right, for all four
@@ -6936,7 +7446,7 @@ function nearSideProp(t,lit,st){
   var off=st==="offline";
   var key=ROOM==="builder"?[255,214,170]:ROOM==="reviewer"?[196,232,255]:[190,180,255];
   var ka=(0.14+0.20*lit)*(off?0.35:1);
-  LAYOUT.nearSide[ROOM].forEach(function(z,zi){
+  (LAYOUT.nearSide[ROOM]||LAYOUT.nearSide.triage).forEach(function(z,zi){
   var x=z[1],w=z[3],by=z[2]+z[4];
   G.save();G.globalCompositeOperation="destination-out";G.fillStyle="#000";
   G.fillRect(x-2,z[2]-2,w+4,z[4]+4);G.restore();
