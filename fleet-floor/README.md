@@ -41,6 +41,13 @@ put whatever is open, so health is always in view:
 The dock holds, on the Call, the **board** (who is doing what, then what is
 queued) and the **activity** feed, newest first; on the Cell, the member's
 **quest log** and its **recent** sessions (a click opens the transcript).
+On a host with a lead (#938), every Call's dock opens on **the lead**: the
+proposals waiting for an operator, each with **Approve**, and its latest
+decision. The fleet switcher lists the lead first, apart from the project
+fleets; its own page is its Cell, where it wears **ADMIRAL** — the leader
+prototype (`dev/prototypes/leader/`) ported as `buildLeader()`, a role droid in
+command brass with no vendor colour. Its FLAG-1 bridge room is not ported yet:
+it stands in the triage room.
 
 The seats lay themselves out by count: a gallery, then a grid, then smaller
 tiles that scroll; past sixteen, **squads** by role, with the grid one toggle
@@ -54,7 +61,7 @@ Every tab is an address:
 
 | Keys | The Call | The Cell |
 |------|----------|----------|
-| `1`–`5` / `1`–`7` | Crew `#/members`, Repositories `#/repositories`, Vault `#/credentials`, Host `#/host`, Jobs `#/jobs` | Live, Health, Size, Logins, Scope, Settings, Logs — `#/m/<box>/<tab>` |
+| `1`–`5` / `1`–`7` | Crew `#/members`, Repositories `#/repositories`, Vault `#/credentials`, Host `#/host` (the machine, every box, the host's **Policy**, editable, and **The queue**), Jobs `#/jobs` | Live, Health, Size, Logins, Scope, Settings, Logs — `#/m/<box>/<tab>` |
 | letters | `S` Start all, `X` Stop all, `N` Wake silent, `U` Up, `D` Down | `P` Pause/Resume, `R` Restart, `M` Message |
 | moving | `←` `→` pick a seat, `Enter` opens it, `F` focus, `G` grid or squads | `[` `]` previous / next member |
 | `Esc` | closes the panel | closes the panel, then back to the Call |
@@ -291,6 +298,9 @@ no build step, no dependencies.
 | `/api/jobs` | GET | the host's running job, whichever fleet started it, and this fleet's recent jobs with their output; `?id=<job>` for one job in full (#815) |
 | `/api/jobs` | POST | `{"verb", "box"?, "plan"?, "confirm"?}` with verb one of `up`, `create`, `hire`, `upgrade`, `down`, `resize`: run one of the CLI's verbs as a job. Up, Create and Resize run only as `plan: true` first, then with `confirm: <plan id>` (#815). Resize also takes `size`, `cpu`, `memory`, `disk` and `restart`, and its confirmation must carry the planned ones (#922) |
 | `/api/host` | GET | `crew host --json`: the host's CPUs, memory and pool, the account's grant caps, every box's size beside what its roster line asks, and the presets; cached 20 s, `?fresh=1` reads it again (#922) |
+| `/api/policy` | GET, POST | GET is `crew policy --json`: every `host.conf` key with its value, source and hint, the budget it yields, and the last host pass (`sched`: who is awake and why, the queue in rank order). POST `{"set": {KEY: VALUE}}` runs `crew policy set`, which validates every pair before writing any; host-wide (#935, #936) |
+| `/api/lead` | GET | The host's lead (#938): its home repository, open proposals, approved ones waiting for its wake, its latest decision records — read through the engine's App; cached 60 s, `?fresh=1` reads again |
+| `/api/lead/approve` | POST | `{"number": n}`: labels the lead's proposal `approved` (and says so in a comment) through the engine's App; the lead carries it out on its next wake. An App without issue write answers the issue's link to label it there |
 | `/api/fleets` | GET | the host's fleets: id, directory, member count, whether the host schedule walks it, and its page `/f/<id>/` (#814) |
 | `/api/fleets` | POST | `{"id": "<id>"}`: a new, empty fleet, made with the CLI's `init --fleet` (#814) |
 | `/f/<id>/…` | any | fleet `<id>`'s page and API: the same routes as above, for that fleet (#814) |
