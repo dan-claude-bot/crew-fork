@@ -249,6 +249,13 @@ if has_role builder; then
   duty_builder
 fi
 
+# The lead of fleets (#938): intent across repositories, on its own lanes.
+if has_role lead; then
+  # shellcheck source=../lib/duty-lead.sh disable=SC1091
+  source "$DUTY_DIR/lib/duty-lead.sh"
+  duty_lead
+fi
+
 # Backlog hygiene: triage-only, self-scheduling (runs when HYGIENE_INTERVAL
 # has elapsed, whatever tick that lands on — a skipped top-of-hour tick
 # delays it instead of losing the hour). Shares this tick's lock, so it can

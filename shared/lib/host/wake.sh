@@ -102,6 +102,15 @@ wake_reasons() {
         esac
         case " $roles " in *" triage "*)
           wake_untriaged "$a" && echo "triage#$repo#$num $ts" ;;
+        esac
+        # The lead (#938): an escalation anywhere, and every move in its own
+        # repository (WAKE_LEAD_HOME) — a request, an approved proposal.
+        case " $roles " in *" lead "*)
+          if [ "$repo" = "${WAKE_LEAD_HOME:-}" ]; then
+            case ",$a," in *",decision,"*) ;; *) echo "log#$repo#$num $ts" ;; esac
+          else
+            case ",$a," in *",${LABEL_LEAD:-lead},"*) echo "escalation#$repo#$num $ts" ;; esac
+          fi ;;
         esac ;;
       P)
         case " $roles " in *" builder "*)
@@ -197,7 +206,7 @@ wake_veto() {
     # A due wait is answered by the RESUME session, so it is vetoed by that
     # lane's budget: a wait the budget refused would otherwise wake the box
     # every tick until the window rolls.
-    case "$kind" in attention) lane=attention ;; ready|pr) lane=build ;; review) lane=review ;; board) lane=triage ;; wait) lane=resume ;; *) lane="$kind" ;; esac
+    case "$kind" in attention) lane=attention ;; ready|pr) lane=build ;; review) lane=review ;; board) lane=triage ;; wait) lane=resume ;; escalation|log) lane=lead ;; *) lane="$kind" ;; esac
     if [ "$kind" != board ] && [ "$ts" != - ] && wake_ledger_seen "$box" "$item" "$ts"; then
       echo "veto:$reason:seen"; continue
     fi

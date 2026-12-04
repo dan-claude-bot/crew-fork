@@ -289,26 +289,86 @@ t over-budget-is-said 1 "$(grep -c 'the host is over its memory budget by' <<<"$
 t over-budget-stops-the-noted-idle-box 1 "$(calls 'down b-build')"
 t over-budget-leaves-the-hand-started-one 0 "$(calls 'down a-build')"
 
-# (6) The lead's reserved slot: admitted past the budget, never stopped for room.
+# (6) The lead (#938): made by crew lead init, admitted past the budget,
+# never stopped for room or idleness, woken by an escalation anywhere.
 reset_world
-bash "$CLI" init --fleet lead >/dev/null 2>&1
-printf 'lead-1 claude triage\n' >>"$FLEETS/lead/fleet.roster"
-echo o/log >"$FLEETS/lead/repos.txt"
+capture lead init --repo o/log --name lead-1 --login lead-bot
+t lead-init-exits-0 0 "$RC"
+t lead-init-writes-the-member "lead-1 claude lead size=s" "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/lead/fleet.roster")"
+t lead-init-home-repo o/log "$(grep -v '^#' "$FLEETS/lead/repos.txt")"
+t lead-init-trusts-its-login lead-bot "$(bash "$CLI" policy --json | jq -r '.keys[] | select(.key == "TRUSTED_MINTERS") | .value')"
+capture lead init --repo o/log --name lead-1 --login lead-bot
+t lead-init-again-is-a-no-op 1 "$(awk '!/^[[:space:]]*(#|$)/' "$FLEETS/lead/fleet.roster" | wc -l | tr -d ' ')"
+capture lead
+t lead-show-reads-the-fleets-repos 1 "$(grep -c 'reads beside it: o/a o/b$' <<<"$OUT")"
 CREW_CONFIG_DIR="$FLEETS/lead" python3 "$ROOT/fleet-floor/server/floor/store.py" init >/dev/null
 login_of lead lead-1 lead-bot
-printf 'I 1 2026-12-04T08:00:00Z needs-triage -\n' >"$STATE/board.o_log"
+export CREW_HOST_CONF="$CREW_HOST_STATE_DIR/host.conf"
+bash "$CLI" policy set LEAD_PLAN_HOUR=23 >/dev/null
+printf 'I 3 2026-12-04T08:00:00Z needs-triage,lead -\n' >"$STATE/board.o_a"
+: >"$STATE/board.o_b"; printf 'I 1 2026-12-04T08:00:00Z - -\n' >"$STATE/board.o_log"
 echo running >"$STATE/b-build.state"
 mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
 printf '%s b 2 3 ready#o/b#9\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/b-build"
-: >"$STATE/board.o_a"; : >"$STATE/board.o_b"
+capture tick --dry-run
+t lead-reads-every-fleets-board 1 "$(grep -c '^  lead-1: starting why=.*escalation#o/a#3' <<<"$OUT")"
+t lead-reads-its-own-repo 1 "$(grep -c '^  lead-1: starting why=.*log#o/log#1' <<<"$OUT")"
+t lead-plan-not-due-before-its-hour 0 "$(grep -c 'plan#daily' <<<"$OUT")"
+bash "$CLI" policy set LEAD_PLAN_HOUR=00 >/dev/null
 capture tick
+t lead-plan-due-from-its-hour 1 "$(grep -c '^  lead-1: starting why=.*plan#daily' <<<"$OUT")"
 t lead-is-admitted-past-the-budget 1 "$(calls 'start lead-1')"
-mkdir -p "$CREW_HOST_STATE_DIR/sched/awake"
-printf '%s lead 1 2 board#o/log\n' "$(( $(date +%s) - 3600 ))" >"$CREW_HOST_STATE_DIR/sched/awake/lead-1"
+t lead-plan-is-marked-once-carried "$(date +%F)" "$(cat "$FLEETS/lead/store/wake/lead-1.plan-last" 2>/dev/null)"
+: >"$STATE/calls"; echo 9 >"$STATE/lead-1.idle"
 printf 'I 8 2026-12-04T08:00:00Z ready,priority:p0 -\n' >"$STATE/board.o_a"
-: >"$STATE/calls"
 capture tick
-t lead-is-never-stopped-for-room 0 "$(calls 'down lead-1')"
+t lead-is-never-stopped-for-idleness 1 "$(grep -c '^  lead-1: the lead — kept awake, idle 9' <<<"$OUT")"
+t lead-is-never-stopped 0 "$(calls 'down lead-1')"
+t lead-plan-not-twice-a-day 0 "$(grep -c 'plan#daily' <<<"$OUT")"
+unset CREW_HOST_CONF
+
+# ── the lead's duty, offline (#938) ─────────────────────────────────────────
+(
+  DUTY_DIR="$TMP/lead-duty"; WORK_DIR="$TMP/lead-work"; mkdir -p "$DUTY_DIR" "$WORK_DIR"
+  PROMPTS_DIR="$ROOT/shared/prompts"; REPOS_FILE="$DUTY_DIR/repos.txt"; ME=lead-bot
+  TIMEOUT_LEAD=60; TIMEOUT_PLAN=60
+  printf 'o/log\n' >"$REPOS_FILE"; printf 'o/a\no/b\n' >"$DUTY_DIR/lead-repos.txt"
+  # shellcheck source=shared/lib/common/conf.sh
+  source "$ROOT/shared/lib/common/conf.sh"
+  # shellcheck source=shared/lib/common/ledger.sh
+  source "$ROOT/shared/lib/common/ledger.sh" 2>/dev/null || true
+  log() { echo "LOG $*"; }; warn() { echo "WARN $*"; }
+  ensure_checkout() { return 0; }
+  gh() {
+    case "$*" in
+      *"-R o/a "*"--label lead"*) printf '3\t2026-12-04T08:00:00Z\tneeds the box first\n' ;;
+      *"--label lead"*) return 0 ;;
+      *"-R o/log "*) printf '1\t2026-12-04T09:00:00Z\tplan the resize\n' ;;
+    esac
+  }
+  run_session() { printf 'SESSION %s %s\n' "$1" "$2" >>"$DUTY_DIR/sessions"; printf '%s' "$5" >"$DUTY_DIR/prompt.$1"; RUN_SESSION_RC=0; }
+  # shellcheck source=shared/lib/duty-lead.sh
+  source "$ROOT/shared/lib/duty-lead.sh"
+  LEAD_PLAN_HOUR=23 WAKE_REASON=escalation#o/a#3 duty_lead >/dev/null
+  t lead-duty-one-session-for-what-moved "SESSION lead o/log" "$(cat "$DUTY_DIR/sessions")"
+  t lead-duty-prompt-names-the-escalation 1 "$(grep -c '^- escalation o/a#3: needs the box first$' "$DUTY_DIR/prompt.lead")"
+  t lead-duty-prompt-names-its-own-item 1 "$(grep -c '^- home o/log#1: plan the resize$' "$DUTY_DIR/prompt.lead")"
+  t lead-duty-prompt-reads-every-repo 1 "$(grep -c 'You read these repositories, each gated by its own fleet.s triage: o/log o/a o/b' "$DUTY_DIR/prompt.lead")"
+  t lead-duty-proposes-by-default 1 "$(grep -c 'Propose before you file' "$DUTY_DIR/prompt.lead")"
+  t lead-duty-no-slot-left 0 "$(grep -c '{{' "$DUTY_DIR/prompt.lead")"
+  t lead-duty-ledgers-what-it-answered 2 "$(wc -l <"$DUTY_DIR/.seen-lead" | tr -d ' ')"
+  : >"$DUTY_DIR/sessions"
+  LEAD_PLAN_HOUR=23 WAKE_REASON=cron duty_lead >/dev/null
+  t lead-duty-nothing-moved-no-session "" "$(cat "$DUTY_DIR/sessions")"
+  LEAD_PLAN_HOUR=00 LEAD_AUTONOMY=direct WAKE_REASON=plan#daily duty_lead >/dev/null
+  t lead-duty-plan-pass "SESSION plan o/log" "$(cat "$DUTY_DIR/sessions")"
+  t lead-duty-direct-autonomy-acts 1 "$(grep -c 'Act directly on plans' "$DUTY_DIR/prompt.plan")"
+  t lead-duty-plan-stamped "$(date +%F)" "$(cat "$DUTY_DIR/.plan-last")"
+  suite_finish >"$TMP/lead.result"
+)
+LEAD_RESULT="$(cat "$TMP/lead.result" 2>/dev/null)"
+PASS=$((PASS + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\1/p' <<<"$LEAD_RESULT" | tail -1)))
+FAIL=$((FAIL + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\2/p' <<<"$LEAD_RESULT" | tail -1)))
 
 PURE_RESULT="$(cat "$TMP/pure.result" 2>/dev/null)"
 PASS=$((PASS + $(sed -n 's/^passed \([0-9]*\), failed \([0-9]*\)$/\1/p' <<<"$PURE_RESULT" | tail -1)))
