@@ -137,15 +137,30 @@ box_in "$SENTINEL_BOX" -- bash -lc "gh api /user/repository_invitations --jq '.[
 collab() { gh api "repos/$HOME_R/collaborators/$BOT" >/dev/null 2>&1; }
 until_true 120 collab; t "chairs: their login may write issues in the home" 0 "$?"
 
-# --- 1. the finding: the target awake, its last tick 25 minutes old ---
+# --- 1. the finding: the target awake, its last tick 25 minutes old: it ticked
+# every five minutes, then a run started and never ended (planted below) ---
 STORE="$CREW_FLEETS_DIR/proj/store/fleet.sqlite"
 CREW_CONFIG_DIR="$CREW_FLEETS_DIR/proj" python3 "$ROOT/fleet-floor/server/floor/store.py" init >/dev/null 2>&1 || true
 python3 - "$STORE" "$TARGET_BOX" <<'PY'
 import sqlite3, sys, datetime
+# rc31's round: one planted tick and nothing else read to the sentinel as a box
+# it could not explain (needs-human). A silent box's real shape: ticks every
+# five minutes, clean, then a run that started and never ended, 25 minutes ago:
+# a wedged tick, which a restart clears.
 c = sqlite3.connect(sys.argv[1])
-t = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
-c.execute("INSERT OR IGNORE INTO ticks(box, ts, event, line) VALUES(?,?,?,?)",
-          (sys.argv[2], t, "end", "%s duty run end (planted by the chairs leg: the last tick the store holds)" % t))
+now = datetime.datetime.now(datetime.timezone.utc)
+iso = lambda m: (now - datetime.timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")
+n = (c.execute("SELECT max(n) FROM duty_log WHERE box=?", (sys.argv[2],)).fetchone()[0] or 0)
+for m in (55, 50, 45, 40, 35, 30):
+    for ev in ("start", "idle: no work on the board", "end"):
+        line = "%s duty run %s" % (iso(m), ev) if ev != "idle: no work on the board" else "%s %s" % (iso(m), ev)
+        n += 1
+        c.execute("INSERT OR IGNORE INTO duty_log(box, ts, line, n) VALUES(?,?,?,?)", (sys.argv[2], iso(m), line, n))
+    c.execute("INSERT OR IGNORE INTO ticks(box, ts, event, line) VALUES(?,?,?,?)",
+              (sys.argv[2], iso(m), "end", "%s duty run end" % iso(m)))
+n += 1
+c.execute("INSERT OR IGNORE INTO duty_log(box, ts, line, n) VALUES(?,?,?,?)",
+          (sys.argv[2], iso(25), "%s duty run start" % iso(25), n))
 c.commit()
 PY
 OUT="$("$CREW" --fleet sentinel tick 2>&1)"
@@ -163,6 +178,12 @@ verdict() { gh issue view "$DIAG" -R "$HOME_R" --json labels --jq '[.labels[].na
 labelled() { [ -n "$(verdict)" ]; }
 until_true 300 labelled || true
 t "chairs: ...its verdict is needs-action (a box awake that stopped ticking: restart or re-stage)" needs-action "$(verdict)"
+if [ "$(verdict)" != needs-action ]; then
+  # rc31's round read needs-human and nothing else: the diagnosis's own words,
+  # before teardown deletes the home.
+  echo "  read: diagnosis #$DIAG in $HOME_R, its last lines:"
+  gh issue view "$DIAG" -R "$HOME_R" --json body --jq '.body' 2>/dev/null | awk 'NF' | tail -n 15 | sed 's/^/    /'
+fi
 t "chairs: ...titled for its finding" 1 "$(gh issue view "$DIAG" -R "$HOME_R" --json title --jq '.title' 2>/dev/null | grep -c "silent:$TARGET_BOX")"
 t "chairs: ...and the sentinel ran nothing on the target (no remedy yet)" 0 "$(gh issue list -R "$HOME_R" --label remedied --state all --json number --jq 'length' 2>/dev/null)"
 [ "$(verdict)" = needs-action ] || exit 0

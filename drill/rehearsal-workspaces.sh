@@ -126,6 +126,10 @@ fi
 : >"$DEF/fleet.roster"
 for b in $BOXES; do printf '%s %s %s%s\n' "$b" "$AGENT" "${b#crew-drill-}" "$(drill_model_token "$AGENT")" >>"$DEF/fleet.roster"; done
 printf 'FLEET_MAX_RUNNING=%s\n' "$(wc -w <<<"$BOXES")" >>"$DEF/fleet.conf"
+# A scratch fleet's registry starts empty, and the chairs' rows below need a
+# repository to name (rc31's round: `crew planner init --repo ""`). The drilled
+# repository itself: public, read only (crew flow), never written.
+grep -qvE '^[[:space:]]*(#|$)' "$DEF/repos.txt" 2>/dev/null || printf 'heavy-duty/crew\n' >>"$DEF/repos.txt"
 "$CREW" init --fleet second >"$TMP/init2.out" 2>&1 || { echo "crew init --fleet second failed: $(cat "$TMP/init2.out")" >&2; exit 1; }
 ok "two fleets on the host: the round's ($(wc -w <<<"$BOXES") boxes) and an empty one, both made by the CLI"
 

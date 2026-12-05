@@ -151,19 +151,31 @@ rehearsal_breaker_profile_has_hook() {
   bx "set -a; . ~/duty/conf/agents/$AGENT.conf; declare -F '$hook' >/dev/null"
 }
 
+# The profile's own terminal banner, with any reset it names made unreadable.
+# A limit that names its reset holds the lane at once until then (#939), so it
+# never reaches the threshold this leg grades: rc31's round tripped at dispatch
+# 1 on "resets 9am (UTC)" and graded nothing. The threshold is the breaker for
+# a terminal failure that names no reset, which is what is staged here; the
+# hold has its own tests (shared/test/conf.sh).
 rehearsal_breaker_terminal_fixture() {
   bx "set -a
     . ~/duty/conf/agents/$AGENT.conf
-    bot_session_terminal_fixture
+    bot_session_terminal_fixture | sed -E 's/ resets .+ \\(UTC\\)\$/ resets later (UTC)/'
   "
 }
 
+# Classified as terminal, and naming no reset the profile can read.
 rehearsal_breaker_terminal_fixture_is_classified() {
+  local fixture encoded
+  fixture="$(rehearsal_breaker_terminal_fixture)" || return 1
+  encoded="$(printf '%s\n' "$fixture" | base64 -w0)"
   bx "set -a
     . ~/duty/conf/agents/$AGENT.conf
-    bot_session_terminal_fixture > /tmp/crew-breaker-terminal.log
+    printf '%s' '$encoded' | base64 -d > /tmp/crew-breaker-terminal.log
     rc=0
     bot_session_terminal /tmp/crew-breaker-terminal.log || rc=\$?
+    if [ \$rc -eq 0 ] && declare -F bot_session_terminal_reset >/dev/null \\
+      && bot_session_terminal_reset /tmp/crew-breaker-terminal.log >/dev/null 2>&1; then rc=3; fi
     rm -f /tmp/crew-breaker-terminal.log
     exit \$rc
   "

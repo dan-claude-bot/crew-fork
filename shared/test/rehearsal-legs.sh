@@ -434,7 +434,7 @@ t rehearsal-breaker-profile-fixture-is-classified classified "$r1"
 if rehearsal_breaker_install_fixture reviewer; then r1=installed; else r1=WRONG; fi
 t rehearsal-breaker-cli-fixture-installs installed "$r1"
 t rehearsal-breaker-cli-fixture-uses-active-profile \
-  "You've hit your weekly limit · resets 9am (UTC)" \
+  "You've hit your weekly limit · resets later (UTC)" \
   "$(cat "$BREAKER_FIXTURE_HOME/.crew-breaker-drill/terminal.txt")"
 t rehearsal-breaker-cli-fixture-overrides-command 1 \
   "$(grep -cF '# rehearsal-breaker begin' "$BREAKER_FIXTURE_HOME/duty/conf/roles/reviewer.conf")"
